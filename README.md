@@ -7,6 +7,7 @@
 - [Claude 開發交接](docs/CLAUDE_HANDOFF.md)
 - [主角定稿圖](art/reference/hero-final.png)
 - [Blender 布橋材質測試](art/reference/cloth-bridge-material-study.png)
+- [驗收結果與實玩紀錄](docs/PLAYTEST.md)
 - [資產接口（給 Codex）](public/assets/README.md)
 
 Codex 負責美術與遊戲資產，Claude 負責網頁程式。
