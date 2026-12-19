@@ -5,6 +5,7 @@
 第一階段為 **舊被單谷**。同一片布先搭橋，再改成通往谷底的坡道。
 
 - [Claude 開發交接](docs/CLAUDE_HANDOFF.md)
-- [主角定稿圖](https://chatgpt.com/library?file_id=libfile_b837e37320e081918574718352612971&account_id=personal)
+- [主角定稿圖](art/reference/hero-final.png)
+- [Blender 布橋材質測試](art/reference/cloth-bridge-material-study.png)
 
 Codex 負責美術與遊戲資產，Claude 負責網頁程式。主分支目前先建立專案與交接文件。

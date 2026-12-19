@@ -20,11 +20,11 @@
 
 ### 參考資料
 
-- [主角定稿圖](https://chatgpt.com/library?file_id=libfile_b837e37320e081918574718352612971&account_id=personal)
-- [Blender 布橋材質測試](https://chatgpt.com/library?file_id=libfile_1c4953ff7d0c8191a8e0067ce400c736&account_id=personal)
+- [主角定稿圖](../art/reference/hero-final.png)
+- [Blender 布橋材質測試](../art/reference/cloth-bridge-material-study.png)
 - [可玩的 2.5D 網頁試作（GitHub 本機檔）](../prototype/patchwork-valley-2_5d.html)
 
-主角圖與布橋材質圖在使用者的 ChatGPT Library。若 Claude 開不到，請由使用者下載後提供。可玩 HTML 隨 GitHub 儲存庫一併取得，內嵌 Blender 網格，在本機用 Chrome 或 Edge 開啟即可試玩。既有試作可供對照流程與 3D 資產呈現，程式可獨立重新組織。試作的自動測試曾跑通流程，瀏覽器材質與光影仍需驗證。
+主角定稿圖與布橋材質圖都隨儲存庫存放在 `art/reference/`。可玩 HTML 隨 GitHub 儲存庫一併取得，內嵌 Blender 網格，在本機用 Chrome 或 Edge 開啟即可試玩。既有試作可供對照流程與 3D 資產呈現，程式可獨立重新組織。試作的自動測試曾跑通流程，瀏覽器材質與光影仍需驗證。
 
 ## Claude 階段一｜桌面網頁版
 
