@@ -22,6 +22,7 @@ async function start() {
     console.error(e);
     return;
   }
+  view.closeup = new URLSearchParams(location.search).has('closeup');
   const hud = new Hud(game, view);
 
   const resize = () => {
@@ -46,6 +47,7 @@ async function start() {
       case 'cut': game.cut(); break;
       case 'jump': jump = true; break;
       case 'oblique': view.oblique = !view.oblique; break;
+      case 'closeup': view.closeup = !view.closeup; break;
       case 'reset':
         game.reset();
         held.clear();
@@ -55,7 +57,7 @@ async function start() {
   };
   const keyActions: Record<string, string> = {
     '1': 'thread-upper', '2': 'thread-lower', e: 'tighten', q: 'loosen',
-    f: 'flip', x: 'cut', r: 'reset', v: 'oblique',
+    f: 'flip', x: 'cut', r: 'reset', v: 'oblique', c: 'closeup',
   };
   const direction = (key: string) =>
     key === 'arrowleft' || key === 'a' ? -1 : key === 'arrowright' || key === 'd' ? 1 : 0;

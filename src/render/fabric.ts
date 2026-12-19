@@ -125,3 +125,96 @@ export function quiltTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
+function canvasTexture(c: HTMLCanvasElement): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/** Thick rope wound around the spool: slanted twisted strands in rows. */
+export function ropeTexture(base = '#8e3423'): THREE.CanvasTexture {
+  const w = 256;
+  const h = 256;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d')!;
+  g.fillStyle = base;
+  g.fillRect(0, 0, w, h);
+  const rows = 9;
+  const rh = h / rows;
+  for (let r = 0; r < rows; r++) {
+    const y = r * rh;
+    // Groove between windings.
+    g.fillStyle = '#3e130b';
+    g.globalAlpha = 0.55;
+    g.fillRect(0, y, w, 2);
+    // Twisted strands.
+    for (let x = -rh; x < w + rh; x += 9) {
+      g.globalAlpha = 0.28;
+      g.strokeStyle = '#d0704f';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(x, y + rh - 2);
+      g.lineTo(x + rh * 0.7, y + 3);
+      g.stroke();
+      g.globalAlpha = 0.25;
+      g.strokeStyle = '#4a170d';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(x + 4, y + rh - 2);
+      g.lineTo(x + 4 + rh * 0.7, y + 3);
+      g.stroke();
+    }
+  }
+  g.globalAlpha = 1;
+  return canvasTexture(c);
+}
+
+/** Patchwork cap: alternating rust and olive panels joined by cream running stitches. */
+export function patchworkTexture(): THREE.CanvasTexture {
+  const w = 512;
+  const h = 256;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d')!;
+  const colors = ['#9a3f24', '#6e7536', '#8a3520', '#77803d', '#a5482a', '#66702f'];
+  const panels = colors.length;
+  const pw = w / panels;
+  let seed = 5;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < panels; i++) {
+    g.fillStyle = colors[i];
+    g.fillRect(i * pw, 0, pw + 1, h);
+    // Coarse knit speckle.
+    for (let k = 0; k < 900; k++) {
+      g.globalAlpha = 0.12;
+      g.fillStyle = rnd() > 0.5 ? '#f4d9a8' : '#1c0f08';
+      g.fillRect(i * pw + rnd() * pw, rnd() * h, 2, 1 + rnd() * 2);
+    }
+    g.globalAlpha = 1;
+  }
+  // Cross-stitches along seams.
+  g.strokeStyle = '#ecd8a8';
+  g.lineWidth = 4;
+  for (let i = 0; i <= panels; i++) {
+    const x = i * pw;
+    for (let y = 10; y < h; y += 22) {
+      g.beginPath();
+      g.moveTo(x - 7, y);
+      g.lineTo(x + 7, y + 8);
+      g.stroke();
+    }
+  }
+  // A horizontal patch seam.
+  g.setLineDash([12, 9]);
+  g.beginPath();
+  g.moveTo(0, h * 0.62);
+  g.lineTo(w, h * 0.62);
+  g.stroke();
+  return canvasTexture(c);
+}

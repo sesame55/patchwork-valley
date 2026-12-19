@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { LevelData } from '../level/types';
-import { PALETTE, brass, clothMaterial, plain, quiltTexture } from './fabric';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { PALETTE, brass, clothMaterial, patchworkTexture, plain, quiltTexture, ropeTexture } from './fabric';
 
 /**
  * Placeholder art, sized to the level data. Codex's GLB assets replace these
@@ -192,76 +193,146 @@ export function buildScenery(L: LevelData): SceneryHandles {
 
 export interface ActorHandles {
   root: THREE.Group;
+  /** Everything above the shoes: bobs, and leans back while pulling. */
   body: THREE.Group;
   footL: THREE.Object3D;
   footR: THREE.Object3D;
+  armL: THREE.Object3D;
+  armR: THREE.Object3D;
   height: number;
 }
 
 /**
- * 線軸小工 placeholder (~0.9 units): red-brown upright spool, pumpkin patchwork cap,
- * straight embroidered eyes, mustard flat shoes, brown cross-body tool bag at the side.
+ * 線軸小工 placeholder (0.9 units, feet at origin, facing +Z), proportioned after
+ * art/reference/hero-final.png: big burlap head with two vertical embroidered eyes,
+ * rust/olive patchwork beret with a top loop, upright spool with wooden flanges and
+ * rust rope windings, olive sleeves with cream cuffs and burlap mitts, brown leather
+ * satchel on the right hip with a strap across the chest, big round ochre shoes.
  */
 export function buildActor(): ActorHandles {
   const root = new THREE.Group();
   root.name = 'placeholder-actor';
   const body = new THREE.Group();
   root.add(body);
-  const spool = plain('#8b3b2b', { roughness: 0.8 });
-  const wood = plain('#d0a26a', { roughness: 0.7 });
-  const add = (m: THREE.Mesh) => {
+
+  const burlap = clothMaterial({ base: '#d2b383', accent: '#8a6a3e', cell: 4 });
+  const wood = clothMaterial({ base: '#c7883f', accent: '#7a4a1c', cell: 3 }, { roughness: 0.7 });
+  const olive = clothMaterial({ base: '#5f6b33', accent: '#2f3518', cell: 5 });
+  const cream = clothMaterial({ base: '#e6d6b5', accent: '#9c8a66', cell: 3 });
+  const leather = plain('#7a4a28', { roughness: 0.65 });
+  const stitch = plain('#eedcae', { roughness: 0.7 });
+  const shadowed = <T extends THREE.Object3D>(o: T) => {
+    o.traverse((c) => ((c as THREE.Mesh).isMesh ? (c.castShadow = true) : null));
+    return o;
+  };
+  const mesh = (geo: THREE.BufferGeometry, mat: THREE.Material, parent: THREE.Object3D = body) => {
+    const m = new THREE.Mesh(geo, mat);
     m.castShadow = true;
-    body.add(m);
+    parent.add(m);
     return m;
   };
 
-  add(new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.05, 24), wood)).position.y = 0.11;
-  add(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.44, 24), spool)).position.y = 0.35;
-  // Thread wraps.
-  for (const y of [0.22, 0.3, 0.38, 0.46]) {
-    add(new THREE.Mesh(new THREE.TorusGeometry(0.152, 0.012, 6, 24), plain('#a54a35'))).position.y = y;
-    body.children[body.children.length - 1].rotation.x = Math.PI / 2;
-  }
-  add(new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.05, 24), wood)).position.y = 0.59;
-
-  // Pumpkin patchwork cap.
-  const cap = add(
-    new THREE.Mesh(
-      new THREE.SphereGeometry(0.2, 20, 12),
-      clothMaterial({ base: '#e07a2b', accent: '#7a3412', cell: 10, border: '#fbe1b5' }),
-    ),
+  // --- Spool body: flanges + rope windings ---
+  mesh(new THREE.CylinderGeometry(0.13, 0.135, 0.05, 28), wood).position.y = 0.19;
+  const rope = mesh(
+    new THREE.CylinderGeometry(0.1, 0.1, 0.28, 28),
+    new THREE.MeshStandardMaterial({ map: ropeTexture(), roughness: 0.9 }),
   );
-  cap.scale.set(1, 0.62, 1);
-  cap.position.y = 0.72;
-  for (let i = 0; i < 6; i++) {
-    const rib = add(new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.008, 4, 24, Math.PI), plain('#a4501d')));
-    rib.position.y = 0.72;
-    rib.scale.set(1, 0.62, 1);
-    rib.rotation.y = (i / 6) * Math.PI;
+  (rope.material as THREE.MeshStandardMaterial).map!.repeat.set(3, 1);
+  rope.position.y = 0.355;
+  mesh(new THREE.CylinderGeometry(0.135, 0.13, 0.05, 28), wood).position.y = 0.52;
+
+  // --- Head: big rounded burlap block ---
+  const head = mesh(new RoundedBoxGeometry(0.32, 0.25, 0.26, 4, 0.08), burlap);
+  head.position.y = 0.665;
+  for (const x of [-0.045, 0.045]) {
+    const eye = mesh(new THREE.BoxGeometry(0.022, 0.056, 0.012), plain('#3a1c10'));
+    eye.position.set(x, 0.665, 0.131);
   }
-  add(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.08, 8), plain('#4f6b2e'))).position.y = 0.87;
+  // Cheek seam.
+  const seam = stitchLine(new THREE.Vector3(-0.115, 0.57, 0.125), new THREE.Vector3(-0.14, 0.72, 0.112), 0.022, 0.018);
+  seam.scale.set(1, 1, 0.5);
+  body.add(seam);
 
-  // Embroidered straight eyes on the front of the spool.
-  for (const x of [-0.055, 0.055]) {
-    const eye = add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.012), plain('#2a1a14')));
-    eye.position.set(x, 0.49, 0.152);
-  }
+  // --- Patchwork beret with a loop on top ---
+  const hat = new THREE.Group();
+  hat.position.set(0.02, 0.77, -0.01);
+  hat.rotation.z = -0.16;
+  hat.rotation.x = -0.1;
+  body.add(hat);
+  const crown = mesh(
+    new THREE.SphereGeometry(0.225, 28, 16),
+    new THREE.MeshStandardMaterial({ map: patchworkTexture(), roughness: 0.95 }),
+    hat,
+  );
+  crown.scale.set(1.12, 0.62, 1.05);
+  crown.position.y = 0.045;
+  const band = mesh(new THREE.TorusGeometry(0.175, 0.026, 10, 32), clothMaterial({ base: '#8a3520', accent: '#3a140a', cell: 4 }), hat);
+  band.rotation.x = Math.PI / 2;
+  band.scale.set(1.1, 1.05, 1);
+  // Fabric tab loop on top (a folded strip, not a metal ring).
+  const loop = mesh(new THREE.TorusGeometry(0.034, 0.016, 8, 16, Math.PI * 1.4), cream, hat);
+  loop.position.set(-0.03, 0.18, 0);
+  loop.rotation.set(0, 0, 0.15 - Math.PI * 0.2);
+  loop.scale.set(1, 1.25, 1.6);
 
-  // Tool bag on the side, strap across the spool (spool stays visible).
-  const bag = add(new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.07), plain('#6b4428')));
-  bag.position.set(-0.17, 0.27, 0.06);
-  const strap = add(new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.01, 4, 24, Math.PI * 0.9), plain('#5a3820')));
-  strap.position.set(0, 0.38, 0);
-  strap.rotation.set(Math.PI / 2, 0.5, 0.6);
+  // --- Arms: olive sleeves, cream knit cuffs, burlap mitts ---
+  const arm = (side: 1 | -1) => {
+    const g = new THREE.Group();
+    g.position.set(side * 0.15, 0.46, 0);
+    const sleeve = mesh(new THREE.SphereGeometry(0.062, 16, 12), olive, g);
+    sleeve.scale.set(1, 1.3, 1);
+    sleeve.position.set(side * 0.025, -0.035, 0);
+    const cuff = mesh(new THREE.TorusGeometry(0.045, 0.022, 8, 18), cream, g);
+    cuff.rotation.x = Math.PI / 2;
+    cuff.position.set(side * 0.04, -0.105, 0.01);
+    const mitt = mesh(new THREE.SphereGeometry(0.05, 16, 12), burlap, g);
+    mitt.scale.set(1, 1.1, 1);
+    mitt.position.set(side * 0.04, -0.15, 0.015);
+    body.add(g);
+    return g;
+  };
+  const armL = arm(1); // character's left (viewer's right when facing camera)
+  const armR = arm(-1);
 
-  // Mustard flat shoes (animated separately).
-  const shoe = plain('#d6a52c');
-  const footL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.1), shoe);
-  const footR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.1), shoe);
-  footL.castShadow = footR.castShadow = true;
-  footL.position.set(0.02, 0.04, 0.07);
-  footR.position.set(0.02, 0.04, -0.07);
-  root.add(footL, footR);
+  // --- Satchel on the right hip, strap across the chest ---
+  const bag = new THREE.Group();
+  bag.position.set(-0.15, 0.27, 0.1);
+  bag.rotation.y = -0.25;
+  mesh(new THREE.BoxGeometry(0.15, 0.15, 0.045), leather, bag);
+  const patch = mesh(new THREE.BoxGeometry(0.085, 0.07, 0.006), cream, bag);
+  patch.position.set(0, -0.01, 0.025);
+  bag.add(stitchLine(new THREE.Vector3(-0.065, 0.06, 0.026), new THREE.Vector3(0.065, 0.06, 0.026), 0.018, 0.012));
+  body.add(bag);
+  const from = new THREE.Vector3(-0.12, 0.33, 0.115);
+  const to = new THREE.Vector3(0.1, 0.5, 0.115);
+  const strap = mesh(new THREE.BoxGeometry(0.024, from.distanceTo(to), 0.012), leather);
+  strap.position.copy(from).add(to).multiplyScalar(0.5);
+  strap.rotation.z = -Math.atan2(to.x - from.x, to.y - from.y);
 
-  return { root, body, footL, footR, height: 0.9 };
+  // --- Big round ochre shoes with stitched soles (animated) ---
+  const shoeMat = clothMaterial({ base: '#b27a33', accent: '#5f3b14', cell: 4 });
+  const shoe = (side: 1 | -1) => {
+    const g = new THREE.Group();
+    g.position.set(side * 0.11, 0, 0.02);
+    g.userData.base = g.position.clone();
+    const s = mesh(new THREE.SphereGeometry(0.1, 20, 14), shoeMat, g);
+    s.scale.set(1.0, 0.72, 1.3);
+    s.position.y = 0.072;
+    const sole = mesh(new THREE.TorusGeometry(0.098, 0.006, 6, 28), stitch, g);
+    sole.rotation.x = Math.PI / 2;
+    sole.scale.set(1.0, 1.3, 1);
+    sole.position.y = 0.05;
+    root.add(g);
+    return g;
+  };
+  const footL = shoe(1);
+  const footR = shoe(-1);
+
+  shadowed(root);
+  // Normalise to the agreed 0.9-unit height (hat loop included), like a delivered GLB.
+  const height = 0.9;
+  const size = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
+  root.scale.setScalar(height / size.y);
+  return { root, body, footL, footR, armL, armR, height };
 }

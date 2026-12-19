@@ -1,4 +1,4 @@
-2026-12-19T15:38:29.872Z
+2026-12-19T15:49:14.482Z
 renderer: ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)
 PASS  WebGL 啟動
 PASS  點選上扣眼穿線
@@ -11,7 +11,7 @@ PASS  拆線
 PASS  谷底拉環打開出口
 PASS  改接背面扣眼成坡道
 PASS  沿坡道回到左岸
-PASS  反覆切換扣眼後碰撞與網格一致（誤差 0）
+PASS  反覆切換扣眼後碰撞與網格一致（誤差 4.440892098500626e-16）
 PASS  重新接上扣眼搭橋
 PASS  抵達出口，顯示完成畫面
 PASS  完成畫面的「再玩一次」重置關卡

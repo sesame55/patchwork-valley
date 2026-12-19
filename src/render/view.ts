@@ -10,6 +10,7 @@ const HALF_WIDTH = 6.7;
 const LOOK_AT = new THREE.Vector3(0, 1.75, 0);
 const TILT = 0.24;
 const OBLIQUE_YAW = -0.42;
+const CLOSEUP_ZOOM = 5.5;
 
 export class GameView {
   readonly renderer: THREE.WebGLRenderer;
@@ -28,6 +29,10 @@ export class GameView {
   private currentAction = '';
   private yaw = 0;
   oblique = false;
+  /** Art-check mode: camera follows the actor at high zoom (URL ?closeup). */
+  closeup = false;
+  private readonly lookAt = LOOK_AT.clone();
+  private zoom = 1;
   private width = 1;
   private height = 1;
 
@@ -129,12 +134,17 @@ export class GameView {
 
   private placeCamera(): void {
     const d = 20;
+    const at = this.lookAt;
     this.camera.position.set(
-      LOOK_AT.x + Math.sin(this.yaw) * Math.cos(TILT) * d,
-      LOOK_AT.y + Math.sin(TILT) * d,
-      LOOK_AT.z + Math.cos(this.yaw) * Math.cos(TILT) * d,
+      at.x + Math.sin(this.yaw) * Math.cos(TILT) * d,
+      at.y + Math.sin(TILT) * d,
+      at.z + Math.cos(this.yaw) * Math.cos(TILT) * d,
     );
-    this.camera.lookAt(LOOK_AT);
+    this.camera.lookAt(at);
+    if (this.camera.zoom !== this.zoom) {
+      this.camera.zoom = this.zoom;
+      this.camera.updateProjectionMatrix();
+    }
     this.camera.updateMatrixWorld();
   }
 
@@ -145,6 +155,10 @@ export class GameView {
     const k = (rate: number) => Math.min(1, dt * rate);
 
     this.yaw = lerp(this.yaw, this.oblique ? OBLIQUE_YAW : 0, k(6));
+    // Close-up art check (?closeup): follow the actor at high zoom.
+    const target = this.closeup ? new THREE.Vector3(p.x, p.y + 0.45, 0) : LOOK_AT;
+    this.lookAt.lerp(target, dt ? k(8) : 1);
+    this.zoom = lerp(this.zoom, this.closeup ? CLOSEUP_ZOOM : 1, dt ? k(6) : 1);
     this.placeCamera();
 
     this.cloth.update(game.shape, game.walkable);
@@ -174,12 +188,16 @@ export class GameView {
     a.root.position.set(p.x, p.y, 0);
     a.root.rotation.y = lerp(a.root.rotation.y, p.facing * 0.6, k(10));
     a.body.position.y = Math.abs(Math.sin(p.walk)) * 0.03 * moving;
-    a.body.rotation.z = p.facing * p.lean * 0.32;
+    // Lean back while pulling the thread taut, feet planted.
+    a.body.rotation.x = -p.lean * 0.3;
     const swing = Math.sin(p.walk) * moving;
-    a.footL.position.x = 0.02 + swing * 0.08;
-    a.footL.position.y = 0.04 + Math.max(0, swing) * 0.05;
-    a.footR.position.x = 0.02 - swing * 0.08;
-    a.footR.position.y = 0.04 + Math.max(0, -swing) * 0.05;
+    for (const [foot, dir] of [[a.footL, 1], [a.footR, -1]] as const) {
+      const base = foot.userData.base as THREE.Vector3;
+      const st = swing * dir;
+      foot.position.set(base.x, base.y + Math.max(0, st) * 0.05, base.z + st * 0.08);
+    }
+    a.armL.rotation.x = -swing * 0.5;
+    a.armR.rotation.x = swing * 0.5 + p.lean * 0.8;
     if (this.mixer) {
       const want = p.lean > 0.1 && this.actions.pull ? 'pull' : moving > 0.2 && this.actions.walk ? 'walk' : 'idle';
       if (want !== this.currentAction && this.actions[want]) {

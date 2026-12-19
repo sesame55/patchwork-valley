@@ -8,7 +8,7 @@
 - [主角定稿圖](art/reference/hero-final.png)
 - [Blender 布橋材質測試](art/reference/cloth-bridge-material-study.png)
 - [驗收結果與實玩紀錄](docs/PLAYTEST.md)
-- [資產接口（給 Codex）](public/assets/README.md)
+- [Codex 美術交接](docs/CODEX_HANDOFF.md)
 
 Codex 負責美術與遊戲資產，Claude 負責網頁程式。
 
@@ -23,6 +23,7 @@ npm run build      # 型別檢查 + 建置到 dist/
 npm run preview    # 預覽建置結果
 npm test           # 遊戲邏輯測試（Vitest）
 npm run playtest   # 用本機 Edge／Chrome 自動走完整關，截圖存到 docs/screenshots/
+npm run art-check  # 角色近照與全景截圖，存到 art/check/（不進版控）
 ```
 
 `dist/` 需要透過伺服器開啟，例如 `npm run preview`。直接雙擊 `index.html` 不會執行。
@@ -39,6 +40,7 @@ npm run playtest   # 用本機 Edge／Chrome 自動走完整關，截圖存到 d
 | F | 翻開掛布（站在右岸邊緣，或谷底右側岩壁前） |
 | X | 拆線，布垂回左岸 |
 | V | 斜側觀察：鏡頭稍微轉向，看布的厚度與背面 |
+| C | 角色近看（美術檢查用，也可在網址加 `?closeup`） |
 | R | 重來 |
 
 畫面下方的按鈕可以做到同樣的事。
@@ -63,11 +65,12 @@ src/
   game/guide.ts             目標與情境提示文字
   render/view.ts            Three.js 場景、正交側視鏡頭、動畫、點選扣眼
   render/clothMesh.ts       每格依曲線重建布片網格
-  render/placeholders.ts    暫代美術（Codex 的 GLB 交付後替換）
+  render/placeholders.ts    暫代美術，角色比例依 art/reference/hero-final.png（Codex 的 GLB 交付後替換）
   render/assets.ts          依 public/assets/manifest.json 條件式載入 GLB 與材質
   ui/hud.ts                 狀態徽章、扣眼標籤、提示、完成畫面
 tests/flow.test.ts          整關流程、網格與碰撞同步、恢復路徑
 scripts/playtest.mjs        真實瀏覽器的自動實玩與截圖
+scripts/art-check.mjs       遊戲內美術檢查截圖
 prototype/                  先前的單檔試作（參考用）
 ```
 
