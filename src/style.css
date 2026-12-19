@@ -56,13 +56,16 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 .meter em { position: absolute; top: -1px; bottom: -1px; left: 60%; width: 2px; background: #fff0cecc; }
 
 .pin {
-  position: absolute; transform: translate(-50%, -100%); padding: 2px 8px; font-size: 12px; white-space: nowrap;
+  position: absolute; padding: 2px 8px; transition: opacity 0.15s; font-size: 12px; white-space: nowrap;
   background: #192647ee; border-color: #e8c883; color: #ffe4a3; box-shadow: 0 3px 9px #19223b88;
 }
 .pin.low { border-color: var(--jade); color: #d4f5e4; }
 .pin.active { background: var(--gold); color: #2a2433; }
 .pin.low.active { background: var(--jade); color: #123; }
+.pin.active kbd { color: inherit; opacity: 0.65; }
 .pin[hidden] { display: none; }
+.pin.faded { opacity: 0.35; }
+.pin.faded:hover, .pin.faded:focus-visible { opacity: 1; }
 .hint {
   position: absolute; transform: translate(-50%, -100%); pointer-events: none;
   background: #fff0ce; color: #2a2433; font-size: 13px; font-weight: 700; border-radius: 8px; padding: 3px 9px;

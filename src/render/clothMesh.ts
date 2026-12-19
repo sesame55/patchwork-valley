@@ -93,7 +93,7 @@ export class ClothMesh {
     this.seam.frustumCulled = false;
   }
 
-  update(shape: ClothShape, walkable: boolean): void {
+  update(shape: ClothShape, passable: boolean): void {
     const cols = SEG_U + 1;
     const rows = SEG_V + 1;
     const top = cols * rows;
@@ -134,8 +134,8 @@ export class ClothMesh {
     this.geo.computeBoundingSphere();
     (this.seam.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
     this.seam.computeLineDistances();
-    // Loose (unwalkable) cloth reads dimmer and cooler.
-    this.material.color.set(walkable ? '#ffffff' : '#a9adc4');
+    // Cloth that can't be crossed (hanging, moving or slack) reads dimmer and cooler.
+    this.material.color.set(passable ? '#ffffff' : '#a9adc4');
   }
 
   /** Swap in Codex's cloth texture when the manifest provides one. */

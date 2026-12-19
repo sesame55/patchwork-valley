@@ -161,7 +161,7 @@ export class GameView {
     this.zoom = lerp(this.zoom, this.closeup ? CLOSEUP_ZOOM : 1, dt ? k(6) : 1);
     this.placeCamera();
 
-    this.cloth.update(game.shape, game.walkable);
+    this.cloth.update(game.shape, game.passable);
 
     // Thread cast from the actor to the cloth end while re-stitching.
     const casting = s.anchor !== 'hang' && s.transition < 1;

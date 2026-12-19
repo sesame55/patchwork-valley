@@ -54,3 +54,11 @@ export function targetSag(anchor: Anchor, tension: number): number {
     ? lerp(1.25, 0.8, tension / STIFF)
     : lerp(0.34, 0.07, (tension - STIFF) / (1 - STIFF));
 }
+
+/** Slope dy/dx of the cloth's top face at world X (0 outside the cloth). */
+export function slopeAtX(s: ClothShape, x: number): number {
+  const dx = s.end.x - s.root.x;
+  if (Math.abs(dx) < 0.3) return 0;
+  const u = clamp((x - s.root.x) / dx, 0, 1);
+  return (s.end.y - s.root.y - 4 * s.sag * (1 - 2 * u)) / dx;
+}
