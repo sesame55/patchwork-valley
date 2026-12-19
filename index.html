@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>世界從接縫打開｜舊被單谷</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect x=%224%22 y=%223%22 width=%228%22 height=%2210%22 rx=%221%22 fill=%22%238b3b2b%22/%3E%3Crect x=%222%22 y=%222%22 width=%2212%22 height=%222%22 fill=%22%23d0a26a%22/%3E%3Crect x=%222%22 y=%2212%22 width=%2212%22 height=%222%22 fill=%22%23d0a26a%22/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>世界從接縫打開</h1>
+          <p class="kicker">第一段 · 舊被單谷</p>
+        </div>
+        <div class="top">
+          <button id="oblique" aria-pressed="false" title="稍微轉動鏡頭，看布的厚度與背面">斜側觀察 <kbd>V</kbd></button>
+          <button data-action="reset">重來 <kbd>R</kbd></button>
+        </div>
+      </header>
+
+      <section class="view" aria-label="舊被單谷場景">
+        <canvas id="view" aria-label="側視 2.5D 遊戲畫面"></canvas>
+
+        <div class="badges" aria-live="polite">
+          <span class="badge">接點 <b id="b-anchor">—</b></span>
+          <span class="badge tension">
+            張力 <b id="b-tension">—</b>
+            <span class="meter" aria-hidden="true"><i id="b-meter"></i><em></em></span>
+          </span>
+          <span class="badge">布面 <b id="b-cloth">—</b></span>
+          <span class="badge">出口 <b id="b-exit">—</b></span>
+        </div>
+
+        <button class="pin" id="pin-upper" data-action="thread-upper" aria-label="把布穿到右岸上扣眼">上扣眼 <kbd>1</kbd></button>
+        <button class="pin low" id="pin-lower" data-action="thread-lower" aria-label="把布穿到背面低扣眼" hidden>背面扣眼 <kbd>2</kbd></button>
+        <div class="hint" id="hint" hidden></div>
+
+        <div class="win" id="win" hidden>
+          <div class="card">
+            <p class="kicker">舊被單谷 · 完成</p>
+            <h2>走通了舊被單谷</h2>
+            <p>同一片布，先搭成橋，再接成回家的坡。</p>
+            <p class="time" id="win-time"></p>
+            <button data-action="reset" class="primary">再玩一次 <kbd>R</kbd></button>
+          </div>
+        </div>
+
+        <div id="error" hidden>這個瀏覽器無法啟動 WebGL。請用啟用硬體加速的 Chrome 或 Edge 開啟。</div>
+      </section>
+
+      <div class="panel-wrap">
+        <section class="panel">
+          <h2>操作</h2>
+          <div class="buttons">
+            <button class="move" data-move="-1" aria-label="向左">← <kbd>A</kbd></button>
+            <button class="move" data-move="1" aria-label="向右">→ <kbd>D</kbd></button>
+            <button data-action="jump">跳 <kbd>Space</kbd></button>
+            <span class="sep"></span>
+            <button data-action="thread-upper" id="btn-upper">接上扣眼 <kbd>1</kbd></button>
+            <button data-action="thread-lower" id="btn-lower" disabled>接背面扣眼 <kbd>2</kbd></button>
+            <button data-action="tighten" id="btn-tight" disabled>收線 <kbd>E</kbd></button>
+            <button data-action="loosen" id="btn-loose" disabled>放線 <kbd>Q</kbd></button>
+            <button data-action="flip" id="btn-flip" disabled>翻布 <kbd>F</kbd></button>
+            <button data-action="cut" id="btn-cut" disabled>拆線 <kbd>X</kbd></button>
+          </div>
+          <p class="micro">方向鍵或 A／D 移動。也可以直接點場景裡的扣眼。</p>
+        </section>
+        <section class="panel">
+          <ol class="steps" id="steps"></ol>
+          <h2 id="goal">—</h2>
+          <p id="guide"></p>
+          <p id="note" role="status"></p>
+        </section>
+      </div>
+      <p class="assets" id="assets"></p>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

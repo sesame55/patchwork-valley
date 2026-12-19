@@ -1,0 +1,171 @@
+// Automated desktop playtest: drives the real page with keyboard/mouse input in Edge or Chrome,
+// walks the full route and saves screenshots to docs/screenshots/.
+// Usage: npm run playtest            (starts its own Vite dev server)
+//        npm run playtest -- --headed
+import { mkdir, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+import { createServer } from 'vite';
+
+const headed = process.argv.includes('--headed');
+const outDir = new URL('../docs/screenshots/', import.meta.url);
+await mkdir(outDir, { recursive: true });
+
+const server = await createServer({ server: { port: 5199, strictPort: false }, logLevel: 'error' });
+await server.listen();
+const url = server.resolvedUrls.local[0];
+
+let browser;
+for (const channel of ['msedge', 'chrome']) {
+  try {
+    browser = await chromium.launch({ channel, headless: !headed, args: ['--enable-unsafe-swiftshader'] });
+    console.log(`browser: ${channel}`);
+    break;
+  } catch {
+    /* try next */
+  }
+}
+if (!browser) throw new Error('找不到 Edge 或 Chrome。');
+
+const page = await browser.newPage({ viewport: { width: 1360, height: 900 }, deviceScaleFactor: 1 });
+const errors = [];
+page.on('pageerror', (e) => errors.push(String(e)));
+page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+
+const log = [];
+const check = (ok, name) => {
+  log.push(`${ok ? 'PASS' : 'FAIL'}  ${name}`);
+  console.log(log.at(-1));
+  if (!ok) throw new Error(name);
+};
+const state = () =>
+  page.evaluate(() => {
+    const { game } = window.__pv;
+    const s = game.state;
+    return {
+      anchor: s.anchor, tension: s.tension, flipped: s.flipped, unlocked: s.unlocked, won: s.won,
+      x: s.player.x, y: s.player.y, region: game.region(), walkable: game.walkable,
+    };
+  });
+const until = (fn, timeout = 15000) => page.waitForFunction(fn, null, { timeout, polling: 30 });
+const hold = async (key, predicate, timeout = 15000) => {
+  await page.keyboard.down(key);
+  try {
+    await until(predicate, timeout);
+  } finally {
+    await page.keyboard.up(key);
+  }
+  await page.waitForTimeout(250);
+};
+const shot = (name) => page.locator('.view').screenshot({ path: fileURLToPath(new URL(name, outDir)) });
+const text = (sel) => page.locator(sel).innerText();
+
+try {
+  await page.goto(url);
+  await until(() => window.__pv && Number(document.getElementById('view').dataset.frames) > 20);
+  check((await page.locator('#error').isHidden()), 'WebGL 啟動');
+  await shot('01-start.png');
+  console.log('goal:', await text('#goal'));
+
+  // 1. Bridge: click the eyelet pin (mouse), then tighten with E.
+  await page.locator('#pin-upper').click();
+  await page.waitForTimeout(500);
+  check((await state()).anchor === 'upper', '點選上扣眼穿線');
+  await page.waitForTimeout(600);
+  check(!(await state()).walkable, '鬆垂的布不能走');
+  await shot('02-loose.png');
+  await page.keyboard.press('e');
+  await page.keyboard.press('e');
+  await page.waitForTimeout(900);
+  let s = await state();
+  check(s.walkable && s.tension >= 0.6, `收線到 ${Math.round(s.tension * 100)}%，布橋可走`);
+  console.log('badge:', await text('#b-cloth'));
+  await shot('03-taut-bridge.png');
+  await hold('d', () => window.__pv.game.region() === 'right' && window.__pv.game.state.player.x > 2.4);
+  check((await state()).region === 'right', '走過布橋到右岸');
+
+  // 2. Flip the flap.
+  check(await page.locator('#hint').isVisible(), `情境提示：${await text('#hint')}`);
+  await page.keyboard.press('f');
+  await page.waitForTimeout(900);
+  check((await state()).flipped && (await page.locator('#pin-lower').isVisible()), '翻開掛布，露出背面扣眼');
+  await page.locator('#oblique').click();
+  await page.waitForTimeout(900);
+  await shot('04-flap-open-oblique.png');
+  await page.locator('#oblique').click();
+
+  // 3. Cut and drop to the valley, touch the latch.
+  await page.keyboard.press('x');
+  await page.waitForTimeout(700);
+  check((await state()).anchor === 'hang', '拆線');
+  await hold('a', () => window.__pv.game.region() === 'valley');
+  await hold('ArrowLeft', () => window.__pv.game.state.unlocked);
+  check((await state()).unlocked, '谷底拉環打開出口');
+  console.log('exit badge:', await text('#b-exit'));
+
+  // 4. Ramp.
+  await page.keyboard.press('2');
+  await page.waitForTimeout(900);
+  check((await state()).walkable && (await state()).anchor === 'lower', '改接背面扣眼成坡道');
+  await hold('d', () => window.__pv.game.state.player.x > 1.6);
+  await shot('05-ramp.png');
+  await hold('a', () => window.__pv.game.region() === 'left');
+  check((await state()).region === 'left', '沿坡道回到左岸');
+
+  // Repeated switching keeps the surface in sync (no invisible bridge).
+  for (const k of ['2', '1', '2', 'x', '1']) {
+    await page.keyboard.press(k);
+    await page.waitForTimeout(120);
+  }
+  await page.waitForTimeout(900);
+  const sync = await page.evaluate(() => {
+    const { game } = window.__pv;
+    const sh = game.shape;
+    let worst = 0;
+    for (let i = 0; i <= 20; i++) {
+      const u = i / 20;
+      const x = sh.root.x + (sh.end.x - sh.root.x) * u;
+      const y = sh.root.y + (sh.end.y - sh.root.y) * u - 4 * sh.sag * u * (1 - u);
+      const h = game.clothHeight(x);
+      if (h !== null) worst = Math.max(worst, Math.abs(h - y));
+    }
+    return worst;
+  });
+  check(sync < 1e-9, `反覆切換扣眼後碰撞與網格一致（誤差 ${sync}）`);
+
+  // 5. Bridge again, exit.
+  s = await state();
+  check(s.anchor === 'upper' && s.walkable, '重新接上扣眼搭橋');
+  await hold('ArrowRight', () => window.__pv.game.state.player.x > 3.6);
+  await shot('06-exit-open.png');
+  await hold('d', () => window.__pv.game.state.won);
+  await page.waitForTimeout(400);
+  check(await page.locator('#win').isVisible(), '抵達出口，顯示完成畫面');
+  await shot('07-win.png');
+
+  // Retry.
+  await page.locator('#win button').click();
+  await page.waitForTimeout(300);
+  s = await state();
+  check(!s.won && s.anchor === 'hang' && s.x < -4, '完成畫面的「再玩一次」重置關卡');
+
+  check(errors.length === 0, `主控台無錯誤${errors.length ? '：' + errors.join(' / ') : ''}`);
+} catch (e) {
+  console.error('playtest failed:', e.message);
+  await shot('error.png').catch(() => {});
+  process.exitCode = 1;
+} finally {
+  const gl = await page
+    .evaluate(() => {
+      const c = document.createElement('canvas').getContext('webgl2');
+      const d = c?.getExtension('WEBGL_debug_renderer_info');
+      return d ? c.getParameter(d.UNMASKED_RENDERER_WEBGL) : 'unknown';
+    })
+    .catch(() => 'unknown');
+  await writeFile(
+    new URL('playtest-result.txt', outDir),
+    `${new Date().toISOString()}\nrenderer: ${gl}\n${log.join('\n')}\n${errors.length ? 'errors:\n' + errors.join('\n') : ''}\n`,
+  );
+  await browser.close();
+  await server.close();
+}
