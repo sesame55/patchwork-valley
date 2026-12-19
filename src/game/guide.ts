@@ -14,7 +14,8 @@ export const STEPS = ['搭橋', '翻開掛布', '拆線下谷', '改接成坡', 
 export function guidance(game: Game): Guidance {
   const s = game.state;
   const region = game.region();
-  const hint = game.canFlip() ? '按 F 翻開掛布' : '';
+  const stuck = s.player.onCloth && game.slack;
+  const hint = game.canFlip() ? '按 F 翻開掛布' : stuck ? '布太鬆了，按 E 收線' : '';
   const bridgeReady = s.anchor === 'upper' && s.tension >= STIFF;
 
   if (s.won) return { step: 6, title: '走通了舊被單谷', text: '按 R 或「再玩一次」重新開始。', hint: '' };
@@ -37,7 +38,12 @@ export function guidance(game: Game): Guidance {
         hint: '',
       };
     if (!bridgeReady)
-      return { step: 1, title: '收緊線，把布拉成橋', text: '按 E 收線。張力到 60% 以上，布面才踩得住。', hint: '' };
+      return {
+        step: 1,
+        title: '收緊線，把布拉成橋',
+        text: '按 E 收線。張力不到 60% 時布面太凹，走上去會滑到中間、過不去。',
+        hint,
+      };
     return { step: 1, title: '走過布橋', text: '布橋繃緊了。往右走到對岸。', hint: '' };
   }
 
@@ -75,6 +81,6 @@ export function guidance(game: Game): Guidance {
 
   if (s.anchor !== 'upper')
     return { step: 5, title: '重新接上右岸扣眼', text: '按 1 把同一片布接回上扣眼，再搭一次橋。', hint: '' };
-  if (!bridgeReady) return { step: 5, title: '收緊布橋', text: '按 E 收線到 60% 以上。', hint: '' };
+  if (!bridgeReady) return { step: 5, title: '收緊布橋', text: '按 E 收線到 60% 以上，布橋才走得過去。', hint };
   return { step: 5, title: '過橋，從出口離開', text: '布橋繃緊了。往右過橋，走進右岸出口。', hint: '' };
 }

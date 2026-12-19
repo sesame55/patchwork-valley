@@ -1,5 +1,5 @@
 import type { LevelData, Vec2 } from '../level/types';
-import { type Anchor, type ClothShape, STIFF, clamp, heightAtX, lerp, targetSag } from './cloth';
+import { type Anchor, type ClothShape, STIFF, clamp, heightAtX, lerp, slopeAtX, targetSag } from './cloth';
 
 export const TENSION_STEP = 0.2;
 const START_TENSION = 0.2;
@@ -9,6 +9,13 @@ const JUMP_SPEED = 3.7;
 const WALK_SPEED = 2.4;
 const RADIUS = 0.16;
 const THREAD_SPEED = 3.3;
+/** Slack bridge: steeper than this the actor cannot walk up and slides back. */
+const SLACK_MAX_SLOPE = 0.42;
+const SLACK_WALK = 0.5;
+const SLIDE_ACCEL = 13;
+/** Sag behaves like a damped spring so the cloth bounces a little when tension changes. */
+const SAG_STIFFNESS = 70;
+const SAG_DAMPING = 9;
 
 export interface Input {
   move: number; // -1, 0, 1
@@ -25,6 +32,8 @@ export interface Player {
   walk: number;
   /** 0..1, leans back while pulling the thread taut. */
   lean: number;
+  /** Standing on the cloth (not on a bank or the valley floor). */
+  onCloth: boolean;
 }
 
 export type Region = 'left' | 'right' | 'valley' | 'cloth' | 'air';
@@ -37,6 +46,7 @@ export interface GameState {
   end: Vec2;
   transition: number;
   sag: number;
+  sagVelocity: number;
   flipped: boolean;
   /** Flap opening progress 0..1 (visual). */
   flap: number;
@@ -65,6 +75,7 @@ export class Game {
       end: { ...L.cloth.hangEnd },
       transition: 1,
       sag: targetSag('hang', START_TENSION),
+      sagVelocity: 0,
       flipped: false,
       flap: 0,
       unlocked: false,
@@ -73,7 +84,7 @@ export class Game {
       time: 0,
       notice: '',
       noticeId: 0,
-      player: { x: L.spawn.x, y: L.spawn.y, vx: 0, vy: 0, grounded: true, facing: 1, walk: 0, lean: 0 },
+      player: { x: L.spawn.x, y: L.spawn.y, vx: 0, vy: 0, grounded: true, facing: 1, walk: 0, lean: 0, onCloth: false },
     };
   }
 
@@ -96,11 +107,23 @@ export class Game {
     return this.state.transition >= 1;
   }
 
-  /** Whether the cloth currently holds the player. */
+  /**
+   * Whether the cloth is a surface at all. Any stitched, settled cloth holds the player:
+   * what you see is what you stand on. Only a hanging or moving cloth has no surface.
+   */
   get walkable(): boolean {
+    return this.state.anchor !== 'hang' && this.settled;
+  }
+
+  /** A bridge below the tension threshold: it holds you, but you slide into its dip. */
+  get slack(): boolean {
     const s = this.state;
-    if (s.anchor === 'hang' || !this.settled) return false;
-    return s.anchor === 'lower' || s.tension >= STIFF - 1e-6;
+    return s.anchor === 'upper' && s.tension < STIFF - 1e-6;
+  }
+
+  /** The cloth can be crossed end to end. */
+  get passable(): boolean {
+    return this.walkable && !this.slack;
   }
 
   clothHeight(x: number): number | null {
@@ -159,8 +182,8 @@ export class Game {
     if (s.tension === before) return false;
     if (delta > 0) s.player.lean = 1;
     if (s.anchor === 'upper') {
-      if (before < STIFF && s.tension >= STIFF) this.say('啪一聲，布面繃緊了。現在踩得住。');
-      else if (before >= STIFF && s.tension < STIFF) this.say('線放太鬆，布面垂下去，踩不住了。');
+      if (before < STIFF && s.tension >= STIFF) this.say('啪一聲，布面繃緊了，可以走過去。');
+      else if (before >= STIFF && s.tension < STIFF) this.say('線放太鬆，布面垂成深凹，滑到中間就走不出去了。');
       else this.say(delta > 0 ? '收線，布面抬高了一點。' : '放線，布面又垂下一些。');
     } else {
       this.say(delta > 0 ? '收線，坡道變得更平直。' : '放線，坡道往下凹。');
@@ -206,12 +229,15 @@ export class Game {
     return 'air';
   }
 
+  /** Height of the fixed ground (bank top or valley floor) at X. */
+  groundAt(x: number): number {
+    const L = this.level;
+    return x <= L.leftBank.maxX || x >= L.rightBank.minX ? L.bankTop : L.valleyFloor;
+  }
+
   /** Walkable heights at X, highest first. */
   surfacesAt(x: number): number[] {
-    const L = this.level;
-    const out: number[] = [];
-    if (x <= L.leftBank.maxX || x >= L.rightBank.minX) out.push(L.bankTop);
-    else out.push(L.valleyFloor);
+    const out: number[] = [this.groundAt(x)];
     const c = this.clothHeight(x);
     if (c !== null) out.push(c);
     return out.sort((a, b) => b - a);
@@ -230,14 +256,25 @@ export class Game {
     const t = 1 - (1 - s.transition) ** 3;
     const goal = this.anchorPoint(s.anchor);
     s.end = { x: lerp(s.origin.x, goal.x, t), y: lerp(s.origin.y, goal.y, t) };
-    s.sag = lerp(s.sag, targetSag(s.anchor, s.tension), Math.min(1, dt * 9));
+    const sagGoal = targetSag(s.anchor, s.tension);
+    s.sagVelocity += ((sagGoal - s.sag) * SAG_STIFFNESS - s.sagVelocity * SAG_DAMPING) * dt;
+    s.sag = Math.max(0, s.sag + s.sagVelocity * dt);
     s.flap = lerp(s.flap, s.flipped ? 1 : 0, Math.min(1, dt * 6));
     p.lean = Math.max(0, p.lean - dt * 1.6);
 
     // Horizontal motion.
     const move = s.won ? 0 : Math.sign(input.move);
     if (move) p.facing = move > 0 ? 1 : -1;
-    p.vx = lerp(p.vx, move * WALK_SPEED, Math.min(1, dt * 15));
+    if (p.onCloth && p.grounded && this.slack) {
+      // Slack cloth: weak footing, slide toward the dip, can't climb the steep sides.
+      const slope = slopeAtX(this.shape, p.x);
+      const uphill = move !== 0 && Math.sign(move) === Math.sign(slope);
+      const want = uphill && Math.abs(slope) > SLACK_MAX_SLOPE ? 0 : move * WALK_SPEED * SLACK_WALK;
+      p.vx = lerp(p.vx, want, Math.min(1, dt * 15));
+      p.vx -= slope * SLIDE_ACCEL * dt;
+    } else {
+      p.vx = lerp(p.vx, move * WALK_SPEED, Math.min(1, dt * 15));
+    }
     if (input.jump && p.grounded && !s.won) {
       p.vy = JUMP_SPEED;
       p.grounded = false;
@@ -256,8 +293,10 @@ export class Game {
     if (follow !== undefined) {
       p.y = follow;
       p.vy = 0;
+      p.onCloth = follow === this.clothHeight(p.x) && follow !== this.groundAt(p.x);
     } else {
       p.grounded = false;
+      p.onCloth = false;
       p.vy -= GRAVITY * dt;
       p.y += p.vy * dt;
       if (p.vy <= 0) {
@@ -266,6 +305,7 @@ export class Game {
           p.y = land;
           p.vy = 0;
           p.grounded = true;
+          p.onCloth = land === this.clothHeight(p.x) && land !== this.groundAt(p.x);
         }
       }
       if (p.y < L.valleyFloor - 1) {

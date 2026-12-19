@@ -45,6 +45,7 @@ const state = () =>
     return {
       anchor: s.anchor, tension: s.tension, flipped: s.flipped, unlocked: s.unlocked, won: s.won,
       x: s.player.x, y: s.player.y, region: game.region(), walkable: game.walkable,
+      slack: game.slack, passable: game.passable, onCloth: s.player.onCloth, grounded: s.player.grounded,
     };
   });
 const until = (fn, timeout = 15000) => page.waitForFunction(fn, null, { timeout, polling: 30 });
@@ -57,6 +58,29 @@ const hold = async (key, predicate, timeout = 15000) => {
   }
   await page.waitForTimeout(250);
 };
+// Do eyelet labels or the hint bubble cover the actor or each other on screen?
+const labelClashes = () =>
+  page.evaluate(() => {
+    const { game, view } = window.__pv;
+    const p = game.state.player;
+    const canvas = document.getElementById('view').getBoundingClientRect();
+    const lo = view.project(p.x - 0.26, p.y - 0.02, 0);
+    const hi = view.project(p.x + 0.26, p.y + 0.95, 0);
+    const actor = { l: lo.x + canvas.left, r: hi.x + canvas.left, t: hi.y + canvas.top, b: lo.y + canvas.top };
+    const boxes = ['pin-upper', 'pin-lower', 'hint']
+      .map((id) => document.getElementById(id))
+      .filter((el) => !el.hidden && !el.classList.contains('faded'))
+      .map((el) => ({ id: el.id, r: el.getBoundingClientRect() }));
+    const hit = (a, b) => a.left < b.r && a.right > b.l && a.top < b.b && a.bottom > b.t;
+    const out = [];
+    for (const { id, r } of boxes) if (id !== 'hint' && hit(r, actor)) out.push(`${id}×角色`);
+    for (let i = 0; i < boxes.length; i++)
+      for (let j = i + 1; j < boxes.length; j++) {
+        const b = boxes[j].r;
+        if (hit(boxes[i].r, { l: b.left, r: b.right, t: b.top, b: b.bottom })) out.push(`${boxes[i].id}×${boxes[j].id}`);
+      }
+    return out;
+  });
 const shot = (name) => page.locator('.view').screenshot({ path: fileURLToPath(new URL(name, outDir)) });
 const text = (sel) => page.locator(sel).innerText();
 
@@ -72,17 +96,39 @@ try {
   await page.waitForTimeout(500);
   check((await state()).anchor === 'upper', '點選上扣眼穿線');
   await page.waitForTimeout(600);
-  check(!(await state()).walkable, '鬆垂的布不能走');
+  let s = await state();
+  check(s.slack && !s.passable, '張力不足時布橋太鬆、標示為過不去');
   await shot('02-loose.png');
   await page.keyboard.press('e');
   await page.keyboard.press('e');
   await page.waitForTimeout(900);
-  let s = await state();
+  s = await state();
   check(s.walkable && s.tension >= 0.6, `收線到 ${Math.round(s.tension * 100)}%，布橋可走`);
   console.log('badge:', await text('#b-cloth'));
   await shot('03-taut-bridge.png');
+
+  // Slack bridge under the actor: no falling through, slide into the dip, tighten to get out.
+  await hold('d', () => window.__pv.game.state.player.x > 0.4);
+  await page.keyboard.press('q');
+  await page.waitForTimeout(700);
+  s = await state();
+  check(s.onCloth && s.grounded, '站在橋上放線：角色留在布面上，沒有穿過去');
+  await page.keyboard.down('d');
+  await page.waitForTimeout(2000);
+  await page.keyboard.up('d');
+  await page.waitForTimeout(300);
+  s = await state();
+  check(s.onCloth && s.x < 1.6, `鬆布上往右走不出去，卡在凹處（x = ${s.x.toFixed(2)}）`);
+  check((await text('#b-cloth')) === '太鬆，過不去', '徽章顯示「太鬆，過不去」');
+  check(await page.locator('#hint').isVisible(), `情境提示：${await text('#hint')}`);
+  await shot('03b-slack-stuck.png');
+  await page.keyboard.press('e');
+  await page.waitForTimeout(900);
+  check((await state()).passable, '收線後布橋拉平，可以繼續走');
   await hold('d', () => window.__pv.game.region() === 'right' && window.__pv.game.state.player.x > 2.4);
   check((await state()).region === 'right', '走過布橋到右岸');
+  let clash = await labelClashes();
+  check(clash.length === 0, `角色站在上扣眼旁，標籤不遮角色${clash.length ? '：' + clash.join('、') : ''}`);
 
   // 2. Flip the flap.
   check(await page.locator('#hint').isVisible(), `情境提示：${await text('#hint')}`);
@@ -108,6 +154,8 @@ try {
   await page.waitForTimeout(900);
   check((await state()).walkable && (await state()).anchor === 'lower', '改接背面扣眼成坡道');
   await hold('d', () => window.__pv.game.state.player.x > 1.6);
+  clash = await labelClashes();
+  check(clash.length === 0, `角色站在背面扣眼旁，標籤不遮角色${clash.length ? '：' + clash.join('、') : ''}`);
   await shot('05-ramp.png');
   await hold('a', () => window.__pv.game.region() === 'left');
   check((await state()).region === 'left', '沿坡道回到左岸');

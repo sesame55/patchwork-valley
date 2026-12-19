@@ -5,6 +5,41 @@ import type { GameView } from '../render/view';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
+interface Rect {
+  l: number;
+  r: number;
+  t: number;
+  b: number;
+}
+const PAD = 4;
+const overlaps = (a: Rect, b: Rect) => a.l < b.r + PAD && a.r > b.l - PAD && a.t < b.b + PAD && a.b > b.t - PAD;
+
+/**
+ * Put an eyelet label above its eyelet; if that covers the actor, move it to the side
+ * away from the actor; if it still covers the actor (close-up), fade it.
+ * Returns the label's screen rect, or null when hidden.
+ */
+function placePin(el: HTMLElement, at: { x: number; y: number }, actor: Rect): Rect | null {
+  if (el.hidden) return null;
+  const w = el.offsetWidth;
+  const h = el.offsetHeight;
+  const gap = 14;
+  let side: 'above' | 'left' | 'right' = 'above';
+  let rect: Rect = { l: at.x - w / 2, r: at.x + w / 2, t: at.y - gap - h, b: at.y - gap };
+  if (overlaps(rect, actor)) {
+    side = (actor.l + actor.r) / 2 > at.x ? 'left' : 'right';
+    rect =
+      side === 'left'
+        ? { l: at.x - gap - w, r: at.x - gap, t: at.y - h / 2, b: at.y + h / 2 }
+        : { l: at.x + gap, r: at.x + gap + w, t: at.y - h / 2, b: at.y + h / 2 };
+  }
+  el.dataset.side = side;
+  el.classList.toggle('faded', overlaps(rect, actor));
+  el.style.left = `${rect.l}px`;
+  el.style.top = `${rect.t}px`;
+  return rect;
+}
+
 /** DOM overlay: status badges, eyelet pins, context hint, goal panel, win card. */
 export class Hud {
   private key = '';
@@ -29,26 +64,37 @@ export class Hud {
     const s = g.state;
     const p = s.player;
 
-    const up = this.view.eyeletScreen('upper');
+    // Screen-space layout: eyelet labels step aside from the actor, the hint steps above labels.
+    const lo = this.view.project(p.x - 0.26, p.y - 0.02, 0);
+    const hi = this.view.project(p.x + 0.26, p.y + 0.95, 0);
+    const actor: Rect = { l: lo.x, r: hi.x, t: hi.y, b: lo.y };
     const pinU = $('pin-upper');
-    pinU.style.left = `${up.x}px`;
-    pinU.style.top = `${up.y - 12}px`;
-    const lo = this.view.eyeletScreen('lower');
     const pinL = $('pin-lower');
-    pinL.style.left = `${lo.x}px`;
-    pinL.style.top = `${lo.y - 12}px`;
+    const rects = [
+      placePin(pinU, this.view.eyeletScreen('upper'), actor),
+      placePin(pinL, this.view.eyeletScreen('lower'), actor),
+    ].filter((r): r is Rect => r !== null);
 
     const guide = guidance(g);
     const hint = $('hint');
     if (guide.hint && !s.won) {
       const at = this.view.project(p.x, p.y + 1.05, 0);
+      const w = hint.offsetWidth;
+      const h = hint.offsetHeight;
+      let y = at.y;
+      for (let i = 0; i < 2; i++) {
+        const clash = rects.find((r) => overlaps({ l: at.x - w / 2, r: at.x + w / 2, t: y - h, b: y }, r));
+        if (!clash) break;
+        y = clash.t - 8;
+      }
       hint.style.left = `${at.x}px`;
-      hint.style.top = `${at.y}px`;
+      hint.style.top = `${y}px`;
     }
 
     const walkable = g.walkable;
+    const slack = g.slack;
     const key = [
-      s.anchor, s.tension, s.flipped, s.unlocked, s.won, walkable, g.settled, g.canFlip(),
+      s.anchor, s.tension, s.flipped, s.unlocked, s.won, walkable, slack, g.settled, g.canFlip(),
       guide.title, guide.hint, s.noticeId, this.view.oblique,
     ].join('|');
     if (key === this.key) return;
@@ -71,11 +117,10 @@ export class Hud {
     } else if (!g.settled) {
       clothText = '穿線中…';
       clothClass = 'dim';
-    } else if (walkable) clothText = s.anchor === 'lower' ? '坡道，可通行' : '布橋，可通行';
-    else {
-      clothText = '太鬆，踩不住';
+    } else if (slack) {
+      clothText = '太鬆，過不去';
       clothClass = 'warn';
-    }
+    } else clothText = s.anchor === 'lower' ? '坡道，可通行' : '布橋，可通行';
     cloth.textContent = clothText;
     cloth.className = clothClass;
     const exit = $('b-exit');
@@ -84,6 +129,7 @@ export class Hud {
 
     // Pins & buttons.
     pinL.hidden = !s.flipped;
+    if (pinL.hidden) pinL.classList.remove('faded');
     pinU.classList.toggle('active', s.anchor === 'upper');
     pinL.classList.toggle('active', s.anchor === 'lower');
     const btn = (id: string) => $<HTMLButtonElement>(id);

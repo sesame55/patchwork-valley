@@ -34,18 +34,36 @@ describe('cloth shape', () => {
     }
   });
 
-  it('loose bridge is visibly lower and not walkable; taut bridge holds', () => {
+  it('slack bridge is visibly lower and cannot be crossed; taut bridge can', () => {
     const g = new Game(L);
     g.thread('upper');
     tick(g, 1);
-    expect(g.walkable).toBe(false);
-    const looseMid = heightAtX(g.shape, 0)!;
+    expect(g.walkable).toBe(true); // visible cloth always holds
+    expect(g.slack).toBe(true);
+    expect(g.passable).toBe(false);
+    const looseMid = g.clothHeight(0)!;
     tighten(g);
     tick(g, 1);
     expect(g.state.tension).toBeGreaterThanOrEqual(STIFF);
-    expect(g.walkable).toBe(true);
+    expect(g.passable).toBe(true);
     const tautMid = g.clothHeight(0)!;
     expect(tautMid - looseMid).toBeGreaterThan(0.3);
+  });
+
+  it('sag springs back with a small bounce, shared by mesh and collision', () => {
+    const g = new Game(L);
+    g.thread('upper');
+    tick(g, 1);
+    tighten(g);
+    let lowest = Infinity;
+    for (let i = 0; i < 120; i++) {
+      g.update(DT, idle);
+      lowest = Math.min(lowest, g.state.sag);
+      const h = g.clothHeight(0.5);
+      if (h !== null) expect(h).toBeCloseTo(heightAtX(g.shape, 0.5)!, 9);
+    }
+    const goal = g.state.sag;
+    expect(lowest).toBeLessThan(goal - 0.01); // overshoot = visible bounce
   });
 
   it('no invisible bridge remains after cutting, switching or resetting', () => {
@@ -85,13 +103,49 @@ describe('cloth shape', () => {
 });
 
 describe('player', () => {
-  it('falls through a loose bridge into the valley and can recover', () => {
+  it('loosening under the player never drops them through the cloth', () => {
+    const g = new Game(L);
+    g.thread('upper');
+    tighten(g);
+    tick(g, 1);
+    expect(walkUntil(g, 1, () => g.state.player.x > 0.6)).toBe(true);
+    g.adjustTension(-0.2);
+    for (let i = 0; i < 240; i++) {
+      g.update(DT, idle);
+      const p = g.state.player;
+      // Always on (or within a hair of) the visible cloth surface.
+      expect(p.grounded).toBe(true);
+      expect(p.y).toBeCloseTo(heightAtX(g.shape, p.x)!, 6);
+    }
+    // Slid toward the dip.
+    expect(Math.abs(g.state.player.x)).toBeLessThan(0.6);
+  });
+
+  it('slack bridge traps the player in its dip; tightening frees them', () => {
+    const g = new Game(L);
+    g.thread('upper');
+    tighten(g);
+    tick(g, 1);
+    walkUntil(g, 1, () => g.state.player.x > 0);
+    g.adjustTension(-0.2);
+    tick(g, 0.5);
+    walkUntil(g, 1, () => false, 4);
+    expect(g.region()).toBe('cloth');
+    expect(g.state.player.x).toBeLessThan(L.rightBank.minX - 0.5);
+    walkUntil(g, -1, () => false, 4);
+    expect(g.state.player.x).toBeGreaterThan(L.leftBank.maxX + 0.5);
+    g.adjustTension(0.2);
+    tick(g, 1);
+    expect(walkUntil(g, 1, () => g.region() === 'right')).toBe(true);
+  });
+
+  it('cutting drops into the valley, and the valley is recoverable', () => {
     const g = new Game(L);
     g.thread('upper');
     tighten(g);
     tick(g, 1);
     expect(walkUntil(g, 1, () => g.state.player.x > -0.2)).toBe(true);
-    g.adjustTension(-0.2);
+    g.cut();
     tick(g, 1.5);
     expect(g.region()).toBe('valley');
     // From the valley the flap can be lifted from below; then the ramp leads home.
