@@ -196,6 +196,10 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; }
   .controls { flex: 1 1 100%; }
   .controls .buttons { justify-content: flex-start; }
 }
+/* Five header buttons: drop their key hints before the header would overflow. */
+@media (max-width: 900px) {
+  .top kbd { display: none; }
+}
 @media (max-width: 640px), (max-height: 420px) {
   main { height: auto; }
   .stage { container-type: normal; display: block; }
@@ -226,3 +230,36 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 .book-cell.found b::before { content: '✓ '; color: var(--jade); }
 .book-where { font-size: 11px; opacity: 0.8; }
 .book-line { color: var(--paper); line-height: 1.45; }
+
+/* 拼布城市地圖 (M): same modal frame as the book; the map keeps 3:2 and the stations sit over it. */
+.city { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: #0d1226c4; }
+.city[hidden] { display: none; }
+.city-card {
+  width: min(1100px, 96vw, calc((88dvh - 90px) * 1.5)); padding: 12px 16px 14px;
+  background: var(--surface); border: 1px solid var(--gold); border-radius: 14px; box-shadow: 0 10px 40px #0009;
+}
+.city-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-bottom: 8px; }
+.city-head h2 { font-size: 18px; letter-spacing: 0.05em; }
+.city-map { position: relative; aspect-ratio: 1536 / 1024; border-radius: 10px; overflow: hidden; background: #1d2440; }
+.city-map svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.city-route { fill: none; stroke: #e9d6ae; stroke-width: 9; stroke-dasharray: 22 16; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
+.city-route.done { stroke: #c0392b; stroke-dasharray: none; opacity: 1; }
+.city-dot { fill: #efe6d2; stroke: #5b3a22; stroke-width: 5; }
+.city-dot.done { fill: #c0392b; }
+.city-dot.here { stroke: var(--gold); stroke-width: 8; }
+.city-dot.closed { fill: #8f8a80; }
+.city-station {
+  position: absolute; transform: translate(-50%, -100%); display: grid; justify-items: center; gap: 0;
+  padding: 2px 8px; font-size: clamp(10px, 1.3vw, 14px); line-height: 1.3; white-space: nowrap;
+  background: #252d46e6; border: 1px solid #f6e3b8aa; border-radius: 8px; color: var(--paper);
+}
+.city-station span { font-size: 0.82em; color: var(--jade); }
+.city-station.done { border-color: #e9876f; }
+.city-station.here { border: 2px solid var(--gold); background: #3a3355f0; }
+.city-station.closed { opacity: 0.6; cursor: not-allowed; border-style: dashed; }
+.city-note { color: var(--muted); font-size: 12px; margin-top: 6px; }
+@media (max-width: 640px) {
+  .city-card { padding: 8px; }
+  .city-station { padding: 1px 4px; }
+  .city-note { display: none; }
+}

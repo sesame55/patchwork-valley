@@ -2,6 +2,7 @@ import { Game } from './game/game';
 import { TENSION_STEP } from './game/game';
 import { exploreItems, loadProgress } from './game/progress';
 import { Book } from './ui/book';
+import { CityMap } from './ui/city';
 import { LEVEL_ORDER, levelFromUrl, levelUrl, nextLevel } from './level';
 import { loadAssets } from './render/assets';
 import { GameView } from './render/view';
@@ -33,6 +34,11 @@ async function start() {
   view.closeup = new URLSearchParams(location.search).has('closeup');
   const hud = new Hud(game, view);
   const book = new Book(level);
+  const city = new CityMap(level);
+  /** Book and map are modal: the game does not step while either is open. */
+  const modalOpen = () => book.open || city.open;
+  /** Focus before a modal opened, given back when it closes. */
+  let focusBack: HTMLElement | null = null;
 
   const resize = () => {
     const r = canvas.getBoundingClientRect();
@@ -103,11 +109,23 @@ async function start() {
       case 'closeup': view.closeup = !view.closeup; break;
       case 'cues': hud.cues.set(!hud.cues.on); break;
       case 'book':
-        book.toggle();
+      case 'map': {
+        // M and B are mutually exclusive: opening one closes the other.
+        const [mine, other] = action === 'book' ? [book, city] : [city, book];
+        const wasOpen = modalOpen();
+        other.toggle(false);
+        if (!wasOpen) focusBack = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        mine.toggle();
         held.clear();
         touch.clear();
         walkTarget = null;
+        jump = false;
+        if (!modalOpen()) {
+          (focusBack ?? canvas).focus?.();
+          focusBack = null;
+        }
         break;
+      }
       case 'reset':
         game.reset();
         held.clear();
@@ -118,7 +136,7 @@ async function start() {
   };
   const keyActions: Record<string, string> = {
     '1': 'thread-upper', '2': 'thread-lower', e: 'tighten', q: 'loosen',
-    f: 'flip', x: 'cut', r: 'reset', v: 'oblique', c: 'closeup', h: 'cues', b: 'book',
+    f: 'flip', x: 'cut', r: 'reset', v: 'oblique', c: 'closeup', h: 'cues', b: 'book', m: 'map',
   };
   const direction = (key: string) =>
     key === 'arrowleft' || key === 'a' ? -1 : key === 'arrowright' || key === 'd' ? 1 : 0;
@@ -132,11 +150,15 @@ async function start() {
       return;
     }
     const key = e.key.toLowerCase();
-    // The collection book is modal: only B / Esc (close) reach the page while it is open.
-    if (book.open) {
-      if (key === 'escape' || key === 'b') {
+    // The book and the map are modal: only B / M / Esc reach the page while one is open.
+    // Esc closes the open one; the other key switches to the other dialog.
+    if (modalOpen()) {
+      if (key === 'escape') {
         e.preventDefault();
-        act('book');
+        act(book.open ? 'book' : 'map');
+      } else if (key === 'b' || key === 'm') {
+        e.preventDefault();
+        act(keyActions[key]);
       }
       return;
     }
@@ -217,7 +239,8 @@ async function start() {
   const frame = (now: number) => {
     const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
     last = now;
-    acc += dt;
+    // Paused under the book or map; no catch-up afterwards.
+    acc = modalOpen() ? 0 : acc + dt;
     while (acc >= STEP) {
       let move = Number(held.has(1) || touch.has(1)) - Number(held.has(-1) || touch.has(-1));
       if (move) walkTarget = null;
