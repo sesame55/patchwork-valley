@@ -74,15 +74,7 @@ export class GameView {
     this.scene.add(this.scenery.root);
 
     if (assets.scene) {
-      const keep = new Set<THREE.Object3D>([
-        this.scenery.upperEyelet,
-        this.scenery.lowerEyelet,
-        this.scenery.flapPivot,
-        this.scenery.latchRing.parent!,
-        this.scenery.doorPanel,
-        this.scenery.doorRoll,
-        this.scenery.rootStitch,
-      ]);
+      const keep = new Set<THREE.Object3D>(this.scenery.props);
       for (const child of this.scenery.root.children) if (!keep.has(child)) child.visible = false;
       assets.scene.scene.traverse((o) => {
         if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
@@ -171,14 +163,40 @@ export class GameView {
       this.thread.geometry.attributes.position.needsUpdate = true;
     }
 
-    // Flap, latch, door.
-    this.scenery.flapPivot.rotation.x = L.flap.openAngle * s.flap;
-    const ring = this.scenery.latchRing;
-    ring.position.y = lerp(ring.position.y, s.unlocked ? 0.75 : 0.42, k(5));
-    ring.rotation.z = s.unlocked ? 0.6 : Math.sin(s.time * 2) * 0.08;
-    const door = this.scenery.doorPanel;
-    door.scale.y = lerp(door.scale.y, s.unlocked ? 0.06 : 1, k(3));
-    this.scenery.doorRoll.visible = door.scale.y < 0.95;
+    // Cover, latch, door, workshop props.
+    const sc = this.scenery;
+    sc.flapPivot.rotation.x = L.cover.openAngle * s.flap;
+    for (const c of sc.coverCords) c.visible = !s.flipped;
+    if (sc.latchRing) {
+      sc.latchRing.position.y = lerp(sc.latchRing.position.y, s.unlocked ? 0.75 : 0.42, k(5));
+      sc.latchRing.rotation.z = s.unlocked ? 0.6 : Math.sin(s.time * 2) * 0.08;
+    }
+    // Level 2 drives the door from its opening progress; level 1 opens it when unlocked.
+    const open = L.doorBar ? s.door : s.unlocked ? 1 : 0;
+    const door = sc.doorPanel;
+    door.scale.y = L.doorBar ? Math.max(0.06, 1 - open) : lerp(door.scale.y, open ? 0.06 : 1, k(3));
+    sc.doorRoll.visible = door.scale.y < 0.95;
+    const R = L.rack;
+    if (R && sc.rack && sc.pulley && sc.rackRope) {
+      const y = R.restY + R.lift * s.rack;
+      sc.rack.position.y = y;
+      sc.pulley.rotation.z = -s.rack * 4;
+      const e = L.eyelets.upper;
+      const P = R.pulley;
+      const rx = (R.minX + R.maxX) / 2;
+      const pts = sc.rackRope.geometry.attributes.position as THREE.BufferAttribute;
+      pts.setXYZ(0, e.x + 0.06, e.y + 0.12, 0);
+      pts.setXYZ(1, P.x - 0.22, P.y, P.z + 0.05);
+      pts.setXYZ(2, P.x + 0.22, P.y, P.z + 0.05);
+      pts.setXYZ(3, rx, y + 0.9, R.z);
+      pts.needsUpdate = true;
+    }
+    if (sc.checkPawl) sc.checkPawl.rotation.z = lerp(sc.checkPawl.rotation.z, s.latched ? -0.15 : 0.7, k(12));
+    if (sc.doorBar) {
+      sc.doorBar.userData.baseX ??= sc.doorBar.position.x;
+      sc.doorBar.position.x = sc.doorBar.userData.baseX - open * 0.6;
+    }
+    if (sc.sample) sc.sample.visible = !s.sample;
     const eye = this.scenery.lowerEyelet as THREE.Mesh;
     (eye.material as THREE.MeshStandardMaterial).emissiveIntensity = s.flipped ? 1 + Math.sin(s.time * 4) * 0.6 : 0.3;
 
@@ -220,6 +238,16 @@ export class GameView {
   eyeletScreen(which: 'upper' | 'lower') {
     const o = which === 'upper' ? this.scenery.upperEyelet : this.scenery.lowerEyelet;
     return this.project(o.position.x, o.position.y, o.position.z);
+  }
+
+  /** Where a CSS pixel position meets the play plane (Z = 0), in world units. */
+  worldAt(px: number, py: number): { x: number; y: number } | null {
+    const ndc = new THREE.Vector2((px / this.width) * 2 - 1, -(py / this.height) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const hit = new THREE.Vector3();
+    return this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), hit)
+      ? { x: hit.x, y: hit.y }
+      : null;
   }
 
   /** Which eyelet (if any) is under a CSS pixel position. */

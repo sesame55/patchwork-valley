@@ -4,10 +4,11 @@
 
 第一階段為 **舊被單谷**。同一片布先搭橋，再改成通往谷底的坡道。
 
-- [Claude 開發交接](docs/CLAUDE_HANDOFF.md)
 - [主角定稿圖](art/reference/hero-final.png)
 - [Blender 布橋材質測試](art/reference/cloth-bridge-material-study.png)
-- [Codex 美術交接](docs/CODEX_HANDOFF.md)
+- [H01 世界觀與關卡設計交接](docs/H01_PATCHWORK_WORLD_AND_LEVEL_HANDOFF.md)
+- [H03 第一關舊被單谷交接（原始需求、程式現況、驗收、美術）](docs/H03_OLD_SHEET_VALLEY_HANDOFF.md)
+- [H02 第二關補丁工坊交接（程式現況、驗收、美術）](docs/H02_PATCH_SHOP_HANDOFF.md)
 
 Codex 負責美術與遊戲資產，Claude 負責網頁程式。
 
@@ -32,11 +33,12 @@ npm run art-check  # 角色近照與全景截圖，存到 art/check/（不進版
 | 按鍵 | 動作 |
 | --- | --- |
 | A／D、← → | 移動 |
+| 滑鼠點場景 | 主角走到點的位置（點扣眼標籤則是穿線） |
 | Space | 跳 |
 | 1 | 把布穿到右岸上扣眼（也可點場景中的「上扣眼」） |
 | 2 | 把布穿到背面低扣眼（翻開掛布後才出現） |
 | E／Q | 收線／放線（每次 20%。不到 60% 時布橋太凹，走上去會滑到中間、過不去） |
-| F | 翻開掛布（站在右岸邊緣，或谷底右側岩壁前） |
+| F | 操作附近的機關：第一關翻開掛布；第二關翻覆布、扣工具架、拉門栓、取樣片 |
 | X | 拆線，布垂回左岸 |
 | V | 斜側觀察：鏡頭稍微轉向，看布的厚度與背面 |
 | C | 角色近看（美術檢查用，也可在網址加 `?closeup`） |
@@ -44,7 +46,16 @@ npm run art-check  # 角色近照與全景截圖，存到 art/check/（不進版
 
 畫面下方的按鈕可以做到同樣的事。
 
-## 關卡流程
+## 關卡
+
+標題列可以切換關卡，完成畫面也有「前往下一關」。
+
+| 關卡 | 網址 | 狀態 |
+| --- | --- | --- |
+| 01 舊被單谷 | http://localhost:5173/ | 可玩，暫代美術 |
+| 02 補丁工坊 | http://localhost:5173/?level=patch-shop | 灰盒，待驗收 |
+
+### 01 舊被單谷
 
 1. **搭橋**：左岸的布只縫住一端。穿到右岸上扣眼，收線到 60% 以上，過橋。
 2. **翻開掛布**：右岸邊緣垂著一片掛布，翻上去後露出藏在背面的青色低扣眼。
@@ -54,20 +65,34 @@ npm run art-check  # 角色近照與全景截圖，存到 art/check/（不進版
 
 如果還沒翻開掛布就掉進谷底，可以在谷底右側岩壁前按 F，從下方掀開掛布，再接成坡道回去。
 
+### 02 補丁工坊（灰盒）
+
+1. **過橋抬架**：接上扣眼並收線。橋面和工具架一起抬高，到 60% 時工具架升到頂。
+2. **扣住工具架**：在右岸止回扣旁按 F。扣住後，就算拆線工具架也留在高處。
+3. **翻開覆布**：在右平台中段的覆布拉環旁按 F，露出低扣眼。這一步可以排在第 2 步之前。
+4. **拆線改接**：拆線後跳到下層，按 2 接成坡道。
+5. **開門離開**：工具架扣住、布接在低扣眼時，門栓旁的拉環才被拖緊。這時在門栓旁按 F，等後門完全打開，再往右離開。
+
+- **支線**：從橋上放線、滑到凹處，就能碰到橋下的補丁樣片（按 F）。收線後即可離開。
+- **提早掉到下層**：在低扣眼左側的輔助拉繩下按 F 翻開覆布，接成坡道回左岸，再照主線完成。
+
 ## 程式結構
 
 ```
 src/
-  level/oldSheetValley.ts   關卡資料：地面、扣眼、掛布樞軸、拉環、出口（Y 向上）
+  level/oldSheetValley.ts   第一關資料：地形方塊、扣眼、掛布樞軸、拉環、出口（Y 向上）
+  level/patchShop.ts        第二關灰盒資料：上下兩層、工具架、止回扣、門栓、樣片
+  level/index.ts            ?level= 選關
   game/cloth.ts             布片曲線：顯示網格和可踩表面共用的同一組函式
-  game/game.ts              遊戲狀態、動作、角色移動與碰撞（不依賴 Three.js）
+  game/game.ts              遊戲狀態、動作、F 互動、方塊碰撞（地面／牆／天花板），不依賴 Three.js
   game/guide.ts             目標與情境提示文字
   render/view.ts            Three.js 場景、正交側視鏡頭、動畫、點選扣眼
   render/clothMesh.ts       每格依曲線重建布片網格
   render/placeholders.ts    暫代美術，角色比例依 art/reference/hero-final.png（Codex 的 GLB 交付後替換）
   render/assets.ts          依 public/assets/manifest.json 條件式載入 GLB 與材質
   ui/hud.ts                 狀態徽章、扣眼標籤、提示、完成畫面
-tests/flow.test.ts          整關流程、網格與碰撞同步、恢復路徑
+tests/flow.test.ts          第一關流程、網格與碰撞同步、恢復路徑
+tests/patchShop.test.ts     第二關工具架、門栓、樣片、兩條通關路線
 scripts/playtest.mjs        真實瀏覽器的自動實玩與截圖
 scripts/art-check.mjs       遊戲內美術檢查截圖
 prototype/                  先前的單檔試作（參考用）

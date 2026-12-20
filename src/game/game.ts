@@ -1,4 +1,4 @@
-import type { LevelData, Vec2 } from '../level/types';
+import type { LevelData, RegionTag, Solid, Spot, Vec2 } from '../level/types';
 import { type Anchor, type ClothShape, STIFF, clamp, heightAtX, lerp, slopeAtX, targetSag } from './cloth';
 
 export const TENSION_STEP = 0.2;
@@ -8,6 +8,8 @@ const GRAVITY = 11;
 const JUMP_SPEED = 3.7;
 const WALK_SPEED = 2.4;
 const RADIUS = 0.16;
+/** Actor height, for walls and ceilings. */
+const HEIGHT = 0.9;
 const THREAD_SPEED = 3.3;
 /** Slack bridge: steeper than this the actor cannot walk up and slides back. */
 const SLACK_MAX_SLOPE = 0.42;
@@ -32,11 +34,11 @@ export interface Player {
   walk: number;
   /** 0..1, leans back while pulling the thread taut. */
   lean: number;
-  /** Standing on the cloth (not on a bank or the valley floor). */
+  /** Standing on the cloth (not on a solid). */
   onCloth: boolean;
 }
 
-export type Region = 'left' | 'right' | 'valley' | 'cloth' | 'air';
+export type Region = RegionTag | 'cloth' | 'air';
 
 export interface GameState {
   anchor: Anchor;
@@ -47,17 +49,43 @@ export interface GameState {
   transition: number;
   sag: number;
   sagVelocity: number;
+  /** The cover hiding the low eyelet has been flipped. */
   flipped: boolean;
-  /** Flap opening progress 0..1 (visual). */
+  /** Cover opening progress 0..1 (visual). */
   flap: number;
+  /** The exit is open (gate collision removed). */
   unlocked: boolean;
   won: boolean;
   visitedRight: boolean;
+  /** Level 2: tool rack held by the check latch. */
+  latched: boolean;
+  /** Level 2: rack height 0..1 (visual, follows rackTarget()). */
+  rack: number;
+  /** Level 2: door bar pulled; door opening progress 0..1. */
+  doorOpening: boolean;
+  door: number;
+  /** Level 2 side path: sample patch collected. */
+  sample: boolean;
   time: number;
   notice: string;
   noticeId: number;
   player: Player;
 }
+
+export type InteractionId = 'cover' | 'check' | 'doorBar' | 'sample';
+
+export interface Interaction {
+  id: InteractionId;
+  /** Verb phrase for the hint, e.g. “扣住工具架”. */
+  label: string;
+  ready: boolean;
+  /** Why it can't be done yet (shown when F is pressed). */
+  reason: string;
+  distance: number;
+}
+
+const near = (p: Player, spot: Spot) =>
+  p.grounded && !p.onCloth && Math.abs(p.y - spot.y) < 0.1 && Math.abs(p.x - spot.x) <= spot.radius;
 
 export class Game {
   state!: GameState;
@@ -81,6 +109,11 @@ export class Game {
       unlocked: false,
       won: false,
       visitedRight: false,
+      latched: false,
+      rack: 0,
+      doorOpening: false,
+      door: 0,
+      sample: false,
       time: 0,
       notice: '',
       noticeId: 0,
@@ -130,17 +163,31 @@ export class Game {
     return this.walkable ? heightAtX(this.shape, x) : null;
   }
 
+  /** Level 2: the bridge is taut on the upper eyelet, so the pulley holds the rack at the top. */
+  get rackAtTop(): boolean {
+    return this.state.anchor === 'upper' && this.settled && this.state.tension >= STIFF - 1e-6;
+  }
+
+  /** Level 2: where the rack should be (0 down … 1 up). Latched racks stay up. */
+  rackTarget(): number {
+    const s = this.state;
+    if (!this.level.rack) return 0;
+    if (s.latched) return 1;
+    if (s.anchor !== 'upper' || !this.settled) return 0;
+    return Math.min(1, s.tension / STIFF);
+  }
+
   // ---------- actions ----------
 
   thread(anchor: 'upper' | 'lower'): boolean {
     const s = this.state;
     if (s.won) return false;
     if (anchor === 'lower' && !s.flipped) {
-      this.say('還找不到背面扣眼。先翻開右岸的掛布看看。');
+      this.say(`還找不到低扣眼。先翻開${this.level.cover.name}看看。`);
       return false;
     }
     if (s.anchor === anchor) {
-      this.say(anchor === 'upper' ? '布已經接在右岸上扣眼。' : '布已經接在背面扣眼。');
+      this.say(anchor === 'upper' ? '布已經接在上扣眼。' : '布已經接在低扣眼。');
       return false;
     }
     const switching = s.anchor !== 'hang';
@@ -149,11 +196,11 @@ export class Game {
     s.anchor = anchor;
     if (anchor === 'upper') {
       this.say(
-        (switching ? '拆下背面的線，' : '') +
+        (switching ? '拆下低處的線，' : '') +
           (s.tension >= STIFF ? '線穿過上扣眼，布面直接繃緊成橋。' : '線穿過右岸上扣眼。按 E 收線，把布拉緊。'),
       );
     } else {
-      this.say((switching ? '拆下右岸的線，' : '') + '布改接到背面低扣眼，從左岸斜斜搭成一道坡。');
+      this.say((switching ? '拆下右岸的線，' : '') + '布改接到低扣眼，從左岸斜斜搭成一道坡。');
     }
     return true;
   }
@@ -167,7 +214,11 @@ export class Game {
     s.origin = { ...s.end };
     s.transition = 0;
     s.anchor = 'hang';
-    this.say('接線拆開了，布垂回左岸。');
+    this.say(
+      this.level.rack && !s.latched
+        ? '接線拆開了，布垂回左岸。沒扣住的工具架跟著降了下去。'
+        : '接線拆開了，布垂回左岸。',
+    );
     return true;
   }
 
@@ -181,9 +232,13 @@ export class Game {
     s.tension = clamp(Math.round((s.tension + delta) * 100) / 100, 0, 1);
     if (s.tension === before) return false;
     if (delta > 0) s.player.lean = 1;
+    const rack = this.level.rack && !s.latched && s.anchor === 'upper';
     if (s.anchor === 'upper') {
-      if (before < STIFF && s.tension >= STIFF) this.say('啪一聲，布面繃緊了，可以走過去。');
-      else if (before >= STIFF && s.tension < STIFF) this.say('線放太鬆，布面垂成深凹，滑到中間就走不出去了。');
+      if (before < STIFF && s.tension >= STIFF)
+        this.say(rack ? '啪一聲，布面繃緊了，滑輪把工具架拉到頂。' : '啪一聲，布面繃緊了，可以走過去。');
+      else if (before >= STIFF && s.tension < STIFF)
+        this.say('線放太鬆，布面垂成深凹，滑到中間就走不出去了。');
+      else if (rack) this.say(delta > 0 ? '收線，橋面和工具架一起抬高。' : '放線，橋面和工具架一起降下。');
       else this.say(delta > 0 ? '收線，布面抬高了一點。' : '放線，布面又垂下一些。');
     } else {
       this.say(delta > 0 ? '收線，坡道變得更平直。' : '放線，坡道往下凹。');
@@ -194,53 +249,150 @@ export class Game {
   canFlip(): boolean {
     const s = this.state;
     const p = s.player;
-    const F = this.level.flap;
-    if (s.flipped || !p.grounded) return false;
-    const top = p.y >= this.level.bankTop - 0.05 && p.x >= F.triggerTop.minX && p.x <= F.triggerTop.maxX;
-    const bottom =
-      p.y <= this.level.valleyFloor + 0.3 && p.x >= F.triggerBottom.minX && p.x <= F.triggerBottom.maxX;
-    return top || bottom;
+    if (s.flipped || !p.grounded || p.onCloth) return false;
+    return this.level.cover.triggers.some(
+      (z) => Math.abs(p.y - z.y) < 0.3 && p.x >= z.minX && p.x <= z.maxX,
+    );
   }
 
   flip(): boolean {
     const s = this.state;
+    const name = this.level.cover.name;
     if (s.flipped) {
-      this.say('掛布已經翻開了。');
+      this.say(`${name}已經翻開了。`);
       return false;
     }
     if (!this.canFlip()) {
-      this.say('離掛布太遠。走到右岸邊緣的掛布上方，再翻布。');
+      this.say(`離${name}太遠。`);
       return false;
     }
     s.flipped = true;
-    this.say('掛布翻上來了。背面藏著一個青色的低扣眼。');
+    this.say(`${name}翻上來了。背面藏著一個青色的低扣眼。`);
     return true;
+  }
+
+  /** Everything F could act on from where the player stands, nearest first. */
+  interactions(): Interaction[] {
+    const s = this.state;
+    const L = this.level;
+    const p = s.player;
+    const out: Interaction[] = [];
+    if (this.canFlip()) {
+      const z = L.cover.triggers.find((t) => Math.abs(p.y - t.y) < 0.3 && p.x >= t.minX && p.x <= t.maxX)!;
+      out.push({
+        id: 'cover',
+        label: `翻開${L.cover.name}`,
+        ready: true,
+        reason: '',
+        distance: Math.abs(p.x - (z.minX + z.maxX) / 2),
+      });
+    }
+    if (L.rack && !s.latched && near(p, L.rack.check)) {
+      out.push({
+        id: 'check',
+        label: '扣住工具架',
+        ready: this.rackAtTop,
+        reason: '工具架還沒抬到頂，止回扣卡不上。把上扣眼的橋收緊到 60% 以上。',
+        distance: Math.abs(p.x - L.rack.check.x),
+      });
+    }
+    if (L.doorBar && !s.doorOpening && near(p, L.doorBar)) {
+      const ready = s.latched && s.anchor === 'lower' && this.settled;
+      out.push({
+        id: 'doorBar',
+        label: '拉開門栓',
+        ready,
+        reason: !s.latched
+          ? '橫閂另一頭連著工具架的卡榫。工具架沒扣住，門栓搬不動。'
+          : '拉環還鬆著。把布接到低扣眼，拉環才會被拖緊。',
+        distance: Math.abs(p.x - L.doorBar.x),
+      });
+    }
+    const S = L.sample;
+    if (
+      S &&
+      !s.sample &&
+      p.grounded &&
+      p.onCloth &&
+      this.slack &&
+      p.x >= S.minX &&
+      p.x <= S.maxX &&
+      p.y >= S.minY &&
+      p.y <= S.maxY
+    ) {
+      out.push({ id: 'sample', label: '取下樣片', ready: true, reason: '', distance: Math.abs(p.x - S.at.x) });
+    }
+    return out.sort((a, b) => a.distance - b.distance);
+  }
+
+  /** F: act on the nearest thing in reach, or explain what is missing. */
+  interact(): boolean {
+    const s = this.state;
+    if (s.won) return false;
+    const it = this.interactions()[0];
+    if (!it) {
+      if (this.level.rack || this.level.doorBar) this.say('附近沒有可以用 F 操作的東西。');
+      else return this.flip(); // level 1: F only flips the flap, keep its message
+      return false;
+    }
+    if (!it.ready) {
+      this.say(it.reason);
+      return false;
+    }
+    switch (it.id) {
+      case 'cover':
+        return this.flip();
+      case 'check':
+        s.latched = true;
+        this.say('喀！止回扣咬住了。工具架已扣住，就算拆線也會留在高處。');
+        return true;
+      case 'doorBar':
+        s.doorOpening = true;
+        this.say('拉環被低扣眼拖緊，門栓搬開了。後門慢慢打開。');
+        return true;
+      case 'sample':
+        s.sample = true;
+        this.say('取下補丁樣片，收進工具袋。按 E 收線就能離開。');
+        return true;
+    }
   }
 
   // ---------- queries ----------
 
-  region(): Region {
-    const L = this.level;
-    const p = this.state.player;
-    if (p.y >= L.bankTop - 0.05 && p.x <= L.leftBank.maxX) return 'left';
-    if (p.y >= L.bankTop - 0.05 && p.x >= L.rightBank.minX) return 'right';
-    if (p.grounded && p.y <= L.valleyFloor + 0.02) return 'valley';
-    if (p.grounded) return 'cloth';
-    return 'air';
+  /** Solids that currently collide: the level's blocks plus the exit gate while it is shut. */
+  solids(): Solid[] {
+    return this.state.unlocked ? this.level.solids : [...this.level.solids, this.level.exit.gate];
   }
 
-  /** Height of the fixed ground (bank top or valley floor) at X. */
-  groundAt(x: number): number {
-    const L = this.level;
-    return x <= L.leftBank.maxX || x >= L.rightBank.minX ? L.bankTop : L.valleyFloor;
+  /** The solid whose top the player stands on, if any. */
+  private standingOn(): Solid | undefined {
+    const p = this.state.player;
+    if (!p.grounded || p.onCloth) return undefined;
+    return this.level.solids.find((b) => p.x >= b.minX && p.x <= b.maxX && Math.abs(b.top - p.y) < 1e-6);
+  }
+
+  region(): Region {
+    const p = this.state.player;
+    if (!p.grounded) return 'air';
+    if (p.onCloth) return 'cloth';
+    return this.standingOn()?.region ?? 'air';
+  }
+
+  /** Tops of solid ground at X (not gates), highest first. */
+  private groundTops(x: number): number[] {
+    return this.level.solids.filter((b) => x >= b.minX && x <= b.maxX).map((b) => b.top);
   }
 
   /** Walkable heights at X, highest first. */
   surfacesAt(x: number): number[] {
-    const out: number[] = [this.groundAt(x)];
+    const out = this.groundTops(x);
     const c = this.clothHeight(x);
     if (c !== null) out.push(c);
     return out.sort((a, b) => b - a);
+  }
+
+  private isCloth(h: number, x: number): boolean {
+    return h === this.clothHeight(x) && !this.groundTops(x).includes(h);
   }
 
   // ---------- simulation ----------
@@ -251,7 +403,7 @@ export class Game {
     const p = s.player;
     s.time += s.won ? 0 : dt;
 
-    // Cloth end travels to its anchor; sag eases toward the tension target.
+    // Cloth end travels to its anchor; sag springs toward the tension target.
     s.transition = Math.min(1, s.transition + dt * THREAD_SPEED);
     const t = 1 - (1 - s.transition) ** 3;
     const goal = this.anchorPoint(s.anchor);
@@ -260,7 +412,17 @@ export class Game {
     s.sagVelocity += ((sagGoal - s.sag) * SAG_STIFFNESS - s.sagVelocity * SAG_DAMPING) * dt;
     s.sag = Math.max(0, s.sag + s.sagVelocity * dt);
     s.flap = lerp(s.flap, s.flipped ? 1 : 0, Math.min(1, dt * 6));
+    s.rack = lerp(s.rack, this.rackTarget(), Math.min(1, dt * 5));
     p.lean = Math.max(0, p.lean - dt * 1.6);
+
+    // Back door: opens over time after the bar is pulled; the gate only stops colliding at the end.
+    if (s.doorOpening && !s.unlocked && L.doorBar) {
+      s.door = Math.min(1, s.door + dt / L.doorBar.openSeconds);
+      if (s.door >= 1) {
+        s.unlocked = true;
+        this.say('後門完全打開了。往右走出工坊。');
+      }
+    }
 
     // Horizontal motion.
     const move = s.won ? 0 : Math.sign(input.move);
@@ -280,12 +442,16 @@ export class Game {
       p.grounded = false;
     }
 
+    const oldX = p.x;
     const oldY = p.y;
     p.x = clamp(p.x + p.vx * dt, L.bounds.minX, L.bounds.maxX);
-    // Below the bank lip the valley walls hold the player in.
-    if (p.y < L.bankTop - STEP_UP) p.x = clamp(p.x, L.leftBank.maxX + RADIUS, L.rightBank.minX - RADIUS);
-    // The exit stays stitched shut until the latch is pulled.
-    if (!s.unlocked && p.y > L.bankTop - STEP_UP) p.x = Math.min(p.x, L.exit.x - L.exit.halfWidth);
+    // Walls: any solid the body overlaps that is too tall to step onto pushes back.
+    for (const b of this.solids()) {
+      if (b.top <= p.y + STEP_UP || b.bottom >= p.y + HEIGHT) continue;
+      if (p.x + RADIUS > b.minX && p.x - RADIUS < b.maxX) {
+        p.x = oldX <= (b.minX + b.maxX) / 2 ? b.minX - RADIUS : b.maxX + RADIUS;
+      }
+    }
 
     // Vertical motion: follow surfaces within step height, otherwise fall and land.
     const surfaces = this.surfacesAt(p.x);
@@ -293,24 +459,34 @@ export class Game {
     if (follow !== undefined) {
       p.y = follow;
       p.vy = 0;
-      p.onCloth = follow === this.clothHeight(p.x) && follow !== this.groundAt(p.x);
+      p.onCloth = this.isCloth(follow, p.x);
     } else {
       p.grounded = false;
       p.onCloth = false;
       p.vy -= GRAVITY * dt;
       p.y += p.vy * dt;
-      if (p.vy <= 0) {
+      if (p.vy > 0) {
+        // Ceilings: the underside of a platform stops a jump.
+        for (const b of this.solids()) {
+          if (p.x + RADIUS <= b.minX || p.x - RADIUS >= b.maxX) continue;
+          if (oldY + HEIGHT <= b.bottom + 1e-6 && p.y + HEIGHT > b.bottom) {
+            p.y = b.bottom - HEIGHT;
+            p.vy = 0;
+          }
+        }
+      } else {
         const land = surfaces.find((h) => h <= oldY + 0.02 && h >= p.y);
         if (land !== undefined) {
           p.y = land;
           p.vy = 0;
           p.grounded = true;
-          p.onCloth = land === this.clothHeight(p.x) && land !== this.groundAt(p.x);
+          p.onCloth = this.isCloth(land, p.x);
         }
       }
-      if (p.y < L.valleyFloor - 1) {
+      const lowest = Math.min(...L.solids.map((b) => b.top));
+      if (p.y < lowest - 1) {
         // Safety net: never lose the player below the world.
-        p.y = L.valleyFloor;
+        p.y = this.groundTops(p.x).sort((a, b) => a - b)[0] ?? lowest;
         p.vy = 0;
         p.grounded = true;
       }
@@ -320,14 +496,18 @@ export class Game {
     // Story triggers.
     const region = this.region();
     if (!s.visitedRight && region === 'right') s.visitedRight = true;
-    if (!s.unlocked && region === 'valley' && Math.abs(p.x - L.latch.x) < L.latch.radius) {
+    const latch = L.touchLatch;
+    if (latch && !s.unlocked && near(p, latch)) {
       s.unlocked = true;
       this.say('拉動谷底的青色拉環。遠處傳來拆線聲：右岸出口打開了。');
     }
-    if (s.unlocked && !s.won && region === 'right' && p.x >= L.exit.x - 0.1) {
+    const E = L.exit;
+    if (s.unlocked && !s.won && region === E.region && Math.abs(p.y - E.y) < 0.05 && p.x >= E.x - 0.1) {
       s.won = true;
       p.vx = 0;
-      this.say('穿過出口。同一片布當過橋，也當過回家的坡。');
+      this.say(
+        L.rack ? '穿過後門。工具架扣在高處，送布小車試著往前走了幾步。' : '穿過出口。同一片布當過橋，也當過回家的坡。',
+      );
     }
   }
 }

@@ -14,6 +14,8 @@ export const PALETTE = {
   flap: '#b3523d',
   door: '#a8453a',
   wood: '#8a5a35',
+  /** Workshop timber (H01: honey wood + dark red cotton). */
+  honey: '#c9913f',
   backdrop: '#26345f',
 };
 

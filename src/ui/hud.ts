@@ -1,6 +1,6 @@
 import { STIFF } from '../game/cloth';
 import type { Game } from '../game/game';
-import { STEPS, guidance } from '../game/guide';
+import { guidance, stepsFor } from '../game/guide';
 import type { GameView } from '../render/view';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -50,7 +50,16 @@ export class Hud {
     private readonly view: GameView,
   ) {
     const ol = $('steps');
-    this.steps = STEPS.map((label) => {
+    const L = game.level;
+    // Level-specific labels.
+    $('badge-rack').hidden = !L.rack;
+    $('pin-lower').firstChild!.textContent = L.rack ? '低扣眼 ' : '背面扣眼 ';
+    $('btn-flip').firstChild!.textContent = L.rack ? '操作 ' : '翻布 ';
+    if (L.rack) {
+      $('win-title').textContent = '走出了補丁工坊';
+      $('win-line').textContent = '工具架扣在高處，送布小車試著往前走了幾步。';
+    }
+    this.steps = stepsFor(L).map((label) => {
       const li = document.createElement('li');
       li.textContent = label;
       ol.append(li);
@@ -95,6 +104,7 @@ export class Hud {
     const slack = g.slack;
     const key = [
       s.anchor, s.tension, s.flipped, s.unlocked, s.won, walkable, slack, g.settled, g.canFlip(),
+      s.latched, g.rackAtTop, s.doorOpening, s.sample, g.interactions().map((i) => i.id + i.ready).join(','),
       guide.title, guide.hint, s.noticeId, this.view.oblique,
     ].join('|');
     if (key === this.key) return;
@@ -124,8 +134,21 @@ export class Hud {
     cloth.textContent = clothText;
     cloth.className = clothClass;
     const exit = $('b-exit');
-    exit.textContent = s.won ? '已抵達' : s.unlocked ? '已打開' : '縫死未開';
-    exit.className = s.unlocked ? '' : 'warn';
+    exit.textContent = s.won
+      ? '已抵達'
+      : s.unlocked
+        ? '已打開'
+        : s.doorOpening
+          ? '開門中…'
+          : g.level.doorBar
+            ? '門栓未開'
+            : '縫死未開';
+    exit.className = s.unlocked ? '' : s.doorOpening ? 'dim' : 'warn';
+    if (g.level.rack) {
+      const rack = $('b-rack');
+      rack.textContent = s.latched ? '已扣住' : g.rackAtTop ? '升到頂，可扣' : s.rack > 0.05 || g.rackTarget() > 0 ? '抬起中' : '放下';
+      rack.className = s.latched ? '' : g.rackAtTop ? '' : 'dim';
+    }
 
     // Pins & buttons.
     pinL.hidden = !s.flipped;
@@ -138,7 +161,7 @@ export class Hud {
     btn('btn-lower').disabled = !s.flipped;
     btn('btn-tight').disabled = s.anchor === 'hang' || s.tension >= 1;
     btn('btn-loose').disabled = s.anchor === 'hang' || s.tension <= 0;
-    btn('btn-flip').disabled = !g.canFlip();
+    btn('btn-flip').disabled = g.interactions().length === 0;
     btn('btn-cut').disabled = s.anchor === 'hang';
     $('oblique').setAttribute('aria-pressed', String(this.view.oblique));
 
@@ -156,7 +179,9 @@ export class Hud {
     $('win').hidden = !s.won;
     if (s.won) {
       const t = Math.round(s.time);
-      $('win-time').textContent = `用時 ${Math.floor(t / 60)} 分 ${t % 60} 秒`;
+      $('win-time').textContent =
+        `用時 ${Math.floor(t / 60)} 分 ${t % 60} 秒` +
+        (g.level.sample ? `　補丁樣片：${s.sample ? '已找到' : '未找到'}` : '');
     }
   }
 }

@@ -131,9 +131,9 @@ describe('player', () => {
     tick(g, 0.5);
     walkUntil(g, 1, () => false, 4);
     expect(g.region()).toBe('cloth');
-    expect(g.state.player.x).toBeLessThan(L.rightBank.minX - 0.5);
+    expect(g.state.player.x).toBeLessThan(2.05 - 0.5);
     walkUntil(g, -1, () => false, 4);
-    expect(g.state.player.x).toBeGreaterThan(L.leftBank.maxX + 0.5);
+    expect(g.state.player.x).toBeGreaterThan(-2.055 + 0.5);
     g.adjustTension(0.2);
     tick(g, 1);
     expect(walkUntil(g, 1, () => g.region() === 'right')).toBe(true);

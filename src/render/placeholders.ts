@@ -44,20 +44,47 @@ export interface SceneryHandles {
   upperEyelet: THREE.Object3D;
   lowerEyelet: THREE.Object3D;
   flapPivot: THREE.Object3D;
-  latchRing: THREE.Object3D;
-  doorPanel: THREE.Object3D;
-  doorRoll: THREE.Object3D;
+  /** Cords/handles that operate the cover (hidden once it is flipped). */
+  coverCords: THREE.Object3D[];
   /** Fixed-end stitches of the cloth on the left bank. */
   rootStitch: THREE.Object3D;
+  /** Exit gate door: panel rolls up toward its top edge. */
+  doorPanel: THREE.Object3D;
+  doorRoll: THREE.Object3D;
+  /** Level 1: touch latch ring. */
+  latchRing?: THREE.Object3D;
+  /** Level 2 props. */
+  rack?: THREE.Object3D;
+  pulley?: THREE.Object3D;
+  rackRope?: THREE.Line;
+  checkPawl?: THREE.Object3D;
+  doorBar?: THREE.Object3D;
+  sample?: THREE.Object3D;
+  /** Everything that is interactive or animated (kept when a scene GLB replaces the static set). */
+  props: THREE.Object3D[];
+}
+
+function cord(points: [number, number, number][], color: string = PALETTE.thread): THREE.Line {
+  const geo = new THREE.BufferGeometry().setFromPoints(points.map((p) => new THREE.Vector3(...p)));
+  const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color }));
+  line.frustumCulled = false;
+  return line;
 }
 
 export function buildScenery(L: LevelData): SceneryHandles {
   const root = new THREE.Group();
   root.name = 'placeholder-scenery';
+  const props: THREE.Object3D[] = [];
+  const prop = <T extends THREE.Object3D>(o: T): T => {
+    root.add(o);
+    props.push(o);
+    return o;
+  };
   const { back, front } = L.depth;
   const depth = front - back;
   const zMid = (front + back) / 2;
-  const bottom = -1.2;
+  const zf = front + 0.04;
+  const lowestTop = Math.min(...L.solids.map((b) => b.top));
 
   // Backdrop quilt.
   const backdrop = new THREE.Mesh(
@@ -71,49 +98,52 @@ export function buildScenery(L: LevelData): SceneryHandles {
   const indigo = clothMaterial({ base: PALETTE.indigo, accent: '#8fa0d8', cell: 6, repeat: [3, 2] });
   const indigoDeep = clothMaterial({ base: PALETTE.indigoDeep, accent: '#6d7fbf', cell: 6, repeat: [3, 1] });
   const felt = clothMaterial({ base: PALETTE.felt, accent: PALETTE.feltDark, cell: 5, repeat: [4, 1] });
+  const honey = clothMaterial({ base: PALETTE.honey, accent: '#7a4a1c', cell: 3 }, { roughness: 0.75 });
 
-  // Banks: indigo heavy cloth blocks topped with warm felt.
-  const banks: [number, number][] = [
-    [L.leftBank.minX, L.leftBank.maxX],
-    [L.rightBank.minX, L.rightBank.maxX],
-  ];
-  for (const [a, b] of banks) {
-    const w = b - a;
-    const h = L.bankTop - 0.08 - bottom;
-    root.add(box(w, h, depth, indigo, (a + b) / 2, bottom + h / 2, zMid));
-    root.add(box(w + 0.06, 0.1, depth + 0.06, felt, (a + b) / 2, L.bankTop - 0.05, zMid));
-    // Coarse stitches along the felt's front edge and down the valley-side corner.
-    const zf = front + 0.04;
-    root.add(stitchLine(new THREE.Vector3(a + 0.1, L.bankTop - 0.1, zf), new THREE.Vector3(b - 0.1, L.bankTop - 0.1, zf)));
-    const edge = a > 0 ? a : b;
-    root.add(stitchLine(new THREE.Vector3(edge, L.bankTop - 0.25, zf), new THREE.Vector3(edge, L.valleyFloor + 0.1, zf)));
+  // Terrain from the level's solids.
+  for (const b of L.solids) {
+    const w = b.maxX - b.minX;
+    const cx = (b.minX + b.maxX) / 2;
+    if (b.style === 'bank' || b.style === 'platform') {
+      const h = b.top - 0.08 - b.bottom;
+      root.add(box(w, h, depth, indigo, cx, b.bottom + h / 2, zMid));
+      root.add(box(w + 0.06, 0.1, depth + 0.06, felt, cx, b.top - 0.05, zMid));
+      root.add(stitchLine(new THREE.Vector3(b.minX + 0.1, b.top - 0.1, zf), new THREE.Vector3(b.maxX - 0.1, b.top - 0.1, zf)));
+      if (b.style === 'bank') {
+        // Corner stitches down the inner edges.
+        for (const edge of [b.minX, b.maxX]) {
+          if (Math.abs(edge) > 6) continue;
+          root.add(stitchLine(new THREE.Vector3(edge, b.top - 0.25, zf), new THREE.Vector3(edge, lowestTop + 0.1, zf)));
+        }
+      } else {
+        // Double stitch marks a standable thick edge; posts behind the play plane hold it up.
+        root.add(stitchLine(new THREE.Vector3(b.minX + 0.1, b.bottom + 0.06, zf), new THREE.Vector3(b.maxX - 0.1, b.bottom + 0.06, zf)));
+        for (const x of [b.minX + 0.3, cx, b.maxX - 0.3]) {
+          root.add(box(0.12, b.bottom - lowestTop, 0.12, honey, x, (b.bottom + lowestTop) / 2, back + 0.2));
+        }
+      }
+    } else if (b.style === 'floor') {
+      const h = b.top - b.bottom;
+      root.add(box(w, h, depth, indigoDeep, cx, b.bottom + h / 2, zMid));
+      root.add(stitchLine(new THREE.Vector3(b.minX + 0.15, b.top - 0.06, front + 0.03), new THREE.Vector3(b.maxX - 0.15, b.top - 0.06, front + 0.03)));
+    } else {
+      const h = b.top - b.bottom;
+      root.add(box(w, h, depth, indigoDeep, cx, b.bottom + h / 2, zMid));
+    }
   }
-
-  // Valley floor.
-  const vw = L.rightBank.minX - L.leftBank.maxX;
-  const vh = L.valleyFloor - bottom;
-  root.add(box(vw, vh, depth, indigoDeep, 0, bottom + vh / 2, zMid));
-  root.add(
-    stitchLine(
-      new THREE.Vector3(L.leftBank.maxX + 0.15, L.valleyFloor - 0.06, front + 0.03),
-      new THREE.Vector3(L.rightBank.minX - 0.15, L.valleyFloor - 0.06, front + 0.03),
-    ),
-  );
 
   // Fixed end of the cloth: a stitched patch on the left bank lip.
   const rootStitch = new THREE.Group();
   for (const dz of [-0.3, 0, 0.3]) {
-    const s = stitchLine(new THREE.Vector3(-0.12, 0, dz), new THREE.Vector3(0.05, 0, dz), 0.05, 0.03, '#5a2a1a');
-    rootStitch.add(s);
+    rootStitch.add(stitchLine(new THREE.Vector3(-0.12, 0, dz), new THREE.Vector3(0.05, 0, dz), 0.05, 0.03, '#5a2a1a'));
   }
   rootStitch.position.set(L.cloth.root.x, L.cloth.root.y + 0.02, 0);
-  root.add(rootStitch);
+  prop(rootStitch);
 
   // Eyelets.
-  const upperEyelet = makeEyelet(0.1);
+  const upperEyelet = prop(makeEyelet(0.1));
   upperEyelet.position.set(L.eyelets.upper.x + 0.06, L.eyelets.upper.y + 0.1, 0.0);
-  root.add(upperEyelet);
-  const lowerEyelet = makeEyelet(0.09);
+  const lowerEyelet = prop(makeEyelet(0.09));
   (lowerEyelet as THREE.Mesh).material = new THREE.MeshStandardMaterial({
     color: PALETTE.jade,
     roughness: 0.4,
@@ -121,10 +151,9 @@ export function buildScenery(L: LevelData): SceneryHandles {
     emissive: '#1d4d3d',
   });
   lowerEyelet.position.set(L.eyelets.lower.x, L.eyelets.lower.y + 0.02, 0.1);
-  root.add(lowerEyelet);
 
-  // The hanging flap: hinged at the bank lip, hiding the low eyelet behind it.
-  const F = L.flap;
+  // The cover: hinged at the lip, hiding the low eyelet behind it.
+  const F = L.cover;
   const flapPivot = new THREE.Group();
   flapPivot.position.set((F.minX + F.maxX) / 2, F.hingeY, F.z);
   const fw = F.maxX - F.minX;
@@ -145,50 +174,153 @@ export function buildScenery(L: LevelData): SceneryHandles {
   flapBack.position.set(0, -fh / 2, -0.01);
   flapBack.rotation.y = Math.PI;
   flapPivot.add(flapFront, flapBack);
-  // Hinge stitches.
   flapPivot.add(stitchLine(new THREE.Vector3(-fw / 2, -0.06, 0.012), new THREE.Vector3(fw / 2, -0.06, 0.012), 0.07, 0.05));
-  root.add(flapPivot);
+  prop(flapPivot);
 
-  // Valley latch: a jade pull ring on a cord.
-  const latch = new THREE.Group();
-  latch.position.set(L.latch.x, L.valleyFloor, 0);
-  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.32, 8), plain(PALETTE.thread));
-  cord.position.y = 0.16;
-  latch.add(cord);
-  const latchRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.1, 0.03, 10, 24),
-    new THREE.MeshStandardMaterial({ color: PALETTE.jade, roughness: 0.4, metalness: 0.4, emissive: '#1d4d3d' }),
-  );
-  latchRing.position.y = 0.42;
-  latchRing.castShadow = true;
-  latch.add(latchRing);
-  root.add(latch);
+  // Cover handles: a cord along the platform to a toggle, and an auxiliary rope reachable from below.
+  const coverCords: THREE.Object3D[] = [];
+  for (const h of F.handles ?? []) {
+    const g = new THREE.Group();
+    const toggle = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.16, 10), honey);
+    toggle.rotation.z = Math.PI / 2;
+    if (h.y >= F.hingeY - 0.01) {
+      toggle.position.set(h.x, h.y + 0.05, 0.3);
+      g.add(cord([[F.maxX, F.hingeY + 0.02, F.z], [F.maxX + 0.3, h.y + 0.05, 0.4], [h.x, h.y + 0.05, 0.3]]));
+    } else {
+      toggle.position.set(h.x, h.y + 0.75, F.z + 0.07);
+      g.add(cord([[h.x, F.hingeY - 0.15, F.z + 0.05], [h.x, h.y + 0.75, F.z + 0.07]]));
+    }
+    g.add(toggle);
+    coverCords.push(prop(g));
+  }
 
-  // Exit: wooden frame with a stitched-shut cloth door that rolls up when opened.
-  const E = L.exit;
+  // Level 1: valley latch, a jade pull ring on a cord.
+  let latchRing: THREE.Object3D | undefined;
+  if (L.touchLatch) {
+    const latch = new THREE.Group();
+    latch.position.set(L.touchLatch.x, L.touchLatch.y, 0);
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.32, 8), plain(PALETTE.thread));
+    c.position.y = 0.16;
+    latch.add(c);
+    latchRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.1, 0.03, 10, 24),
+      new THREE.MeshStandardMaterial({ color: PALETTE.jade, roughness: 0.4, metalness: 0.4, emissive: '#1d4d3d' }),
+    );
+    latchRing.position.y = 0.42;
+    latchRing.castShadow = true;
+    latch.add(latchRing);
+    prop(latch);
+  }
+
+  // Exit gate: wooden frame with a cloth door that rolls up when opened.
+  const G = L.exit.gate;
+  const gw = G.maxX - G.minX;
+  const gh = G.top - G.bottom;
+  const gx = (G.minX + G.maxX) / 2;
   const wood = plain(PALETTE.wood);
-  const doorH = 1.2;
-  root.add(box(0.1, doorH + 0.1, 0.16, wood, E.x - 0.42, L.bankTop + doorH / 2, -0.25));
-  root.add(box(0.1, doorH + 0.1, 0.16, wood, E.x + 0.42, L.bankTop + doorH / 2, -0.25));
-  root.add(box(0.98, 0.12, 0.2, wood, E.x, L.bankTop + doorH + 0.06, -0.25));
+  root.add(box(0.1, gh + 0.1, 0.16, wood, G.minX - 0.05, G.bottom + gh / 2, -0.25));
+  root.add(box(0.1, gh + 0.1, 0.16, wood, G.maxX + 0.05, G.bottom + gh / 2, -0.25));
+  root.add(box(gw + 0.28, 0.12, 0.2, wood, gx, G.top + 0.06, -0.25));
   const doorPanel = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.74, doorH),
+    new THREE.PlaneGeometry(gw + 0.04, gh),
     clothMaterial({ base: PALETTE.door, accent: '#f2c08c', cell: 6, border: PALETTE.thread, repeat: [1, 2] }),
   );
-  doorPanel.geometry.translate(0, -doorH / 2, 0);
-  doorPanel.position.set(E.x, L.bankTop + doorH, -0.22);
+  doorPanel.geometry.translate(0, -gh / 2, 0);
+  doorPanel.position.set(gx, G.top, -0.22);
   doorPanel.castShadow = true;
-  root.add(doorPanel);
+  prop(doorPanel);
   const doorRoll = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.05, 0.05, 0.78, 12),
+    new THREE.CylinderGeometry(0.05, 0.05, gw + 0.08, 12),
     clothMaterial({ base: PALETTE.door, accent: '#f2c08c' }),
   );
   doorRoll.rotation.z = Math.PI / 2;
-  doorRoll.position.set(E.x, L.bankTop + doorH - 0.02, -0.18);
+  doorRoll.position.set(gx, G.top - 0.02, -0.18);
   doorRoll.visible = false;
-  root.add(doorRoll);
+  prop(doorRoll);
 
-  return { root, upperEyelet, lowerEyelet, flapPivot, latchRing, doorPanel, doorRoll, rootStitch };
+  const handles: SceneryHandles = {
+    root, upperEyelet, lowerEyelet, flapPivot, coverCords, rootStitch, doorPanel, doorRoll, latchRing, props,
+  };
+
+  // Level 2: pulley, tool rack, check latch, door bar, sample patch.
+  const R = L.rack;
+  if (R) {
+    const pulley = new THREE.Group();
+    pulley.position.set(R.pulley.x, R.pulley.y, R.pulley.z);
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.08, 24), honey);
+    wheel.rotation.x = Math.PI / 2;
+    pulley.add(wheel);
+    for (let i = 0; i < 4; i++) {
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.03, 0.1), plain(PALETTE.wood));
+      spoke.rotation.z = (i * Math.PI) / 4;
+      pulley.add(spoke);
+    }
+    handles.pulley = prop(pulley);
+    root.add(box(0.1, R.pulley.y - L.eyelets.upper.y + 0.3, 0.1, wood, R.pulley.x, (R.pulley.y + L.eyelets.upper.y) / 2, R.pulley.z - 0.12));
+
+    const rack = new THREE.Group();
+    const rw = R.maxX - R.minX;
+    for (const x of [-rw / 2, rw / 2]) rack.add(box(0.07, 0.9, 0.07, honey, x, 0.45, 0));
+    for (const y of [0.25, 0.6, 0.88]) rack.add(box(rw + 0.07, 0.04, 0.24, honey, 0, y, 0));
+    // A few tools: spools and a folded patch.
+    const toolColors = ['#8e3423', '#6e7536', '#d9c7a3'];
+    for (let i = 0; i < 3; i++) {
+      const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.14, 12), plain(toolColors[i]));
+      sp.position.set(-rw / 3 + (i * rw) / 3, 0.69, 0);
+      rack.add(sp);
+    }
+    rack.add(box(0.3, 0.06, 0.18, plain(PALETTE.door), 0.1, 0.3, 0));
+    rack.position.set((R.minX + R.maxX) / 2, R.restY, R.z);
+    handles.rack = prop(rack);
+    handles.rackRope = prop(cord([[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], '#f6e3b8'));
+
+    // Check latch (止回扣): brass base with a pawl that drops when latched.
+    const check = new THREE.Group();
+    check.position.set(R.check.x, R.check.y, -0.15);
+    check.add(box(0.22, 0.08, 0.16, brass(), 0, 0.04, 0));
+    const pawl = new THREE.Group();
+    pawl.position.set(-0.08, 0.1, 0);
+    const arm = box(0.2, 0.04, 0.06, brass(), 0.1, 0, 0);
+    pawl.add(arm);
+    pawl.rotation.z = 0.7;
+    check.add(pawl);
+    handles.checkPawl = pawl;
+    prop(check);
+  }
+
+  const B = L.doorBar;
+  if (B) {
+    root.add(box(0.1, 0.8, 0.1, wood, B.x, B.y + 0.4, -0.2));
+    const bar = box(0.9, 0.08, 0.1, honey, (B.x + G.minX) / 2 + 0.2, B.y + 0.62, -0.18);
+    handles.doorBar = prop(bar);
+    // Pull ring by the low eyelet, tied to the bar; and the bar's other end runs up to the check latch.
+    prop(cord([[L.eyelets.lower.x + 0.05, L.eyelets.lower.y + 0.05, 0.05], [B.x - 0.1, B.y + 0.62, -0.15]], '#b8e6cf'));
+    if (R) prop(cord([[B.x + 0.3, B.y + 0.62, -0.18], [R.check.x, R.check.y - 0.3, -0.18]], '#e9c58a'));
+  }
+
+  const S = L.sample;
+  if (S) {
+    const beamY = S.at.y + 0.2;
+    root.add(box(1.7, 0.08, 0.1, honey, S.at.x, beamY, S.at.z));
+    for (const dx of [-0.8, 0.8]) root.add(box(0.08, beamY - lowestTop, 0.08, honey, S.at.x + dx, (beamY + lowestTop) / 2, S.at.z));
+    const patch = new THREE.Group();
+    const cloth = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.34, 0.3),
+      clothMaterial({ base: '#b9824a', accent: '#5f3b14', cell: 4, border: PALETTE.thread }, { side: THREE.DoubleSide }),
+    );
+    cloth.position.y = -0.17;
+    patch.add(cloth);
+    // Two long slanted stitches: the old supply-route mark.
+    for (const dx of [-0.05, 0.05]) {
+      const st = box(0.025, 0.24, 0.01, plain(PALETTE.thread), dx, -0.17, 0.01);
+      st.rotation.z = 0.5;
+      patch.add(st);
+    }
+    patch.position.set(S.at.x, beamY - 0.02, S.at.z + 0.08);
+    handles.sample = prop(patch);
+  }
+
+  return handles;
 }
 
 export interface ActorHandles {

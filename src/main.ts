@@ -1,6 +1,6 @@
 import { Game } from './game/game';
 import { TENSION_STEP } from './game/game';
-import { oldSheetValley } from './level/oldSheetValley';
+import { LEVEL_ORDER, levelFromUrl, levelUrl, nextLevel } from './level';
 import { loadAssets } from './render/assets';
 import { GameView } from './render/view';
 import { Hud } from './ui/hud';
@@ -9,14 +9,25 @@ const STEP = 1 / 120;
 
 async function start() {
   const canvas = document.getElementById('view') as HTMLCanvasElement;
-  const game = new Game(oldSheetValley);
-  const assets = await loadAssets();
+  const level = levelFromUrl(location.search);
+  const game = new Game(level);
+  document.title = `世界從接縫打開｜${level.name}`;
+  document.querySelector('header .kicker')!.textContent = level.kicker;
+  // The asset manifest belongs to 舊被單谷; the workshop greybox stays on placeholder geometry.
+  const assets = level.usesAssetManifest
+    ? await loadAssets()
+    : {
+        character: null,
+        scene: null,
+        clothTexture: null,
+        status: { character: '暫代', scene: '灰盒', clothTexture: '暫代' },
+      };
   document.getElementById('assets')!.textContent =
     `資產｜角色：${assets.status.character}　場景：${assets.status.scene}　布料材質：${assets.status.clothTexture}`;
 
   let view: GameView;
   try {
-    view = new GameView(canvas, oldSheetValley, assets);
+    view = new GameView(canvas, level, assets);
   } catch (e) {
     document.getElementById('error')!.hidden = false;
     console.error(e);
@@ -32,10 +43,31 @@ async function start() {
   new ResizeObserver(resize).observe(canvas);
   resize();
 
+  // ---------- level navigation ----------
+  const nav = document.getElementById('levels')!;
+  LEVEL_ORDER.forEach((l, i) => {
+    const a = document.createElement('a');
+    a.href = levelUrl(l, location.search);
+    a.textContent = `${String(i + 1).padStart(2, '0')} ${l.name}`;
+    if (l === level) a.setAttribute('aria-current', 'page');
+    nav.append(a);
+  });
+  const next = nextLevel(level);
+  const nextButton = document.getElementById('next-level') as HTMLButtonElement;
+  if (next) {
+    nextButton.hidden = false;
+    nextButton.textContent = `前往下一關：${next.name}`;
+    nextButton.addEventListener('click', () => location.assign(levelUrl(next, location.search)));
+  }
+
   // ---------- input ----------
   const held = new Set<number>(); // keyboard directions
   const touch = new Set<number>(); // on-screen buttons
   let jump = false;
+  /** Click-to-walk: world X the actor walks toward, cleared on arrival, key input or when blocked. */
+  let walkTarget: { x: number; y: number } | null = null;
+  let stuckTicks = 0;
+  const marker = document.getElementById('walk-marker')!;
 
   const act = (action: string) => {
     switch (action) {
@@ -43,7 +75,7 @@ async function start() {
       case 'thread-lower': game.thread('lower'); break;
       case 'tighten': game.adjustTension(TENSION_STEP); break;
       case 'loosen': game.adjustTension(-TENSION_STEP); break;
-      case 'flip': game.flip(); break;
+      case 'flip': game.interact(); break;
       case 'cut': game.cut(); break;
       case 'jump': jump = true; break;
       case 'oblique': view.oblique = !view.oblique; break;
@@ -52,6 +84,7 @@ async function start() {
         game.reset();
         held.clear();
         touch.clear();
+        walkTarget = null;
         break;
     }
   };
@@ -112,8 +145,19 @@ async function start() {
   });
   canvas.addEventListener('click', (e) => {
     const r = canvas.getBoundingClientRect();
-    const hit = view.pick(e.clientX - r.left, e.clientY - r.top);
-    if (hit) act(hit === 'upper' ? 'thread-upper' : 'thread-lower');
+    const px = e.clientX - r.left;
+    const py = e.clientY - r.top;
+    const hit = view.pick(px, py);
+    if (hit) {
+      act(hit === 'upper' ? 'thread-upper' : 'thread-lower');
+      return;
+    }
+    // Anywhere else: walk there (horizontal only; jumps and threading stay manual).
+    const w = view.worldAt(px, py);
+    if (!w || game.state.won) return;
+    const B = level.bounds;
+    walkTarget = { x: Math.max(B.minX, Math.min(B.maxX, w.x)), y: w.y };
+    stuckTicks = 0;
   });
   canvas.addEventListener('pointermove', (e) => {
     const r = canvas.getBoundingClientRect();
@@ -129,14 +173,31 @@ async function start() {
     last = now;
     acc += dt;
     while (acc >= STEP) {
-      const move =
-        Number(held.has(1) || touch.has(1)) - Number(held.has(-1) || touch.has(-1));
+      let move = Number(held.has(1) || touch.has(1)) - Number(held.has(-1) || touch.has(-1));
+      if (move) walkTarget = null;
+      else if (walkTarget) {
+        const p = game.state.player;
+        const dx = walkTarget.x - p.x;
+        if (Math.abs(dx) < 0.06) walkTarget = null;
+        else {
+          move = Math.sign(dx);
+          // Blocked by a wall, a shut door or a slack slope: give up after a moment.
+          stuckTicks = Math.abs(p.vx) < 0.05 && p.grounded ? stuckTicks + 1 : 0;
+          if (stuckTicks > 30) walkTarget = null;
+        }
+      }
       game.update(STEP, { move, jump });
       jump = false;
       acc -= STEP;
     }
     view.render(game, dt);
     hud.update();
+    marker.hidden = !walkTarget;
+    if (walkTarget) {
+      const m = view.project(walkTarget.x, walkTarget.y, 0);
+      marker.style.left = `${m.x}px`;
+      marker.style.top = `${m.y}px`;
+    }
     canvas.dataset.frames = String(++frames);
     requestAnimationFrame(frame);
   };

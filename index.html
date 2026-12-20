@@ -14,6 +14,7 @@
           <h1>世界從接縫打開</h1>
           <p class="kicker">第一段 · 舊被單谷</p>
         </div>
+        <nav class="levels" id="levels" aria-label="選擇關卡"></nav>
         <div class="top">
           <button id="oblique" aria-pressed="false" title="稍微轉動鏡頭，看布的厚度與背面">斜側觀察 <kbd>V</kbd></button>
           <button data-action="reset">重來 <kbd>R</kbd></button>
@@ -30,20 +31,25 @@
             <span class="meter" aria-hidden="true"><i id="b-meter"></i><em></em></span>
           </span>
           <span class="badge">布面 <b id="b-cloth">—</b></span>
+          <span class="badge" id="badge-rack" hidden>工具架 <b id="b-rack">—</b></span>
           <span class="badge">出口 <b id="b-exit">—</b></span>
         </div>
 
         <button class="pin" id="pin-upper" data-action="thread-upper" aria-label="把布穿到右岸上扣眼">上扣眼 <kbd>1</kbd></button>
         <button class="pin low" id="pin-lower" data-action="thread-lower" aria-label="把布穿到背面低扣眼" hidden>背面扣眼 <kbd>2</kbd></button>
         <div class="hint" id="hint" hidden></div>
+        <div class="walk-marker" id="walk-marker" hidden></div>
 
         <div class="win" id="win" hidden>
           <div class="card">
-            <p class="kicker">舊被單谷 · 完成</p>
-            <h2>走通了舊被單谷</h2>
-            <p>同一片布，先搭成橋，再接成回家的坡。</p>
+            <p class="kicker">完成</p>
+            <h2 id="win-title">走通了舊被單谷</h2>
+            <p id="win-line">同一片布，先搭成橋，再接成回家的坡。</p>
             <p class="time" id="win-time"></p>
-            <button data-action="reset" class="primary">再玩一次 <kbd>R</kbd></button>
+            <div class="win-buttons">
+              <button data-action="reset">再玩一次 <kbd>R</kbd></button>
+              <button id="next-level" class="primary" hidden>前往下一關</button>
+            </div>
           </div>
         </div>
 
@@ -65,7 +71,7 @@
             <button data-action="flip" id="btn-flip" disabled>翻布 <kbd>F</kbd></button>
             <button data-action="cut" id="btn-cut" disabled>拆線 <kbd>X</kbd></button>
           </div>
-          <p class="micro">方向鍵或 A／D 移動。也可以直接點場景裡的扣眼。</p>
+          <p class="micro">方向鍵或 A／D 移動，也可以點場景讓主角走過去。點扣眼標籤可以直接穿線。</p>
         </section>
         <section class="panel">
           <ol class="steps" id="steps"></ol>
