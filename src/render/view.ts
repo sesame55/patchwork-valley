@@ -10,6 +10,8 @@ import { HIDDEN_LAYER, ModelBinding, hidePlaceholders } from './modelBinding';
 import { type ActorHandles, type SceneryHandles, buildActor, buildScenery } from './placeholders';
 
 const HALF_WIDTH = 6.7;
+/** Character clips that play once over the loops (H01 §15.11 H). */
+const ONE_SHOTS = ['pick_thread', 'wrap_post', 'rewind', 'pet'];
 const LOOK_AT = new THREE.Vector3(0, 1.75, 0);
 const TILT = 0.24;
 const OBLIQUE_YAW = -0.42;
@@ -52,7 +54,18 @@ export class GameView {
   private lowRim?: THREE.MeshStandardMaterial;
   private binding: ModelBinding | null = null;
   private actions: Record<string, THREE.AnimationAction> = {};
-  private currentAction = '';
+  /** Looping clips playing now (one, or walk_legs + feed_upper while feeding on the move). */
+  private pose: string[] = [];
+  /** One-shot clip playing over the loops (pick_thread, wrap_post, rewind, pet), or ''. */
+  private oneShot = '';
+  /** Character GLB's thread_amount track (H01 §15.11 H): scrubbed by line length, never switched. */
+  private threadAmount: THREE.AnimationAction | null = null;
+  private amount = 0;
+  /** Character GLB's grip on the left glove: the line runs through it while hooked. */
+  private threadGrip: THREE.Object3D | null = null;
+  private readonly gripPos = new THREE.Vector3();
+  /** Previous frame's state, for one-shot edges and feeding (line paying out). */
+  private was = { hooked: false, wrapped: false, found: false, len: 0, feed: 0 };
   private yaw = 0;
   oblique = false;
   /** Art-check mode: camera follows the actor at high zoom (URL ?closeup). */
@@ -185,10 +198,8 @@ export class GameView {
       this.actor.footL.visible = this.actor.footR.visible = false;
       this.actor.body.add(model);
       this.threadSocket = model.getObjectByName('thread_socket') ?? null;
-      if (assets.character.animations.length) {
-        this.mixer = new THREE.AnimationMixer(model);
-        for (const clip of assets.character.animations) this.actions[clip.name.toLowerCase()] = this.mixer.clipAction(clip);
-      }
+      this.threadGrip = model.getObjectByName('thread_grip') ?? null;
+      if (assets.character.animations.length) this.setupCharacterClips(model, assets.character.animations);
     }
     this.scene.add(this.actor.root);
 
@@ -358,18 +369,116 @@ export class GameView {
     a.armL.rotation.x = -swing * 0.5;
     a.armR.rotation.x = swing * 0.5 + p.lean * 0.8;
     if (this.mixer) {
-      const want = p.lean > 0.1 && this.actions.pull ? 'pull' : moving > 0.2 && this.actions.walk ? 'walk' : 'idle';
-      if (want !== this.currentAction && this.actions[want]) {
-        this.actions[this.currentAction]?.fadeOut(0.2);
-        this.actions[want].reset().fadeIn(0.2).play();
-        this.currentAction = want;
-      }
+      this.animateCharacter(game, moving, dt);
+      // Pet: face the critter while the one-shot plays.
+      const cm = this.scenery.critter;
+      if (this.oneShot === 'pet' && cm) a.root.rotation.y = lerp(a.root.rotation.y, (cm.position.x >= p.x ? 1 : -1) * 0.6, k(10));
       this.mixer.update(dt);
     }
     // After the actor pose is final, so the body line leaves from this frame's socket.
     this.drawBodyLine(game);
 
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /**
+   * Character clips (H01 §15.11 H, batch 3). Loops: idle, walk, pull, feed. One-shots (LoopOnce,
+   * reset only on the event's edge, fade back when done or interrupted): pick_thread, wrap_post
+   * (reversed to unwrap), rewind, pet. thread_amount is its own paused track, scrubbed each frame.
+   * Feeding on the move splits the clips: legs from walk (shoes), upper body from feed (arms, head).
+   */
+  private setupCharacterClips(model: THREE.Object3D, clips: THREE.AnimationClip[]): void {
+    const mixer = (this.mixer = new THREE.AnimationMixer(model));
+    const byName = new Map(clips.map((c) => [c.name.toLowerCase(), c]));
+    const node = (t: THREE.KeyframeTrack) => t.name.split('.')[0];
+    const part = (name: string, from: string, keep: (n: string) => boolean) => {
+      const c = byName.get(from);
+      const tracks = c?.tracks.filter((t) => keep(node(t)));
+      if (c && tracks?.length) byName.set(name, new THREE.AnimationClip(name, c.duration, tracks));
+    };
+    part('walk_legs', 'walk', (n) => n.startsWith('Shoe'));
+    part('feed_upper', 'feed', (n) => n === 'ArmL' || n === 'ArmR' || n === 'Head');
+    for (const [name, clip] of byName) {
+      const action = mixer.clipAction(clip);
+      if (name === 'thread_amount') {
+        action.setLoop(THREE.LoopOnce, 1);
+        action.clampWhenFinished = true;
+        action.play();
+        action.paused = true;
+        this.threadAmount = action;
+      } else {
+        if (ONE_SHOTS.includes(name)) {
+          action.setLoop(THREE.LoopOnce, 1);
+          action.clampWhenFinished = true;
+        }
+        this.actions[name] = action;
+      }
+    }
+    mixer.addEventListener('finished', (e) => {
+      if (this.oneShot && e.action === this.actions[this.oneShot]) {
+        e.action.fadeOut(0.2);
+        this.oneShot = '';
+      }
+    });
+  }
+
+  private playOneShot(name: string, reverse = false): void {
+    const action = this.actions[name];
+    if (!action) return;
+    if (this.oneShot && this.oneShot !== name) this.actions[this.oneShot]?.fadeOut(0.15);
+    action.reset();
+    action.timeScale = reverse ? -1 : 1;
+    if (reverse) action.time = action.getClip().duration;
+    action.setEffectiveWeight(1).fadeIn(0.15).play();
+    this.oneShot = name;
+  }
+
+  /** Picks the loops and starts one-shots on state edges; scrubs thread_amount. Before mixer.update. */
+  private animateCharacter(game: Game, moving: number, dt: number): void {
+    const s = game.state;
+    const p = s.player;
+    const r = s.reel;
+    const R = game.reelDef;
+    const was = this.was;
+    const len = R && r.hooked ? lineLength(game) : 0;
+
+    // One-shots, on the frame the state changes (never replayed every frame).
+    if (r.hooked && !was.hooked) this.playOneShot('pick_thread');
+    else if (!r.hooked && was.hooked) this.playOneShot('rewind');
+    else if (r.wrapped !== was.wrapped) this.playOneShot('wrap_post', !r.wrapped);
+    if (s.critter.found && !was.found) this.playOneShot('pet');
+
+    // Feeding: the line is paying out (held a moment so it doesn't flicker between frames).
+    if (r.hooked && was.hooked && len > was.len + 1e-4) was.feed = 0.25;
+    else was.feed = Math.max(0, was.feed - dt);
+    const feeding = r.hooked && was.feed > 0 && !!this.actions.feed;
+
+    let want: string[];
+    // A one-shot has the upper body to itself; only the legs keep walking under it.
+    if (this.oneShot) want = moving > 0.2 ? ['walk_legs'] : [];
+    else if (p.lean > 0.1 && this.actions.pull) want = ['pull'];
+    else if (feeding && moving > 0.2 && this.actions.walk_legs && this.actions.feed_upper) want = ['walk_legs', 'feed_upper'];
+    else if (feeding) want = ['feed'];
+    else if (moving > 0.2 && this.actions.walk) want = ['walk'];
+    else want = ['idle'];
+    want = want.filter((n) => this.actions[n]);
+    if (want.join() !== this.pose.join()) {
+      for (const n of this.pose) if (!want.includes(n)) this.actions[n].fadeOut(0.2);
+      for (const n of want) if (!this.pose.includes(n)) this.actions[n].reset().fadeIn(0.2).play();
+      this.pose = want;
+    }
+
+    // thread_amount: the hooked line's share of maxLength; eases back to 0 once unhooked.
+    if (this.threadAmount) {
+      const target = R && r.hooked ? Math.min(1, Math.max(0, len / R.maxLength)) : 0;
+      this.amount = r.hooked ? target : lerp(this.amount, 0, 1 - Math.exp(-8 * dt));
+      this.threadAmount.time = this.amount * this.threadAmount.getClip().duration;
+    }
+
+    was.hooked = r.hooked;
+    was.wrapped = r.wrapped;
+    was.found = s.critter.found;
+    was.len = len;
   }
 
   /**
@@ -392,21 +501,31 @@ export class GameView {
       const v = this.threadSocket.getWorldPosition(this.socketPos);
       w = { x: v.x, y: v.y, z: v.z };
     }
+    // Character GLB: the line runs handle → (post) → glove grip → waist socket (H01 §15.11 H).
+    // Visual only; the game still measures from WAIST.
+    let grip: { x: number; y: number; z: number } | null = null;
+    if (this.threadGrip) {
+      this.threadGrip.updateWorldMatrix(true, false);
+      const v = this.threadGrip.getWorldPosition(this.gripPos);
+      grip = { x: v.x, y: v.y, z: v.z };
+    }
+    const end = grip ?? w;
     const len = lineLength(game);
     const slack = Math.max(0, R.maxLength - len);
     const sag = Math.min(0.5, slack * 0.25);
-    // Fixed points (handle, guide post) taut; only the last span, to the waist, sags.
+    // Fixed points (handle, guide post) taut; only the last span, to the hand (or waist), sags.
     const fixed = linePoints(game).slice(0, -1);
     const a = fixed[fixed.length - 1];
-    const n = 16 - fixed.length + 1;
+    const n = 16 - fixed.length + 1 - (grip ? 1 : 0);
     fixed.forEach((q, i) => this.bodyPos.set([q.x, q.y, 0.12], i * 3));
     for (let i = 1; i < n; i++) {
       const u = i / (n - 1);
       this.bodyPos.set(
-        [a.x + (w.x - a.x) * u, a.y + (w.y - a.y) * u - 4 * sag * u * (1 - u), 0.12 + (w.z - 0.12) * u],
+        [a.x + (end.x - a.x) * u, a.y + (end.y - a.y) * u - 4 * sag * u * (1 - u), 0.12 + (end.z - 0.12) * u],
         (fixed.length - 1 + i) * 3,
       );
     }
+    if (grip) this.bodyPos.set([w.x, w.y, w.z], 15 * 3);
     this.bodyLine.geometry.attributes.position.needsUpdate = true;
     const snag = lineSnag(game);
     if (snag) {

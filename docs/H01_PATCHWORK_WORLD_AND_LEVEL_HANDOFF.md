@@ -851,3 +851,20 @@
 - spool_wrap 繞 Y 軸兩圈，XZ 由 1 至 0.81，Y 不變。thread_socket 同步內移。動畫更新後先取腰側 thread_socket 世界座標，握線期間可加 ArmL 下 thread_grip 為下一個視覺控制點，再接導柱或拉柄。保留 WAIST 與 XY 計算。回捲時若希望看見縮短的紅線，需暫存解除前的路徑，現有 drawBodyLine 會立即隱藏。
 - 已在回線渡口以測試狀態確認九軌載入和腰側紅線顯示。請再驗收左右朝向、連續掛卸、切關重置、繞柱擦線與撫摸距離。未更改遊戲程式。
 - 第八關依目前分段的 reel 設定取 maxLength，每次解除、完成一段或重新開始時重設線量。最後一段居民白線由關卡單獨控制，不掛在主角手上。
+
+**Claude 接入紀錄（2026-12-20，未驗證）**
+- src/render/view.ts 新增 setupCharacterClips、animateCharacter、playOneShot。舊的單一 currentAction 切換已移除。
+- 循環動作的優先順序：pull（原 lean 條件）> feed > walk > idle。
+  - feed 的條件：已掛線，且這一幀的線長比上一幀長；為了不閃爍，條件成立後保留 0.25 秒。
+  - 邊走邊放線時，把 walk 只取 ShoeL、ShoeR 軌，存成 `walk_legs`；把 feed 只取 ArmL、ArmR、Head 軌，存成 `feed_upper`。兩者同時播放，軌道不重疊。
+- 單次動作：設 LoopOnce 和 clampWhenFinished，只在狀態改變的那一幀 reset。播放時循環動作淡出，只有移動中保留 `walk_legs`。播完（mixer 的 finished 事件）或被另一個單次動作打斷時淡出，再淡回循環動作。
+  - pick_thread：hooked 由假變真。
+  - rewind：hooked 由真變假。包含 X 收線、完成一段、爬梯自動收線、第八關最後一段過關、按 R 重來。
+  - wrap_post：wrapped 改變時播放；繞上正播，解開時 timeScale −1 倒播。如果和 rewind 同一幀發生，以 rewind 為準。
+  - pet：critter.found 由假變真，也就是在線尾鼠旁按 F 成功。播放期間主角轉向線尾鼠。目前沒有接 happy，因為 happy 是線尾鼠自己的動畫，原本找到後就會播。
+- thread_amount：play 後 paused，LoopOnce，clampWhenFinished。每幀在 mixer.update 前設 time：
+  - 掛線時 = clamp(lineLength / reelDef.maxLength, 0, 1)，第八關讀目前這一段。
+  - 解開後以指數平滑退回 0（約 0.3 秒）。
+  - 沒有 reel 的關卡固定為 0。這條軌不放進主動作切換，也不另外乘縮放。
+- 紅線：掛線時改為「拉柄 →（導柱）→ 左手套 thread_grip → 腰側 thread_socket」。下垂只發生在到手套那一段，手套到腰側是直線。WAIST 和 XY 長度計算不變。沒有 thread_grip 的模型照舊直接接腰側。
+- **尚未做**：回捲時看得見紅線縮短。目前 hooked 一變假，紅線就立刻隱藏，只有 rewind 動作。若需要，再暫存解除前的路徑來做。
