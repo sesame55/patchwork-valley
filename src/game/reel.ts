@@ -213,9 +213,19 @@ export function reelInteractions(g: Game): Interaction[] {
 /** Readiness of a toggle that depends on the reel or the ferry (rubbing board, handover). */
 export function toggleReady(
   g: Game,
-  t: { readyAtTooth?: number; handover?: boolean; needsAnchor?: 'upper' | 'lower' | 'hang' },
+  t: {
+    readyAtTooth?: number;
+    handover?: boolean;
+    needsAnchor?: 'upper' | 'lower' | 'hang';
+    needsState?: 'rackUp' | 'latched' | 'flipped' | 'unlocked';
+  },
 ): boolean {
   const s = g.state;
+  // Exploration finds revealed by a mechanism (level 2 on).
+  if (t.needsState === 'rackUp' && !(s.latched || s.rack > 0.95)) return false;
+  if (t.needsState === 'latched' && !s.latched) return false;
+  if (t.needsState === 'flipped' && !s.flipped) return false;
+  if (t.needsState === 'unlocked' && !s.unlocked) return false;
   // Level 6: the basket goes down only on a finished ramp (settled, not slack).
   if (t.needsAnchor && !(s.anchor === t.needsAnchor && g.settled && !g.slack)) return false;
   if (t.readyAtTooth !== undefined && !(s.reel.teeth === t.readyAtTooth && settled(g) && !s.ferry.riding)) return false;

@@ -110,7 +110,12 @@ export class ModelBinding {
 
   constructor(props: THREE.Object3D, handles: SceneryHandles, level: LevelData) {
     props.traverse((node) => {
-      const entry = BINDINGS[node.name];
+      let entry = BINDINGS[node.name];
+      // Level 2 on: any `curio_<toggle id>` node of a 'curio' find shows until it is taken.
+      if (!entry && node.name.startsWith('curio_')) {
+        const id = node.name.slice('curio_'.length);
+        if (level.toggles?.some((t) => t.id === id && t.visual === 'curio')) entry = [(h) => h.toggles[id]?.main, 'v'];
+      }
       if (!entry) return;
       const from = entry[0](handles, level);
       if (!from) return;

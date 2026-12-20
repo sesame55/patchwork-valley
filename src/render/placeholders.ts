@@ -979,6 +979,49 @@ function buildToggles(
       main.userData.glbName = `curio_${t.id}`;
       handles.toggles[t.id] = { main: prop(main), extra: glint };
       handles.extras.push(main);
+    } else if (t.visual === 'curio') {
+      // 探索 find: a small object at its spot; the glint shows once it can be taken (view.ts).
+      const look = t.look ?? { shape: 'bead', color: '#c9a04a', z: -0.2 };
+      const main = new THREE.Group();
+      main.position.set(t.spot.x, t.spot.y, look.z);
+      const mat = plain(look.color);
+      switch (look.shape) {
+        case 'thimble': {
+          const m = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.1, 14), mat);
+          m.position.y = 0.05;
+          main.add(m);
+          break;
+        }
+        case 'box':
+          main.add(box(0.36, 0.16, 0.24, mat, 0, 0.08, 0));
+          main.add(box(0.38, 0.04, 0.26, wood, 0, 0.18, 0));
+          break;
+        case 'card':
+          main.add(box(0.22, 0.15, 0.015, mat, 0, 0.1, 0));
+          break;
+        case 'button': {
+          const m = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.025, 16), mat);
+          m.rotation.x = Math.PI / 2;
+          m.position.y = 0.07;
+          main.add(m);
+          break;
+        }
+        default: {
+          const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), mat);
+          m.position.y = 0.05;
+          main.add(m);
+        }
+      }
+      const glint = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.05),
+        new THREE.MeshStandardMaterial({ color: '#fff3c4', emissive: '#ffe08a', emissiveIntensity: 0.9 }),
+      );
+      glint.position.set(0.1, 0.28, 0.1);
+      glint.visible = false;
+      main.add(glint);
+      main.userData.glbName = `curio_${t.id}`;
+      handles.toggles[t.id] = { main: prop(main), extra: glint };
+      handles.extras.push(main);
     } else if (t.visual === 'handover') {
       // Receiving table at the dyehouse door.
       const main = new THREE.Group();

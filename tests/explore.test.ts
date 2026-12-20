@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { Game, type Input } from '../src/game/game';
+import { Game, type Input, TENSION_STEP } from '../src/game/game';
 import { exploreItems } from '../src/game/progress';
 import { oldSheetValley as L1 } from '../src/level/oldSheetValley';
+import { patchShop as L2 } from '../src/level/patchShop';
 
 /*
  * ✦ Exploration finds (critters and hidden corners). Written without running: the user has
@@ -66,5 +67,44 @@ describe('舊被單谷 · exploration', () => {
     walkUntil(g, 1, () => g.state.critter.at === 1);
     g.reset();
     expect(g.state.critter).toMatchObject({ at: 0, found: false });
+  });
+});
+
+describe('補丁工坊 · exploration', () => {
+  const thimble = L2.toggles!.find((t) => t.id === 'thimble')!;
+  const box = L2.toggles!.find((t) => t.id === 'sewingBox')!;
+
+  it('lists the thimble and the sewing box as the level’s ✦ finds', () => {
+    expect(exploreItems(L2).map((i) => i.id)).toEqual(['shop-thimble', 'shop-sewing-box']);
+  });
+
+  it('the thimble under the rack comes free only while the rack is up', () => {
+    const g = new Game(L2);
+    place(g, thimble.spot.x, thimble.spot.y);
+    expect(g.interact()).toBe(false);
+    expect(g.state.toggles.thimble).toBe(false);
+    g.thread('upper');
+    tick(g, 1.5);
+    for (let i = 0; i < 12; i++) g.adjustTension(TENSION_STEP);
+    tick(g, 2);
+    expect(g.state.rack).toBeGreaterThan(0.95);
+    place(g, thimble.spot.x, thimble.spot.y);
+    expect(g.interact()).toBe(true);
+    expect(g.state.toggles.thimble).toBe(true);
+  });
+
+  it('the sewing box opens once the rack is latched and the patcher has moved', () => {
+    const g = new Game(L2);
+    place(g, box.spot.x, box.spot.y);
+    expect(g.interact()).toBe(false);
+    g.state.latched = true;
+    place(g, box.spot.x, box.spot.y);
+    expect(g.interact()).toBe(true);
+    expect(g.state.toggles.sewingBox).toBe(true);
+  });
+
+  it('the finds are optional: no exit requirement names them', () => {
+    expect(L2.exit.requires ?? []).not.toContain('thimble');
+    expect(L2.exit.requires ?? []).not.toContain('sewingBox');
   });
 });

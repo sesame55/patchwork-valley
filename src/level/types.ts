@@ -291,6 +291,16 @@ export interface Toggle {
   needsAnchor?: 'upper' | 'lower' | 'hang';
   /** Exploration find (探索): counted in the level's ✦ total on the level list and win card. */
   curio?: boolean;
+  /**
+   * Only operable while this level state holds (exploration finds revealed by a mechanism):
+   * 'rackUp' rack raised to the top, 'latched' rack check latched, 'flipped' cover open,
+   * 'unlocked' exit opened.
+   */
+  needsState?: 'rackUp' | 'latched' | 'flipped' | 'unlocked';
+  /** Short HUD hint while not operable (e.g. 架子還壓著). */
+  waitHint?: string;
+  /** 'curio' visual: a small find with a glint that shows once it can be taken. */
+  look?: { shape: 'thimble' | 'box' | 'card' | 'button' | 'bead'; color: string; z: number };
   /** Doing this wins the level (level 6: sending the basket down the ramp). */
   wins?: boolean;
   /** Ground added once done (e.g. a board laid over a trench). */
@@ -320,7 +330,8 @@ export interface Toggle {
     | 'handover'
     | 'lever'
     | 'sendBasket'
-    | 'pocket';
+    | 'pocket'
+    | 'curio';
   /** Visual anchor (defaults to the spot); for sheets, the hanging cloth's x range and top. */
   art?: { minX: number; maxX: number; top: number; bottom: number; z: number };
 }

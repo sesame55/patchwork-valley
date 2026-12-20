@@ -84,4 +84,38 @@ export const patchShop: LevelData = {
     placesSpool: true,
   },
   cartTrial: { x: 2.6, y: 0.42, z: -0.75, distance: 0.9 },
+  toggles: [
+    {
+      // 探索: pinned under the rack's bottom rail; free only while the bridge holds the rack up.
+      id: 'thimble',
+      name: '架底頂針',
+      label: '撿起架底的頂針',
+      spot: { x: 3.25, y: TOP, radius: 0.2 },
+      needsState: 'rackUp',
+      waitHint: '架子還壓著',
+      missing: '工具架最底下的木條壓著一枚頂針。把架子抬到頂，它就鬆開了。',
+      doneText: '撿起一枚銅頂針，內側刻著小字：「襯裡渡口．借用」。原來工坊以前也替河那邊補東西。',
+      optional: true,
+      curio: true,
+      collect: 'shop-thimble',
+      visual: 'curio',
+      look: { shape: 'thimble', color: '#c9a04a', z: -0.55 },
+    },
+    {
+      // 探索: the patcher sits on it until the rack is latched and they step over to the rack.
+      id: 'sewingBox',
+      name: '補丁匠的針線盒',
+      label: '打開補丁匠的針線盒',
+      spot: { x: 5.2, y: TOP, radius: 0.35 },
+      needsState: 'latched',
+      waitHint: '補丁匠正坐在上面',
+      missing: '補丁匠正坐在一個針線盒上忙著。等工具架扣住、補丁匠走開再來看看。',
+      doneText: '針線盒蓋子內側夾著一張城市草圖：上排四站、下排四站，只用一條紅線串起來。',
+      optional: true,
+      curio: true,
+      collect: 'shop-sewing-box',
+      visual: 'curio',
+      look: { shape: 'box', color: '#8e3423', z: -0.75 },
+    },
+  ],
 };

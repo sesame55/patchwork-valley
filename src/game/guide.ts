@@ -68,6 +68,7 @@ function interactionHint(game: Game): string {
   if (it.id === 'bell') return game.state.reel.hooked ? '先按 X 收回身線' : '';
   if (it.id === 'toggle') {
     const t = game.toggle(it.toggle!);
+    if (t?.waitHint) return t.waitHint;
     if (t?.readyAtTooth !== undefined) return '拓印板還縮著';
     if (t?.handover) return '布籃還沒到';
     if (t?.needsAnchor === 'hang') return '布還繃在扣眼上';
@@ -96,7 +97,9 @@ function patchShopGuidance(game: Game): Guidance {
     return {
       step: 6,
       title: '走出了補丁工坊',
-      text: `按 R 重新開始。補丁樣片：${s.sample ? '已找到' : '未找到（放鬆布橋試試看）'}`,
+      text:
+        `按 R 重新開始。補丁樣片：${s.sample ? '已找到' : '未找到（放鬆布橋試試看）'}` +
+        (s.toggles.thimble && s.toggles.sewingBox ? '' : '　工坊裡還藏著別的東西（✦ 探索）。'),
       hint: '',
     };
 

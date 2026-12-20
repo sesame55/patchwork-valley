@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { lerp } from '../game/cloth';
 import type { Game } from '../game/game';
 import { loadProgress } from '../game/progress';
-import { WAIST, lineLength, linePoints, lineSnag } from '../game/reel';
+import { WAIST, lineLength, linePoints, lineSnag, toggleReady } from '../game/reel';
 import type { LevelData } from '../level/types';
 import { type LoadedAssets, fitToHeight } from './assets';
 import { ClothMesh } from './clothMesh';
@@ -617,6 +617,16 @@ export class GameView {
           main.position.set(s.end.x, s.end.y, 0);
           if (extra) extra.rotation.y = s.time * 3;
           break;
+        case 'curio': {
+          // 探索 find: gone once taken; the glint shows only while it can be taken.
+          main.visible = !s.toggles[t.id];
+          if (extra) {
+            extra.visible = (!t.needs || !!s.toggles[t.needs]) && toggleReady(game, t);
+            extra.rotation.y = s.time * 3;
+            extra.position.y = 0.28 + Math.sin(s.time * 3) * 0.03;
+          }
+          break;
+        }
         case 'lever':
           main.rotation.z = 0.35 - 0.7 * a;
           break;
