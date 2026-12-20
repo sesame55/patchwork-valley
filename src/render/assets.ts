@@ -6,27 +6,35 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
  * Each entry is a path relative to public/assets/, or null to keep the placeholder.
  */
 export interface AssetManifest {
+  /** Shared by every level. */
   character: string | null;
+  /** 舊被單谷's static scene (levels with `usesAssetManifest`). */
   scene: string | null;
   clothTexture: string | null;
+  /** Levels 2–4: static scene and mechanism models, by level id. */
+  levels?: Record<string, { static?: string | null; props?: string | null }>;
 }
 
 export interface LoadedAssets {
   character: GLTF | null;
   scene: GLTF | null;
+  /** Mechanism models: one node per moving part, named as in the level handoff (H02/H04/H05 §07). */
+  props: GLTF | null;
   clothTexture: THREE.Texture | null;
   /** Human-readable status per slot, shown in the debug line. */
-  status: Record<keyof AssetManifest, string>;
+  status: Record<'character' | 'scene' | 'props' | 'clothTexture', string>;
 }
 
 const BASE = `${import.meta.env.BASE_URL}assets/`;
 
-export async function loadAssets(): Promise<LoadedAssets> {
+/** Load the shared character and cloth texture, plus the scene (and props) of one level. */
+export async function loadAssets(levelId: string, levelOneScene: boolean): Promise<LoadedAssets> {
   const result: LoadedAssets = {
     character: null,
     scene: null,
+    props: null,
     clothTexture: null,
-    status: { character: '暫代', scene: '暫代', clothTexture: '暫代' },
+    status: { character: '暫代', scene: '灰盒', props: '灰盒', clothTexture: '暫代' },
   };
   let manifest: AssetManifest;
   try {
@@ -36,8 +44,14 @@ export async function loadAssets(): Promise<LoadedAssets> {
     return result;
   }
   const gltf = new GLTFLoader();
-  const tryGLB = async (slot: 'character' | 'scene') => {
-    const path = manifest[slot];
+  const level = manifest.levels?.[levelId];
+  const paths = {
+    character: manifest.character,
+    scene: levelOneScene ? manifest.scene : (level?.static ?? null),
+    props: levelOneScene ? null : (level?.props ?? null),
+  };
+  const tryGLB = async (slot: 'character' | 'scene' | 'props') => {
+    const path = paths[slot];
     if (!path) return;
     try {
       result[slot] = await gltf.loadAsync(BASE + path);
@@ -57,7 +71,7 @@ export async function loadAssets(): Promise<LoadedAssets> {
       result.status.clothTexture = '載入失敗，暫代';
     }
   };
-  await Promise.all([tryGLB('character'), tryGLB('scene'), tryTexture()]);
+  await Promise.all([tryGLB('character'), tryGLB('scene'), tryGLB('props'), tryTexture()]);
   return result;
 }
 

@@ -59,7 +59,7 @@ export interface LevelData {
   name: string;
   /** Short label under the title, e.g. “第一段 · 舊被單谷”. */
   kicker: string;
-  /** Load art from public/assets/manifest.json (only the first level for now). */
+  /** Uses manifest.json `scene` (舊被單谷); other levels read `levels[id]` static + props models. */
   usesAssetManifest: boolean;
   solids: Solid[];
   /** Horizontal limits for the player. */

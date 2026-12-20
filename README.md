@@ -122,7 +122,8 @@ src/
   render/view.ts            Three.js 場景、正交側視鏡頭、動畫、點選扣眼
   render/clothMesh.ts       每格依曲線重建布片網格
   render/placeholders.ts    暫代美術，角色比例依 art/reference/hero-final.png（Codex 的 GLB 交付後替換）
-  render/assets.ts          依 public/assets/manifest.json 條件式載入 GLB 與材質
+  render/assets.ts          依 public/assets/manifest.json 載入 GLB 與材質（主角、布料四關共用，場景與機關依關卡）
+  render/modelBinding.ts    第二到四關：機關模型跟著隱藏的暫代件動，暫代網格移到鏡頭不畫的 layer
   ui/hud.ts                 狀態徽章、扣眼標籤、提示、完成畫面
 tests/flow.test.ts          第一關流程、網格與碰撞同步、恢復路徑
 tests/patchShop.test.ts     第二關工具架、門栓、樣片、兩條通關路線

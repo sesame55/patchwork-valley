@@ -14,17 +14,12 @@ async function start() {
   const game = new Game(level);
   document.title = `世界從接縫打開｜${level.name}`;
   document.querySelector('header .kicker')!.textContent = level.kicker;
-  // The asset manifest belongs to 舊被單谷; the workshop greybox stays on placeholder geometry.
-  const assets = level.usesAssetManifest
-    ? await loadAssets()
-    : {
-        character: null,
-        scene: null,
-        clothTexture: null,
-        status: { character: '暫代', scene: '灰盒', clothTexture: '暫代' },
-      };
+  // Character and cloth texture are shared; each level has its own scene (levels 2–4 also a props file).
+  const assets = await loadAssets(level.id, level.usesAssetManifest);
   document.getElementById('assets')!.textContent =
-    `資產｜角色：${assets.status.character}　場景：${assets.status.scene}　布料材質：${assets.status.clothTexture}`;
+    `資產｜角色：${assets.status.character}　場景：${assets.status.scene}` +
+    (level.usesAssetManifest ? '' : `　機關：${assets.status.props}`) +
+    `　布料材質：${assets.status.clothTexture}`;
 
   let view: GameView;
   try {

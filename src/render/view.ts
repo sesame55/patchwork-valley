@@ -5,6 +5,7 @@ import { loadProgress } from '../game/progress';
 import type { LevelData } from '../level/types';
 import { type LoadedAssets, fitToHeight } from './assets';
 import { ClothMesh } from './clothMesh';
+import { ModelBinding, hidePlaceholders } from './modelBinding';
 import { type ActorHandles, type SceneryHandles, buildActor, buildScenery } from './placeholders';
 
 const HALF_WIDTH = 6.7;
@@ -29,6 +30,8 @@ export class GameView {
   private readonly hitUpper: THREE.Mesh;
   private readonly hitLower: THREE.Mesh;
   private mixer: THREE.AnimationMixer | null = null;
+  /** Levels 2–4: Codex's mechanism models following the placeholder parts. */
+  private binding: ModelBinding | null = null;
   private actions: Record<string, THREE.AnimationAction> = {};
   private currentAction = '';
   private yaw = 0;
@@ -81,7 +84,16 @@ export class GameView {
     this.scenery = buildScenery(level);
     this.scene.add(this.scenery.root);
 
-    if (assets.scene) {
+    if (assets.scene && assets.props) {
+      // Levels 2–4: static set + mechanism models; placeholders stay as hidden animation drivers.
+      hidePlaceholders(this.scenery, this.scenery.extras);
+      for (const gltf of [assets.scene, assets.props])
+        gltf.scene.traverse((o) => {
+          if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
+        });
+      this.scene.add(assets.scene.scene, assets.props.scene);
+      this.binding = new ModelBinding(assets.props.scene, this.scenery, level);
+    } else if (assets.scene) {
       const keep = new Set<THREE.Object3D>(this.scenery.props);
       for (const child of this.scenery.root.children) if (!keep.has(child)) child.visible = false;
       assets.scene.scene.traverse((o) => {
@@ -202,6 +214,7 @@ export class GameView {
     this.animateToggles(game);
     this.animateDelivery(game);
     this.animatePatcher(game, dt);
+    this.binding?.update();
     const R = L.rack;
     if (R && sc.rack && sc.pulley && sc.rackRope) {
       const y = R.restY + R.lift * s.rack;

@@ -70,6 +70,8 @@ export interface SceneryHandles {
   patcher?: THREE.Object3D;
   patcherSpool?: THREE.Object3D;
   signCells?: { id: string; mesh: THREE.Mesh }[];
+  /** Placeholder parts no model replaces yet (patcher, sign, trial cart, rolled door): kept when models load. */
+  extras: THREE.Object3D[];
   /** Level 3 on: per toggle, the moving part and an optional second part (see view.ts). */
   toggles: Record<string, { main: THREE.Object3D; extra?: THREE.Object3D }>;
   /** Everything that is interactive or animated (kept when a scene GLB replaces the static set). */
@@ -269,6 +271,7 @@ export function buildScenery(L: LevelData): SceneryHandles {
   const handles: SceneryHandles = {
     root, upperEyelet, lowerEyelet, flapPivot, coverCords, rootStitch, doorPanel, doorRoll, latchRing, props,
     toggles: {},
+    extras: doorRoll ? [doorRoll] : [],
   };
 
   // Level 2: pulley, tool rack, check latch, door bar, sample patch.
@@ -476,18 +479,20 @@ function buildPatcher(
     const patcher = makePatcher();
     patcher.position.set(P.at.x, P.at.y, P.at.z);
     handles.patcher = prop(patcher);
+    handles.extras.push(patcher);
     if (P.placesSpool && handles.rack) {
       const spool = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.16, 12), plain('#f6e3b8'));
       spool.position.set(0.3, 0.37, 0.05);
       spool.visible = false;
       handles.rack.add(spool);
       handles.patcherSpool = spool;
+      handles.extras.push(spool);
     }
     const S = P.sign;
     if (S) {
       // Two posts, a board, one cell per collectible (grey until found).
-      for (const dx of [-0.55, 0.55]) prop(box(0.07, 1.25, 0.07, wood, S.x + dx, S.y + 0.62, S.z));
-      prop(box(1.3, 0.55, 0.06, honey, S.x, S.y + 1.05, S.z - 0.02));
+      for (const dx of [-0.55, 0.55]) handles.extras.push(prop(box(0.07, 1.25, 0.07, wood, S.x + dx, S.y + 0.62, S.z)));
+      handles.extras.push(prop(box(1.3, 0.55, 0.06, honey, S.x, S.y + 1.05, S.z - 0.02)));
       handles.signCells = PATCH_BOARD.map((c, i) => {
         const mesh = new THREE.Mesh(
           new THREE.PlaneGeometry(0.34, 0.36),
@@ -495,7 +500,7 @@ function buildPatcher(
         );
         mesh.position.set(S.x - 0.4 + i * 0.4, S.y + 1.05, S.z + 0.02);
         mesh.userData.color = c.color;
-        prop(mesh);
+        handles.extras.push(prop(mesh));
         return { id: c.id, mesh };
       });
     }
@@ -505,6 +510,7 @@ function buildPatcher(
     const cart = makeCart(honey, wood);
     cart.position.set(C.x, C.y, C.z);
     handles.trialCart = prop(cart);
+    handles.extras.push(cart);
   }
 }
 
