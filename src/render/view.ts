@@ -165,7 +165,7 @@ export class GameView {
 
     // Cover, latch, door, workshop props.
     const sc = this.scenery;
-    sc.flapPivot.rotation.x = L.cover.openAngle * s.flap;
+    if (L.cover) sc.flapPivot.rotation.x = L.cover.openAngle * s.flap;
     for (const c of sc.coverCords) c.visible = !s.flipped;
     if (sc.latchRing) {
       sc.latchRing.position.y = lerp(sc.latchRing.position.y, s.unlocked ? 0.75 : 0.42, k(5));
@@ -174,8 +174,11 @@ export class GameView {
     // Level 2 drives the door from its opening progress; level 1 opens it when unlocked.
     const open = L.doorBar ? s.door : s.unlocked ? 1 : 0;
     const door = sc.doorPanel;
-    door.scale.y = L.doorBar ? Math.max(0.06, 1 - open) : lerp(door.scale.y, open ? 0.06 : 1, k(3));
-    sc.doorRoll.visible = door.scale.y < 0.95;
+    if (door && sc.doorRoll) {
+      door.scale.y = L.doorBar ? Math.max(0.06, 1 - open) : lerp(door.scale.y, open ? 0.06 : 1, k(3));
+      sc.doorRoll.visible = door.scale.y < 0.95;
+    }
+    this.animateToggles(game);
     const R = L.rack;
     if (R && sc.rack && sc.pulley && sc.rackRope) {
       const y = R.restY + R.lift * s.rack;
@@ -198,7 +201,9 @@ export class GameView {
     }
     if (sc.sample) sc.sample.visible = !s.sample;
     const eye = this.scenery.lowerEyelet as THREE.Mesh;
-    (eye.material as THREE.MeshStandardMaterial).emissiveIntensity = s.flipped ? 1 + Math.sin(s.time * 4) * 0.6 : 0.3;
+    (eye.material as THREE.MeshStandardMaterial).emissiveIntensity = game.lowerOpen
+      ? 1 + Math.sin(s.time * 4) * 0.6
+      : 0.3;
 
     // Actor.
     const a = this.actor;
@@ -227,6 +232,43 @@ export class GameView {
     }
 
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Level 3 on: sheet rolls up, guardrail and pad fold down, template is taken, the seat's cloth pulls flat. */
+  private animateToggles(game: Game): void {
+    const s = game.state;
+    for (const t of this.level.toggles ?? []) {
+      const parts = this.scenery.toggles[t.id];
+      if (!parts) continue;
+      const a = s.toggleAnim[t.id] ?? 0;
+      const { main, extra } = parts;
+      switch (t.visual) {
+        case 'sheet':
+          main.scale.y = Math.max(0.05, 1 - a);
+          main.visible = main.scale.y > 0.06;
+          if (extra) extra.visible = a > 0.3;
+          break;
+        case 'pad':
+          // Swing to the right until flat on the floor.
+          main.rotation.z = (-Math.PI / 2) * a;
+          break;
+        case 'pickup':
+          main.visible = !s.toggles[t.id];
+          main.position.y = t.spot.y + 0.12 + Math.sin(s.time * 3) * 0.03;
+          main.rotation.y = s.time * 1.2;
+          break;
+        case 'seat': {
+          // Drooping over the neighbour's window → pulled flat and slid along the line.
+          const art = t.art!;
+          const cx = (art.minX + art.maxX) / 2;
+          main.position.x = cx + a * 1.0;
+          main.rotation.z = 0.22 * (1 - a);
+          main.scale.y = 1 - 0.25 * a;
+          if (extra) extra.visible = !!s.toggles[t.id];
+          break;
+        }
+      }
+    }
   }
 
   /** World point → CSS pixel position inside the canvas. */

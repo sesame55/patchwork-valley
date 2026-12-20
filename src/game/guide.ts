@@ -8,17 +8,27 @@ export interface Guidance {
   text: string;
   /** Short context hint near the action, e.g. “按 F 翻布”. Empty if none. */
   hint: string;
+  /** Steps that can be done in any order: done flags per step (overrides “before step = done”). */
+  done?: boolean[];
 }
 
 export const STEPS = ['搭橋', '翻開掛布', '拆線下谷', '改接成坡', '開門離開'];
 const SHOP_STEPS = ['過橋抬架', '扣住工具架', '翻開覆布', '拆線改接', '開門離開'];
+const LANE_STEPS = ['上中央架', '夾起床單', '鋪布橋墊', '走出送布口'];
 
 export function stepsFor(level: LevelData): string[] {
-  return level.id === 'patch-shop' ? SHOP_STEPS : STEPS;
+  return level.id === 'patch-shop' ? SHOP_STEPS : level.id === 'laundry-lane' ? LANE_STEPS : STEPS;
 }
 
 export function guidance(game: Game): Guidance {
-  return game.level.id === 'patch-shop' ? patchShopGuidance(game) : oldSheetGuidance(game);
+  switch (game.level.id) {
+    case 'patch-shop':
+      return patchShopGuidance(game);
+    case 'laundry-lane':
+      return laundryLaneGuidance(game);
+    default:
+      return oldSheetGuidance(game);
+  }
 }
 
 /** Context hint for F interactions: what F would do here, or what is still missing. */
@@ -28,6 +38,10 @@ function interactionHint(game: Game): string {
   if (it.ready) return `按 F ${it.label}`;
   if (it.id === 'check') return '工具架還沒升到頂';
   if (it.id === 'doorBar') return game.state.latched ? '拉環還鬆著' : '工具架還沒扣住';
+  if (it.id === 'toggle') {
+    const needs = game.toggle(it.toggle!)?.needs;
+    return needs ? `還缺${game.toggle(needs)?.name ?? '東西'}` : '';
+  }
   return '';
 }
 
@@ -130,6 +144,95 @@ function patchShopGuidance(game: Game): Guidance {
   if (!s.unlocked) return { step: 5, title: '後門正在打開', text: '等門完全打開再走過去。', hint };
   if (lower) return { step: 5, title: '從後門離開', text: '往右穿過後門。', hint };
   return { step: 5, title: '下到下層，從後門離開', text: '沿坡道走下去，往右穿過後門。', hint };
+}
+
+/**
+ * Level 3: two independent jobs (sheet from the high side, pad from the low side) in either order.
+ * The strip marks each one done on its own; the “now” step is whichever the player is heading for.
+ */
+function laundryLaneGuidance(game: Game): Guidance {
+  const s = game.state;
+  const p = s.player;
+  const region = game.region();
+  const sheet = !!s.toggles.sheet;
+  const pad = !!s.toggles.pad;
+  const template = !!s.toggles.template;
+  const seat = !!s.toggles.seat;
+  const done = [s.visitedRight || s.anchor !== 'hang' || sheet || pad, sheet, pad, s.won];
+  const hint = interactionHint(game) || (p.onCloth && game.slack ? '布太鬆了，按 E 收線' : '');
+  const g = (step: number, title: string, text: string): Guidance => ({ step, title, text, hint, done });
+  const onBridge = region === 'cloth' && s.anchor === 'upper';
+  const onRamp = region === 'cloth' && s.anchor === 'lower';
+  const taut = s.anchor === 'upper' && s.tension >= STIFF;
+
+  if (s.won)
+    return {
+      step: 5,
+      title: '走出了雙層曬布巷',
+      text: `按 R 重新開始。布夾修補：${seat ? '已完成' : template ? '撿到樣板，空夾座還沒補' : '未完成'}`,
+      hint: '',
+      done,
+    };
+
+  // Side job reminders, appended where they fit.
+  const seatNote = !seat && template ? '右邊還有一個空夾座，可以用樣板補上。' : '';
+
+  if (region === 'pit' || region === 'stairs' || (region === 'air' && p.y < 1.0 && p.x < 1.6)) {
+    const pick = template ? '' : '地上掉著一片布夾樣板。';
+    return g(
+      sheet ? (pad ? 4 : 3) : 2,
+      '下方調整區',
+      `布面拆掉或沒接穩就會落到這裡。${pick}沿左邊的固定短梯往上走，就能回到中央架。`,
+    );
+  }
+
+  if (region === 'high') {
+    if (!sheet) return g(2, '把床單夾到上方', '往右走到木夾扣旁，按 F 把擋路的長床單夾起來。' + seatNote);
+    if (!pad)
+      return g(
+        3,
+        '回中央架，改接低坡',
+        '床單收起來，從這裡看得到送布口的路了。沿布橋走回中央架，按 2 改接低扣眼。' + seatNote,
+      );
+    return g(4, '回中央架，改接低坡出巷', '兩件事都完成了。沿布橋回中央架，按 2 接成坡道，走下送布口。' + seatNote);
+  }
+
+  if (region === 'low' || (region === 'air' && p.x >= 1.6 && p.y < 3.0)) {
+    if (!pad) return g(3, '放下布橋墊', '走到護欄前按 F，把護欄上的布橋墊放下來。');
+    if (!sheet)
+      return g(
+        2,
+        '床單擋住了出口',
+        '長床單從曬布架垂到地上，要從上面夾起來。沿坡道走回中央架，按 1 接高處上扣眼。',
+      );
+    return g(4, '走出送布口', '護欄和床單都讓開了。往右走出巷子。');
+  }
+
+  if (onBridge) {
+    if (game.slack) return g(sheet ? 3 : 2, '收線，把布橋拉緊', '布太鬆，會滑到中間。按 E 收線到 60% 以上。');
+    return g(sheet ? (pad ? 4 : 3) : 2, sheet ? '走回中央架' : '過橋到曬布架', sheet ? '沿布橋往左走回中央架。' : '往右上走到高處曬布架。');
+  }
+  if (onRamp) {
+    if (!pad || sheet) return g(pad ? 4 : 3, '沿坡道下到送布口', '往右走下坡道。');
+    return g(2, '沿坡道回中央架', '往左走回中央架，再按 1 接高處。');
+  }
+
+  // Alley, rack, or in the air near them.
+  if (!done[0]) return g(1, '走上中央維修架', '沿短梯往右走上中央架。布的固定端在架子右緣，高低兩枚扣眼從那裡都接得到。');
+  if (!sheet && !pad)
+    return g(
+      2,
+      '選一條路：高或低',
+      '按 1 接高處曬布架（收線到 60% 以上才過得去），或按 2 接低處送布口的坡道。兩件事都要做，先後不拘。',
+    );
+  if (!sheet) {
+    if (s.anchor !== 'upper') return g(2, '改接高處上扣眼', '布墊已經鋪好。按 1 把布接到高處曬布架，去夾起床單。');
+    if (!taut) return g(2, '收線，把布橋拉緊', '按 E 收線到 60% 以上，布橋才走得過去。');
+    return g(2, '過橋到曬布架', '布橋繃緊了。往右上走到曬布架。');
+  }
+  if (s.anchor !== 'lower')
+    return g(pad ? 4 : 3, '改接低扣眼', '按 2 把布改接到送布口的低扣眼，搭成往下的坡道。');
+  return g(pad ? 4 : 3, '沿坡道下到送布口', '往右走下坡道。');
 }
 
 function oldSheetGuidance(game: Game): Guidance {

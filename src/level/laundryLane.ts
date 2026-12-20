@@ -1,0 +1,132 @@
+import type { LevelData, Solid } from './types';
+
+/**
+ * Level 3 · 雙層曬布巷 (H01 §05), greybox.
+ *
+ * Side view, left to right:
+ *   左側巷口 (alley, spawn) → short step → 中央維修架 (rack, cloth root)
+ *   → permanent stairs down to 下方調整區 (pit, template) → back up to the rack.
+ *   One cloth, two eyelets: upper (key 1) on the 右上曬布架 (high) for a bridge,
+ *   lower (key 2) at the 右下送布口 (low) for a ramp. No cover: both are visible from the start.
+ *
+ * The low path is blocked twice: a guardrail (cleared by laying the 布橋墊 from the low side)
+ * and a long sheet hanging from the high rack (cleared by clipping it up from the high side).
+ * The exit opens when both are done, in either order. Both stay done until R.
+ *
+ * Heights are picked so the pit wall (0.68) and the guardrail can't be jumped (jump ≈ 0.62),
+ * and so falling off any edge lands somewhere with a walkable way back to the rack.
+ */
+
+const RACK_TOP = 2.3;
+const PIT_TOP = 0.42;
+const LOW_TOP = 1.1;
+const HIGH_TOP = 3.4;
+
+/** Permanent stairs from the rack down into the pit: 9 steps, each rise < STEP_UP. */
+const STAIR_LEFT = -2.6;
+const STAIR_W = 0.22;
+const STAIR_COUNT = 9;
+const STAIR_RISE = (RACK_TOP - PIT_TOP) / (STAIR_COUNT + 1);
+const stairs: Solid[] = Array.from({ length: STAIR_COUNT }, (_, k) => ({
+  minX: STAIR_LEFT + k * STAIR_W,
+  maxX: STAIR_LEFT + (k + 1) * STAIR_W,
+  top: Math.round((RACK_TOP - (k + 1) * STAIR_RISE) * 1000) / 1000,
+  bottom: -1.2,
+  region: 'stairs',
+  style: 'wood',
+}));
+const STAIR_RIGHT = STAIR_LEFT + STAIR_COUNT * STAIR_W; // -0.62
+
+export const laundryLane: LevelData = {
+  id: 'laundry-lane',
+  name: '雙層曬布巷',
+  kicker: '第三段 · 雙層曬布巷（灰盒）',
+  usesAssetManifest: false,
+  solids: [
+    // 左側巷口: spawn ground.
+    { minX: -6.4, maxX: -4.4, top: 1.9, bottom: -1.2, region: 'alley', style: 'bank' },
+    // 短梯: one step between the alley and the rack (both ways).
+    { minX: -4.4, maxX: -4.1, top: 2.1, bottom: -1.2, region: 'alley', style: 'wood' },
+    // 中央維修架: the cloth root at its right edge.
+    { minX: -4.1, maxX: STAIR_LEFT, top: RACK_TOP, bottom: -1.2, region: 'rack', style: 'wood' },
+    ...stairs,
+    // 下方調整區: where a removed bridge or ramp drops you.
+    { minX: STAIR_RIGHT, maxX: 1.6, top: PIT_TOP, bottom: -1.2, region: 'pit', style: 'floor' },
+    // 右下送布口: low path to the exit.
+    { minX: 1.6, maxX: 6.4, top: LOW_TOP, bottom: -1.2, region: 'low', style: 'bank' },
+    // 右上曬布架: high deck; its left edge hangs over the pit so a drop never skips the low gates.
+    { minX: 1.0, maxX: 6.4, top: HIGH_TOP, bottom: 3.1, region: 'high', style: 'platform' },
+  ],
+  bounds: { minX: -5.95, maxX: 5.95 },
+  depth: { back: -1.4, front: 0.7 },
+  spawn: { x: -5.4, y: 1.9 },
+  cloth: {
+    root: { x: STAIR_LEFT, y: RACK_TOP },
+    hangEnd: { x: -2.42, y: 1.05 },
+    width: 1.7,
+    thickness: 0.08,
+  },
+  eyelets: {
+    upper: { x: 1.0, y: HIGH_TOP },
+    lower: { x: 1.6, y: LOW_TOP },
+  },
+  exit: { x: 5.6, y: LOW_TOP, region: 'low', halfWidth: 0.35, requires: ['sheet', 'pad'] },
+  toggles: [
+    {
+      id: 'sheet',
+      name: '床單',
+      label: '把床單夾到上方',
+      spot: { x: 4.2, y: HIGH_TOP, radius: 0.4 },
+      // The long sheet hangs from the high deck to the low floor, closing the low path.
+      gate: { minX: 4.6, maxX: 4.75, top: 3.1, bottom: LOW_TOP, style: 'wall' },
+      doneText: '木夾扣喀一聲咬住，長床單收到曬布架上方。',
+      badge: true,
+      visual: 'sheet',
+      art: { minX: 4.4, maxX: 4.95, top: 3.1, bottom: LOW_TOP + 0.05, z: 0.05 },
+    },
+    {
+      id: 'pad',
+      name: '布橋墊',
+      label: '放下布橋墊',
+      spot: { x: 3.0, y: LOW_TOP, radius: 0.4 },
+      // Guardrail over the carrying trough; the pad folds down over it into a walkway.
+      gate: { minX: 3.3, maxX: 3.45, top: 1.95, bottom: LOW_TOP, style: 'wall' },
+      doneText: '布橋墊從護欄上翻落，鋪平在搬運槽上。',
+      badge: true,
+      visual: 'pad',
+      art: { minX: 3.25, maxX: 3.95, top: 1.95, bottom: LOW_TOP, z: 0 },
+    },
+    {
+      id: 'template',
+      name: '布夾樣板',
+      label: '撿起布夾樣板',
+      spot: { x: 0.55, y: PIT_TOP, radius: 0.35 },
+      doneText: '撿起布夾樣板，收進布袋。上面的空夾座也許用得到。',
+      optional: true,
+      visual: 'pickup',
+    },
+    {
+      id: 'seat',
+      name: '空夾座',
+      label: '補上布夾',
+      spot: { x: 5.35, y: HIGH_TOP, radius: 0.4 },
+      needs: 'template',
+      missing: '空夾座少了一個夾子。下方調整區好像掉了一片布夾樣板。',
+      doneText: '照樣板補上布夾。另一幅花布被拉平，看得見對面人家的窗和補丁。',
+      optional: true,
+      visual: 'seat',
+      art: { minX: 2.6, maxX: 5.8, top: 5.1, bottom: 3.7, z: -1.1 },
+    },
+  ],
+  decor: [
+    // 高處曬布線 (behind the high deck) and the alley's line.
+    { kind: 'drying-line', x: 3.75, y: 5.15, w: 3.7, h: 0, z: -1.1 },
+    { kind: 'drying-line', x: -5.2, y: 3.6, w: 1.8, h: 0, z: -1.0 },
+    // 住家門框 at the low path, visible from the start.
+    { kind: 'doorframe', x: 2.25, y: LOW_TOP, w: 0.75, h: 1.45, z: -0.9 },
+    // 對面人家的窗 (revealed once the seat is fixed).
+    { kind: 'window', x: 4.2, y: 4.0, w: 0.9, h: 0.8, z: -1.3 },
+    // 舊軌道 along the low floor.
+    { kind: 'track', x: 3.9, y: LOW_TOP, w: 4.4, h: 0, z: -0.35 },
+  ],
+};

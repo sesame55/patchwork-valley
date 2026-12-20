@@ -10,7 +10,17 @@ export interface Range {
 }
 
 /** Where the player stands; guidance and win checks read it. */
-export type RegionTag = 'left' | 'right' | 'valley';
+export type RegionTag =
+  | 'left'
+  | 'right'
+  | 'valley'
+  // 雙層曬布巷
+  | 'alley'
+  | 'rack'
+  | 'stairs'
+  | 'pit'
+  | 'high'
+  | 'low';
 
 /**
  * Axis-aligned block in the play plane. Its top is a walkable surface, its sides are walls,
@@ -22,7 +32,7 @@ export interface Solid {
   top: number;
   bottom: number;
   region?: RegionTag;
-  style: 'bank' | 'floor' | 'platform' | 'wall';
+  style: 'bank' | 'floor' | 'platform' | 'wall' | 'wood';
 }
 
 /** A spot the player can operate with F (or that triggers on touch). */
@@ -65,8 +75,8 @@ export interface LevelData {
     /** Hidden behind the cover; holds the cloth as a ramp. */
     lower: Vec2;
   };
-  /** Hanging cloth that hides the low eyelet until flipped. */
-  cover: {
+  /** Hanging cloth that hides the low eyelet until flipped. Without one, the low eyelet is open from the start. */
+  cover?: {
     name: string;
     hingeY: number;
     minX: number;
@@ -80,12 +90,20 @@ export interface LevelData {
     /** Optional pull handle drawn on a trigger (level 2: cord along the platform, valley rope). */
     handles?: Vec2[];
   };
-  /** Exit: reaching it while unlocked wins. The gate is a wall until the exit is open. */
+  /**
+   * Exit: reaching it while unlocked wins. The gate (if any) is a wall until the exit is open.
+   * With `requires`, the exit opens once every listed toggle is done.
+   */
   exit: Vec2 & {
     region: RegionTag;
     halfWidth: number;
-    gate: Solid;
+    gate?: Solid;
+    requires?: string[];
   };
+  /** Generic F mechanisms (level 3 on): each can remove a gate, give or need an item. */
+  toggles?: Toggle[];
+  /** Background props drawn behind the play plane (greybox decor). */
+  decor?: Decor[];
   /** Level 1: touching the ring on the valley floor opens the exit. */
   touchLatch?: Spot;
   /** Level 2: a tool rack lifted by bridge tension through a pulley, held by a check latch (F). */
@@ -110,4 +128,38 @@ export interface LevelData {
     /** Visual position (behind the play plane). */
     at: { x: number; y: number; z: number };
   };
+}
+
+/** A mechanism operated with F at a spot. Done states persist until R. */
+export interface Toggle {
+  id: string;
+  /** Short name for badges, e.g. “床單”. */
+  name: string;
+  /** Verb phrase for hints, e.g. “夾起床單”. */
+  label: string;
+  spot: Spot;
+  /** Wall removed once done. */
+  gate?: Solid;
+  /** Toggle id that must be done first (an item the player carries). */
+  needs?: string;
+  /** Shown when F is pressed before `needs` is met. */
+  missing?: string;
+  doneText: string;
+  /** Side content: not needed for the exit. */
+  optional?: boolean;
+  /** Show a HUD badge with its state. */
+  badge?: boolean;
+  /** How the placeholder renders it. */
+  visual: 'sheet' | 'pad' | 'seat' | 'pickup';
+  /** Visual anchor (defaults to the spot); for sheets, the hanging cloth's x range and top. */
+  art?: { minX: number; maxX: number; top: number; bottom: number; z: number };
+}
+
+export interface Decor {
+  kind: 'drying-line' | 'doorframe' | 'window' | 'track';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  z: number;
 }

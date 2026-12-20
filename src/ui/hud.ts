@@ -44,6 +44,8 @@ function placePin(el: HTMLElement, at: { x: number; y: number }, actor: Rect): R
 export class Hud {
   private key = '';
   private readonly steps: HTMLLIElement[];
+  /** Level 3 on: one badge per toggle marked `badge`. */
+  private readonly toggleBadges: { id: string; el: HTMLElement }[] = [];
 
   constructor(
     private readonly game: Game,
@@ -53,11 +55,26 @@ export class Hud {
     const L = game.level;
     // Level-specific labels.
     $('badge-rack').hidden = !L.rack;
-    $('pin-lower').firstChild!.textContent = L.rack ? '低扣眼 ' : '背面扣眼 ';
-    $('btn-flip').firstChild!.textContent = L.rack ? '操作 ' : '翻布 ';
+    $('pin-lower').firstChild!.textContent = L.cover && !L.rack ? '背面扣眼 ' : '低扣眼 ';
+    $('btn-flip').firstChild!.textContent = L.rack || L.toggles ? '操作 ' : '翻布 ';
     if (L.rack) {
       $('win-title').textContent = '走出了補丁工坊';
       $('win-line').textContent = '工具架扣在高處，送布小車試著往前走了幾步。';
+    }
+    if (L.toggles) {
+      $('win-title').textContent = '走出了雙層曬布巷';
+      $('win-line').textContent = '曬布重新掛起，兩戶又能互送布了。';
+      const exitBadge = $('b-exit').parentElement!;
+      for (const t of L.toggles.filter((t) => t.badge)) {
+        const span = document.createElement('span');
+        span.className = 'badge';
+        span.dataset.toggle = t.id;
+        span.append(`${t.name} `);
+        const b = document.createElement('b');
+        span.append(b);
+        exitBadge.before(span);
+        this.toggleBadges.push({ id: t.id, el: b });
+      }
     }
     this.steps = stepsFor(L).map((label) => {
       const li = document.createElement('li');
@@ -105,14 +122,24 @@ export class Hud {
     const key = [
       s.anchor, s.tension, s.flipped, s.unlocked, s.won, walkable, slack, g.settled, g.canFlip(),
       s.latched, g.rackAtTop, s.doorOpening, s.sample, g.interactions().map((i) => i.id + i.ready).join(','),
+      Object.values(s.toggles).join(','),
       guide.title, guide.hint, s.noticeId, this.view.oblique,
     ].join('|');
     if (key === this.key) return;
     this.key = key;
 
     // Badges: where it's stitched, tension, passable, exit.
-    $('b-anchor').textContent =
-      s.anchor === 'upper' ? '右岸上扣眼' : s.anchor === 'lower' ? '背面低扣眼' : '只縫左岸（垂下）';
+    $('b-anchor').textContent = g.level.toggles
+      ? s.anchor === 'upper'
+        ? '高處上扣眼'
+        : s.anchor === 'lower'
+          ? '送布口低扣眼'
+          : '只縫中央架（垂下）'
+      : s.anchor === 'upper'
+        ? '右岸上扣眼'
+        : s.anchor === 'lower'
+          ? '背面低扣眼'
+          : '只縫左岸（垂下）';
     const tension = $('b-tension');
     tension.textContent = s.anchor === 'hang' ? '—' : `${Math.round(s.tension * 100)}%`;
     const meter = $('b-meter');
@@ -134,6 +161,7 @@ export class Hud {
     cloth.textContent = clothText;
     cloth.className = clothClass;
     const exit = $('b-exit');
+    const missing = g.missing();
     exit.textContent = s.won
       ? '已抵達'
       : s.unlocked
@@ -142,7 +170,13 @@ export class Hud {
           ? '開門中…'
           : g.level.doorBar
             ? '門栓未開'
-            : '縫死未開';
+            : g.level.exit.requires
+              ? `還差 ${missing.length} 件`
+              : '縫死未開';
+    for (const { id, el } of this.toggleBadges) {
+      el.textContent = s.toggles[id] ? '完成' : '未完成';
+      el.className = s.toggles[id] ? '' : 'warn';
+    }
     exit.className = s.unlocked ? '' : s.doorOpening ? 'dim' : 'warn';
     if (g.level.rack) {
       const rack = $('b-rack');
@@ -151,14 +185,14 @@ export class Hud {
     }
 
     // Pins & buttons.
-    pinL.hidden = !s.flipped;
+    pinL.hidden = !g.lowerOpen;
     if (pinL.hidden) pinL.classList.remove('faded');
     pinU.classList.toggle('active', s.anchor === 'upper');
     pinL.classList.toggle('active', s.anchor === 'lower');
     const btn = (id: string) => $<HTMLButtonElement>(id);
     btn('btn-upper').setAttribute('aria-pressed', String(s.anchor === 'upper'));
     btn('btn-lower').setAttribute('aria-pressed', String(s.anchor === 'lower'));
-    btn('btn-lower').disabled = !s.flipped;
+    btn('btn-lower').disabled = !g.lowerOpen;
     btn('btn-tight').disabled = s.anchor === 'hang' || s.tension >= 1;
     btn('btn-loose').disabled = s.anchor === 'hang' || s.tension <= 0;
     btn('btn-flip').disabled = g.interactions().length === 0;
@@ -167,7 +201,8 @@ export class Hud {
 
     // Goal panel.
     this.steps.forEach((li, i) => {
-      li.className = i + 1 < guide.step ? 'done' : i + 1 === guide.step ? 'now' : '';
+      const done = guide.done ? guide.done[i] : i + 1 < guide.step;
+      li.className = done ? 'done' : i + 1 === guide.step ? 'now' : '';
     });
     $('goal').textContent = guide.title;
     $('guide').textContent = guide.text;
@@ -181,7 +216,8 @@ export class Hud {
       const t = Math.round(s.time);
       $('win-time').textContent =
         `用時 ${Math.floor(t / 60)} 分 ${t % 60} 秒` +
-        (g.level.sample ? `　補丁樣片：${s.sample ? '已找到' : '未找到'}` : '');
+        (g.level.sample ? `　補丁樣片：${s.sample ? '已找到' : '未找到'}` : '') +
+        (g.toggle('seat') ? `　布夾修補：${s.toggles.seat ? '已完成' : '未完成'}` : '');
     }
   }
 }

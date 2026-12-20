@@ -1,9 +1,11 @@
-import type { LevelData, RegionTag, Solid, Spot, Vec2 } from '../level/types';
+import type { LevelData, RegionTag, Solid, Spot, Toggle, Vec2 } from '../level/types';
 import { type Anchor, type ClothShape, STIFF, clamp, heightAtX, lerp, slopeAtX, targetSag } from './cloth';
 
 export const TENSION_STEP = 0.2;
 const START_TENSION = 0.2;
 const STEP_UP = 0.25;
+/** In the air the feet must clear a ledge (no stepping up into its side). */
+const AIR_STEP = 0.02;
 const GRAVITY = 11;
 const JUMP_SPEED = 3.7;
 const WALK_SPEED = 2.4;
@@ -66,13 +68,17 @@ export interface GameState {
   door: number;
   /** Level 2 side path: sample patch collected. */
   sample: boolean;
+  /** Level 3 on: done state of each toggle (kept until R). */
+  toggles: Record<string, boolean>;
+  /** Toggle animation progress 0..1 (visual). */
+  toggleAnim: Record<string, number>;
   time: number;
   notice: string;
   noticeId: number;
   player: Player;
 }
 
-export type InteractionId = 'cover' | 'check' | 'doorBar' | 'sample';
+export type InteractionId = 'cover' | 'check' | 'doorBar' | 'sample' | 'toggle';
 
 export interface Interaction {
   id: InteractionId;
@@ -82,6 +88,8 @@ export interface Interaction {
   /** Why it can't be done yet (shown when F is pressed). */
   reason: string;
   distance: number;
+  /** For id 'toggle': which toggle. */
+  toggle?: string;
 }
 
 const near = (p: Player, spot: Spot) =>
@@ -114,6 +122,8 @@ export class Game {
       doorOpening: false,
       door: 0,
       sample: false,
+      toggles: Object.fromEntries((L.toggles ?? []).map((t) => [t.id, false])),
+      toggleAnim: Object.fromEntries((L.toggles ?? []).map((t) => [t.id, 0])),
       time: 0,
       notice: '',
       noticeId: 0,
@@ -159,6 +169,21 @@ export class Game {
     return this.walkable && !this.slack;
   }
 
+  /** The low eyelet can be used: no cover hides it, or the cover is flipped. */
+  get lowerOpen(): boolean {
+    return !this.level.cover || this.state.flipped;
+  }
+
+  toggle(id: string): Toggle | undefined {
+    return this.level.toggles?.find((t) => t.id === id);
+  }
+
+  /** Required toggles not done yet (exit.requires). */
+  missing(): Toggle[] {
+    const req = this.level.exit.requires ?? [];
+    return req.filter((id) => !this.state.toggles[id]).map((id) => this.toggle(id)!);
+  }
+
   clothHeight(x: number): number | null {
     return this.walkable ? heightAtX(this.shape, x) : null;
   }
@@ -182,8 +207,8 @@ export class Game {
   thread(anchor: 'upper' | 'lower'): boolean {
     const s = this.state;
     if (s.won) return false;
-    if (anchor === 'lower' && !s.flipped) {
-      this.say(`還找不到低扣眼。先翻開${this.level.cover.name}看看。`);
+    if (anchor === 'lower' && !this.lowerOpen) {
+      this.say(`還找不到低扣眼。先翻開${this.level.cover?.name ?? '遮布'}看看。`);
       return false;
     }
     if (s.anchor === anchor) {
@@ -200,7 +225,11 @@ export class Game {
           (s.tension >= STIFF ? '線穿過上扣眼，布面直接繃緊成橋。' : '線穿過右岸上扣眼。按 E 收線，把布拉緊。'),
       );
     } else {
-      this.say((switching ? '拆下右岸的線，' : '') + '布改接到低扣眼，從左岸斜斜搭成一道坡。');
+      this.say(
+        this.level.toggles
+          ? (switching ? '拆下高處的線，' : '') + '布改接到送布口的低扣眼，從中央架斜斜搭成一道坡。'
+          : (switching ? '拆下右岸的線，' : '') + '布改接到低扣眼，從左岸斜斜搭成一道坡。',
+      );
     }
     return true;
   }
@@ -249,14 +278,19 @@ export class Game {
   canFlip(): boolean {
     const s = this.state;
     const p = s.player;
-    if (s.flipped || !p.grounded || p.onCloth) return false;
-    return this.level.cover.triggers.some(
+    const cover = this.level.cover;
+    if (!cover || s.flipped || !p.grounded || p.onCloth) return false;
+    return cover.triggers.some(
       (z) => Math.abs(p.y - z.y) < 0.3 && p.x >= z.minX && p.x <= z.maxX,
     );
   }
 
   flip(): boolean {
     const s = this.state;
+    if (!this.level.cover) {
+      this.say('附近沒有可以用 F 操作的東西。');
+      return false;
+    }
     const name = this.level.cover.name;
     if (s.flipped) {
       this.say(`${name}已經翻開了。`);
@@ -277,7 +311,7 @@ export class Game {
     const L = this.level;
     const p = s.player;
     const out: Interaction[] = [];
-    if (this.canFlip()) {
+    if (L.cover && this.canFlip()) {
       const z = L.cover.triggers.find((t) => Math.abs(p.y - t.y) < 0.3 && p.x >= t.minX && p.x <= t.maxX)!;
       out.push({
         id: 'cover',
@@ -322,6 +356,18 @@ export class Game {
     ) {
       out.push({ id: 'sample', label: '取下樣片', ready: true, reason: '', distance: Math.abs(p.x - S.at.x) });
     }
+    for (const t of L.toggles ?? []) {
+      if (s.toggles[t.id] || !near(p, t.spot)) continue;
+      const ready = !t.needs || s.toggles[t.needs];
+      out.push({
+        id: 'toggle',
+        toggle: t.id,
+        label: t.label,
+        ready,
+        reason: t.missing ?? '',
+        distance: Math.abs(p.x - t.spot.x),
+      });
+    }
     return out.sort((a, b) => a.distance - b.distance);
   }
 
@@ -331,7 +377,8 @@ export class Game {
     if (s.won) return false;
     const it = this.interactions()[0];
     if (!it) {
-      if (this.level.rack || this.level.doorBar) this.say('附近沒有可以用 F 操作的東西。');
+      if (this.level.rack || this.level.doorBar || this.level.toggles || !this.level.cover)
+        this.say('附近沒有可以用 F 操作的東西。');
       else return this.flip(); // level 1: F only flips the flap, keep its message
       return false;
     }
@@ -354,14 +401,36 @@ export class Game {
         s.sample = true;
         this.say('取下補丁樣片，收進工具袋。按 E 收線就能離開。');
         return true;
+      case 'toggle':
+        return this.doToggle(it.toggle!);
     }
+  }
+
+  private doToggle(id: string): boolean {
+    const s = this.state;
+    const t = this.toggle(id)!;
+    s.toggles[id] = true;
+    const req = this.level.exit.requires;
+    const opens = !!req && !s.unlocked && req.includes(id) && this.missing().length === 0;
+    if (opens) s.unlocked = true;
+    const left = this.missing();
+    let text = t.doneText;
+    if (opens) text += '送布口的路通了，往右走出巷子。';
+    else if (req?.includes(id) && left.length) text += `還差：${left.map((m) => m.name).join('、')}。`;
+    this.say(text);
+    return true;
   }
 
   // ---------- queries ----------
 
   /** Solids that currently collide: the level's blocks plus the exit gate while it is shut. */
   solids(): Solid[] {
-    return this.state.unlocked ? this.level.solids : [...this.level.solids, this.level.exit.gate];
+    const s = this.state;
+    const L = this.level;
+    const out = [...L.solids];
+    for (const t of L.toggles ?? []) if (t.gate && !s.toggles[t.id]) out.push(t.gate);
+    if (L.exit.gate && !s.unlocked) out.push(L.exit.gate);
+    return out;
   }
 
   /** The solid whose top the player stands on, if any. */
@@ -414,6 +483,8 @@ export class Game {
     s.flap = lerp(s.flap, s.flipped ? 1 : 0, Math.min(1, dt * 6));
     s.rack = lerp(s.rack, this.rackTarget(), Math.min(1, dt * 5));
     p.lean = Math.max(0, p.lean - dt * 1.6);
+    for (const id in s.toggleAnim)
+      s.toggleAnim[id] = lerp(s.toggleAnim[id], s.toggles[id] ? 1 : 0, Math.min(1, dt * 4));
 
     // Back door: opens over time after the bar is pulled; the gate only stops colliding at the end.
     if (s.doorOpening && !s.unlocked && L.doorBar) {
@@ -446,8 +517,9 @@ export class Game {
     const oldY = p.y;
     p.x = clamp(p.x + p.vx * dt, L.bounds.minX, L.bounds.maxX);
     // Walls: any solid the body overlaps that is too tall to step onto pushes back.
+    const step = p.grounded ? STEP_UP : AIR_STEP;
     for (const b of this.solids()) {
-      if (b.top <= p.y + STEP_UP || b.bottom >= p.y + HEIGHT) continue;
+      if (b.top <= p.y + step || b.bottom >= p.y + HEIGHT) continue;
       if (p.x + RADIUS > b.minX && p.x - RADIUS < b.maxX) {
         p.x = oldX <= (b.minX + b.maxX) / 2 ? b.minX - RADIUS : b.maxX + RADIUS;
       }
@@ -495,7 +567,8 @@ export class Game {
 
     // Story triggers.
     const region = this.region();
-    if (!s.visitedRight && region === 'right') s.visitedRight = true;
+    // Level 3 counts reaching the central rack.
+    if (!s.visitedRight && (region === 'right' || region === 'rack')) s.visitedRight = true;
     const latch = L.touchLatch;
     if (latch && !s.unlocked && near(p, latch)) {
       s.unlocked = true;
@@ -506,7 +579,11 @@ export class Game {
       s.won = true;
       p.vx = 0;
       this.say(
-        L.rack ? '穿過後門。工具架扣在高處，送布小車試著往前走了幾步。' : '穿過出口。同一片布當過橋，也當過回家的坡。',
+        L.toggles
+          ? '走出送布口。床單夾回高處，布橋墊鋪在護欄上，兩戶又能互送布了。'
+          : L.rack
+            ? '穿過後門。工具架扣在高處，送布小車試著往前走了幾步。'
+            : '穿過出口。同一片布當過橋，也當過回家的坡。',
       );
     }
   }
