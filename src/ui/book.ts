@@ -1,3 +1,4 @@
+import { ICONS } from './city';
 import { BOOK_BACK, PATCH_BOARD, YARN_PARTS, exploreItems, loadProgress, yarnPieces } from '../game/progress';
 import { LEVEL_ORDER, levelUrl } from '../level';
 import type { LevelData } from '../level/types';
@@ -92,7 +93,25 @@ export class Book {
     head.append(h, close);
     card.append(head);
 
-    for (const s of sections) {
+    const filters = document.createElement('div');
+    filters.className = 'book-filters';
+    filters.setAttribute('role', 'group');
+    filters.setAttribute('aria-label', '收集類別');
+    card.append(filters);
+    const addFilter = (label: string, sec: HTMLElement, selected = false) => {
+      const filter = document.createElement('button');
+      filter.textContent = label;
+      filter.setAttribute('aria-pressed', String(selected));
+      filter.addEventListener('click', () => {
+        for (const el of card.querySelectorAll('section')) el.hidden = el !== sec;
+        for (const el of filters.querySelectorAll('button')) el.setAttribute('aria-pressed', String(el === filter));
+        card.scrollTop = 0;
+      });
+      filters.append(filter);
+      sec.hidden = !selected;
+      card.append(sec);
+    };
+    for (const [i, s] of sections.entries()) {
       const sec = document.createElement('section');
       const t = document.createElement('h3');
       t.textContent = `${s.title}　${s.entries.filter((e) => found.has(e.id)).length} / ${s.entries.length}`;
@@ -103,9 +122,10 @@ export class Book {
       grid.className = 'book-grid';
       for (const e of s.entries) grid.append(this.cell(e, found.has(e.id)));
       sec.append(t, note, grid);
-      card.append(sec);
+      const count = s.entries.filter(e => found.has(e.id)).length;
+      addFilter(`${['補丁', '拓印', '探索'][i]} ${count}/${s.entries.length}`, sec, i === 0);
     }
-    card.append(this.yarnStory(found));
+    addFilter(`線團鼠 ${yarnPieces(found).length}/${YARN_PARTS}`, this.yarnStory(found));
     this.root.replaceChildren(card);
     close.focus();
   }
@@ -140,7 +160,13 @@ export class Book {
     const cell = document.createElement(e.level ? 'button' : 'div');
     cell.className = has ? 'book-cell found' : 'book-cell';
     const name = document.createElement('b');
-    name.textContent = has ? e.name : '？？？';
+    name.textContent = has ? e.name : '尚未找到';
+    if (e.level) {
+      const badge = document.createElement('img');
+      badge.alt = '';
+      badge.src = import.meta.env.BASE_URL + 'assets/stations/' + ICONS[LEVEL_ORDER.indexOf(e.level)];
+      cell.append(badge);
+    }
     const where = document.createElement('span');
     where.className = 'book-where';
     where.textContent = e.level ? `${e.level.name}${e.level === this.current ? '（這一關）' : ''}` : '這一站還沒開放';
@@ -162,3 +188,4 @@ export class Book {
     return cell;
   }
 }
+

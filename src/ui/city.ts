@@ -36,7 +36,7 @@ const LOOP_X = 52;
 /** Names of stations whose levels are not built yet (H01 §15.1). */
 const FUTURE: Record<number, string> = {};
 /** Badge files by station index (H01 §15.11 G). */
-const ICONS = [
+export const ICONS = [
   '01-bridge.png', '02-machine.png', '03-cloth.png', '04-cart.png',
   '05-raft.png', '06-vat.png', '07-mailbox.png', '08-window.png',
 ];
@@ -260,3 +260,4 @@ export class CityMap {
     list[(at + step + list.length) % list.length].focus();
   }
 }
+

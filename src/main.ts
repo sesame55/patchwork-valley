@@ -2,7 +2,7 @@ import { Game } from './game/game';
 import { TENSION_STEP } from './game/game';
 import { exploreItems, loadProgress } from './game/progress';
 import { Book } from './ui/book';
-import { CityMap } from './ui/city';
+import { CityMap, ICONS } from './ui/city';
 import { LEVEL_ORDER, levelFromUrl, levelUrl, nextLevel } from './level';
 import { loadAssets } from './render/assets';
 import { GameView } from './render/view';
@@ -65,6 +65,10 @@ async function start() {
     o.selected = l === level;
     picker.append(o);
   });
+  (document.getElementById('station-art') as HTMLImageElement).src =
+    import.meta.env.BASE_URL + 'assets/stations/' + ICONS[picker.selectedIndex];
+  document.body.classList.toggle('debug-assets', new URLSearchParams(location.search).has('debug'));
+  document.body.classList.toggle('no-bridge', !!level.noBridge);
   picker.addEventListener('change', () => location.assign(picker.value));
   const next = nextLevel(level);
   const nextButton = document.getElementById('next-level') as HTMLButtonElement;
@@ -297,3 +301,4 @@ async function start() {
 }
 
 start();
+
