@@ -92,6 +92,8 @@ export interface GameState {
   };
   /** Scripted climb up a return ladder (no collision while it runs). */
   climb: { t: number; from: Vec2; to: Vec2 } | null;
+  /** Exploration critter: current spot, the spot it ran from, run progress 0..1, befriended. */
+  critter: { at: number; from: number; t: number; found: boolean };
   /** Failed F presses in a row on the same thing (hint escalation, H01 §07). */
   fails: number;
   failKey: string;
@@ -101,7 +103,7 @@ export interface GameState {
   player: Player;
 }
 
-export type InteractionId = 'cover' | 'check' | 'doorBar' | 'sample' | 'toggle' | 'hook' | 'reelCheck' | 'winder' | 'bell' | 'post';
+export type InteractionId = 'cover' | 'check' | 'doorBar' | 'sample' | 'toggle' | 'hook' | 'reelCheck' | 'winder' | 'bell' | 'post' | 'critter';
 
 export interface Interaction {
   id: InteractionId;
@@ -161,6 +163,7 @@ export class Game {
         bellRung: -10,
       },
       climb: null,
+      critter: { at: 0, from: 0, t: 1, found: false },
       fails: 0,
       failKey: '',
       time: 0,
@@ -447,6 +450,12 @@ export class Game {
     ) {
       out.push({ id: 'sample', label: '取下樣片', ready: true, reason: '', distance: Math.abs(p.x - S.at.x) });
     }
+    const C = L.critter;
+    if (C && !s.critter.found && s.critter.t >= 1 && s.critter.at === C.spots.length - 1) {
+      const c = C.spots[s.critter.at];
+      if (near(p, { ...c, radius: 0.45 }))
+        out.push({ id: 'critter', label: C.label, ready: true, reason: '', distance: Math.abs(p.x - c.x) });
+    }
     out.push(...reelInteractions(this));
     for (const t of L.toggles ?? []) {
       if (s.toggles[t.id] || !near(p, t.spot)) continue;
@@ -501,6 +510,10 @@ export class Game {
         return true;
       case 'toggle':
         return this.doToggle(it.toggle!);
+      case 'critter':
+        s.critter.found = true;
+        this.say(this.level.critter!.doneText);
+        return true;
       default:
         return reelAct(this, it);
     }
@@ -512,6 +525,26 @@ export class Game {
     if (s.cartStarted) return '布籃還在路上，等它升到收件台。';
     const miss = this.deliveryMissing();
     return `收件台還是空的。小車停在左站：${miss.join('、')}。`;
+  }
+
+  /** The critter scurries one spot ahead whenever the player gets close (until its last spot). */
+  private critterStep(dt: number): void {
+    const C = this.level.critter;
+    if (!C) return;
+    const c = this.state.critter;
+    const p = this.state.player;
+    if (c.t < 1) {
+      c.t = Math.min(1, c.t + dt / 0.7);
+      return;
+    }
+    if (c.at >= C.spots.length - 1) return;
+    const at = C.spots[c.at];
+    if (Math.abs(p.x - at.x) < C.trigger && Math.abs(p.y - at.y) < 0.6) {
+      c.from = c.at;
+      c.at++;
+      c.t = 0;
+      if (C.flee[c.from]) this.say(C.flee[c.from]);
+    }
   }
 
   private doToggle(id: string): boolean {
@@ -754,6 +787,8 @@ export class Game {
       p.grounded = false;
       break;
     }
+
+    this.critterStep(dt);
 
     // Story triggers.
     const region = this.region();

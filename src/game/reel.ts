@@ -213,7 +213,7 @@ export function reelInteractions(g: Game): Interaction[] {
 /** Readiness of a toggle that depends on the reel or the ferry (rubbing board, handover). */
 export function toggleReady(
   g: Game,
-  t: { readyAtTooth?: number; handover?: boolean; needsAnchor?: 'upper' | 'lower' },
+  t: { readyAtTooth?: number; handover?: boolean; needsAnchor?: 'upper' | 'lower' | 'hang' },
 ): boolean {
   const s = g.state;
   // Level 6: the basket goes down only on a finished ramp (settled, not slack).

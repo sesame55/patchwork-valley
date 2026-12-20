@@ -10,18 +10,23 @@
   <body>
     <main>
       <header>
-        <div>
+        <div class="brand">
           <h1>世界從接縫打開</h1>
           <p class="kicker">第一段 · 舊被單谷</p>
         </div>
-        <nav class="levels" id="levels" aria-label="選擇關卡"></nav>
+        <label class="level-pick" title="選擇關卡（✓ 已完成，✦ 探索找到數）">
+          <span>關卡</span>
+          <select id="levels" aria-label="選擇關卡"></select>
+        </label>
         <div class="top">
+          <button data-action="book" id="book-toggle" title="看找到的補丁、拓印與探索">收集冊 <kbd>B</kbd></button>
           <button id="cue-toggle" aria-pressed="true" title="目標位置的箭頭與按鈕閃爍">提示：開 <kbd>H</kbd></button>
-          <button id="oblique" aria-pressed="false" title="稍微轉動鏡頭，看布的厚度與背面">斜側觀察 <kbd>V</kbd></button>
-          <button data-action="reset">重來 <kbd>R</kbd></button>
+          <button id="oblique" aria-pressed="false" title="稍微轉動鏡頭，看布的厚度與背面">斜側 <kbd>V</kbd></button>
+          <button data-action="reset" title="重來這一關">重來 <kbd>R</kbd></button>
         </div>
       </header>
 
+      <div class="stage">
       <section class="view" aria-label="舊被單谷場景">
         <canvas id="view" aria-label="側視 2.5D 遊戲畫面"></canvas>
 
@@ -58,12 +63,18 @@
           </div>
         </div>
 
+        <p class="toast" id="note" role="status"></p>
+        <p class="assets" id="assets"></p>
         <div id="error" hidden>這個瀏覽器無法啟動 WebGL。請用啟用硬體加速的 Chrome 或 Edge 開啟。</div>
       </section>
+      </div>
 
-      <div class="panel-wrap">
-        <section class="panel">
-          <h2>操作</h2>
+      <div class="dock">
+        <section class="goal-box" aria-live="polite">
+          <ol class="steps" id="steps"></ol>
+          <p class="goal-line"><b id="goal">—</b><span id="guide"></span></p>
+        </section>
+        <section class="controls" title="方向鍵或 A／D 移動，也可以點場景讓主角走過去。點扣眼標籤可以直接穿線。">
           <div class="buttons">
             <button class="move" data-move="-1" aria-label="向左">← <kbd>A</kbd></button>
             <button class="move" data-move="1" aria-label="向右">→ <kbd>D</kbd></button>
@@ -76,16 +87,8 @@
             <button data-action="flip" id="btn-flip" disabled>翻布 <kbd>F</kbd></button>
             <button data-action="cut" id="btn-cut" disabled>拆線 <kbd>X</kbd></button>
           </div>
-          <p class="micro">方向鍵或 A／D 移動，也可以點場景讓主角走過去。點扣眼標籤可以直接穿線。</p>
-        </section>
-        <section class="panel">
-          <ol class="steps" id="steps"></ol>
-          <h2 id="goal">—</h2>
-          <p id="guide"></p>
-          <p id="note" role="status"></p>
         </section>
       </div>
-      <p class="assets" id="assets"></p>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

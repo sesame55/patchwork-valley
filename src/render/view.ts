@@ -120,6 +120,8 @@ export class GameView {
         rim.material = this.lowRim;
       }
       const keep = this.scenery.extras.filter(part => {
+        // Exploration critter / curio markers: kept until the props GLB has a node of that name.
+        if (part.userData.glbName) return !props.getObjectByName(part.userData.glbName);
         if (part === this.scenery.doorRoll) return !props.getObjectByName('back_door_roll');
         if (part === this.scenery.trialCart) return !props.getObjectByName('trial_cart');
         if (part === this.scenery.patcherSpool) return !props.getObjectByName('rack_spool');
@@ -272,6 +274,7 @@ export class GameView {
     this.animateToggles(game);
     this.animateDelivery(game);
     this.animateReel(game, k);
+    this.animateCritter(game);
     this.animatePatcher(game, dt);
 
     const R = L.rack;
@@ -383,6 +386,24 @@ export class GameView {
       this.bodyRing.visible = true;
       this.bodyRing.position.set(w.x + (a.x - w.x) * 0.08, w.y + (a.y - w.y) * 0.08, w.z + (0.12 - w.z) * 0.08);
     }
+  }
+
+  /** Exploration critter: hops in an arc between spots, faces where it runs, twitches while waiting. */
+  private animateCritter(game: Game): void {
+    const C = this.level.critter;
+    const m = this.scenery.critter;
+    if (!C || !m) return;
+    const c = game.state.critter;
+    const a = C.spots[c.from];
+    const b = C.spots[c.at];
+    const t = c.t;
+    m.position.x = a.x + (b.x - a.x) * t;
+    m.position.y = a.y + (b.y - a.y) * t + Math.sin(Math.PI * t) * (0.5 + Math.abs(b.y - a.y) * 0.3);
+    m.rotation.y = t < 1 ? (b.x >= a.x ? 0 : Math.PI) : m.rotation.y;
+    // Idle: a little sniff; befriended: hops gently in place.
+    const time = game.state.time;
+    m.scale.y = t < 1 ? 1 : 1 + Math.sin(time * 6) * 0.04;
+    if (c.found) m.position.y = b.y + Math.abs(Math.sin(time * 4)) * 0.06;
   }
 
   /** Level 5: body line, check wheel and pawl, raft, rails, gate, basket, bell, drive rope. */
@@ -559,6 +580,12 @@ export class GameView {
         }
         case 'ticket':
           main.rotation.y = Math.PI * a;
+          break;
+        case 'pocket':
+          // Rides on the cloth's free end; only there to see while the cloth hangs down.
+          main.visible = s.anchor === 'hang' && game.settled && !s.toggles[t.id];
+          main.position.set(s.end.x, s.end.y, 0);
+          if (extra) extra.rotation.y = s.time * 3;
           break;
         case 'lever':
           main.rotation.z = 0.35 - 0.7 * a;

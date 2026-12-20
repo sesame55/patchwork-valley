@@ -15,12 +15,31 @@ body {
   color: var(--paper);
   font: 15px/1.55 system-ui, 'Microsoft JhengHei', 'PingFang TC', sans-serif;
 }
-main { width: min(1340px, 100%); margin: auto; padding: 14px clamp(10px, 2.6vw, 32px) 24px; }
-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 1px 12px; }
+/*
+ * The page fills the window without scrolling and the game view gets almost all of it: a one-line
+ * header, a slim dock under the view, and everything else (badges, event line, asset status) drawn
+ * over the view. The view keeps 2.12:1 inside the stage (container query units), centred.
+ * Only very small windows fall back to a scrolling column (see the media query below).
+ */
+main {
+  width: min(1920px, 100%); height: 100dvh; margin: auto; padding: 6px clamp(8px, 1.4vw, 20px) 8px;
+  display: flex; flex-direction: column; gap: 6px;
+}
+/* One line: brand · level select · four small buttons. Nothing here may wrap. */
+header { flex: none; display: flex; align-items: center; gap: 12px; white-space: nowrap; min-width: 0; }
+.brand { display: flex; align-items: baseline; gap: 10px; min-width: 0; overflow: hidden; }
+.level-pick { display: flex; align-items: center; gap: 6px; margin-left: auto; color: var(--muted); font-size: 13px; }
+.level-pick select {
+  font: inherit; color: var(--paper); background: #364261; border: 1px solid #657198; border-radius: 8px;
+  padding: 4px 8px; max-width: 46vw;
+}
+.top button { padding: 4px 9px; font-size: 13px; }
+.stage { flex: 1 1 auto; min-height: 0; container-type: size; display: grid; place-items: center; }
 h1, h2, p { margin: 0; }
-h1 { font-size: clamp(22px, 3.3vw, 34px); letter-spacing: 0.06em; line-height: 1.15; }
+h1 { font-size: clamp(16px, 1.6vw, 21px); letter-spacing: 0.06em; line-height: 1.2; }
 h2 { font-size: 16px; }
 .kicker { color: var(--gold); font-size: 13px; font-weight: 700; margin-top: 4px; }
+.brand .kicker { margin-top: 0; overflow: hidden; text-overflow: ellipsis; }
 kbd { font: inherit; font-size: 11px; color: var(--muted); padding-left: 3px; }
 
 button {
@@ -38,6 +57,7 @@ button.primary { background: var(--gold); color: #2a2433; font-weight: 700; bord
 
 .view {
   position: relative; aspect-ratio: 2.12; overflow: hidden; isolation: isolate;
+  width: min(100cqw, calc(100cqh * 2.12));
   border: 1px solid var(--edge); border-radius: 13px; background: #1a2240;
 }
 canvas { width: 100%; height: 100%; display: block; touch-action: none; }
@@ -83,7 +103,7 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; }
   border: 1px solid var(--gold); border-radius: 14px; box-shadow: 0 10px 40px #0009;
 }
 .win h2 { font-size: 24px; letter-spacing: 0.05em; }
-.win .time { color: var(--muted); font-size: 13px; }
+.win .time { color: var(--muted); font-size: 13px; white-space: pre-line; }
 .win-buttons { display: flex; gap: 8px; justify-content: center; }
 .patch-board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .patch-board[hidden] { display: none; }
@@ -94,13 +114,6 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 .patch-board .cell.found { border: 2px solid #f6e3b8; color: #fff7e6; }
 .patch-board .cell::before { content: '缺'; font-size: 11px; opacity: 0.7; }
 .patch-board .cell.found::before { content: '✓'; opacity: 1; }
-.levels { display: flex; gap: 4px; margin-left: auto; margin-right: 8px; }
-.levels a {
-  color: var(--muted); text-decoration: none; font-size: 13px; padding: 4px 9px;
-  border: 1px solid var(--edge); border-radius: 8px;
-}
-.levels a:hover { color: var(--paper); border-color: #657198; }
-.levels a[aria-current='page'] { color: #252233; background: var(--gold); border-color: #ffde9b; font-weight: 700; }
 .walk-marker {
   position: absolute; width: 18px; height: 8px; margin: -4px 0 0 -9px; pointer-events: none;
   border: 2px solid var(--gold); border-radius: 50%; opacity: 0.85;
@@ -108,18 +121,29 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 .walk-marker[hidden] { display: none; }
 #error { position: absolute; inset: 34% 10% auto; padding: 16px; background: var(--surface); border: 1px solid var(--edge); border-radius: 10px; }
 
-.panel-wrap { display: grid; grid-template-columns: 1.25fr 1fr; gap: 9px; margin-top: 9px; }
-.panel { padding: 10px 12px; background: var(--surface); border: 1px solid var(--edge); border-radius: 10px; }
-.buttons { margin-top: 7px; }
 .move { user-select: none; }
-.micro { color: var(--muted); font-size: 13px; margin-top: 6px; }
-.steps { display: flex; gap: 4px; list-style: none; padding: 0; margin: 0 0 8px; flex-wrap: wrap; }
+/* Dock under the view: goal on the left, controls on the right, one slim band. */
+.dock { flex: none; display: flex; align-items: center; gap: 12px; padding: 6px 10px; background: var(--surface); border: 1px solid var(--edge); border-radius: 10px; }
+.goal-box { flex: 1 1 auto; min-width: 0; }
+.goal-line { margin-top: 3px; font-size: 13px; line-height: 1.4; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.goal-line b { color: var(--gold); margin-right: 8px; font-size: 14px; }
+.controls { flex: none; }
+.controls .buttons { justify-content: flex-end; }
+.controls button { padding: 4px 8px; font-size: 13px; }
+.steps { display: flex; gap: 4px; list-style: none; padding: 0; margin: 0; flex-wrap: wrap; }
 .steps li { font-size: 12px; padding: 1px 8px; border-radius: 10px; background: #343e5e; color: var(--muted); }
 .steps li.done { background: #2f5a4c; color: var(--jade); }
 .steps li.now { background: var(--gold); color: #2a2433; font-weight: 700; }
-#guide { margin-top: 3px; }
-#note { min-height: 22px; color: var(--jade); font-size: 13px; margin-top: 5px; }
-.assets { color: #7f86a6; font-size: 12px; margin-top: 8px; }
+/* Event line (拉線、扣住…): a caption over the bottom of the view; clicks pass through. */
+.toast {
+  position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); max-width: min(760px, 80%);
+  pointer-events: none; text-align: center; font-size: 14px; color: #eafff4;
+  background: #10172ccc; border: 1px solid #9fe0c255; border-radius: 9px; padding: 4px 12px;
+}
+.toast:empty, .win:not([hidden]) ~ .toast { display: none; }
+.toast { transition: opacity 0.6s; }
+.toast.fade { opacity: 0; }
+.assets { position: absolute; right: 8px; bottom: 4px; pointer-events: none; color: #7f86a6aa; font-size: 10px; }
 
 /* Goal cues (提示): bouncing arrow + pulsing ring at the target, glow on the asked-for control. */
 .cue { position: absolute; width: 0; height: 0; pointer-events: none; }
@@ -163,4 +187,42 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 .hint.nudge { background: #ffe27a; outline: 2px solid #fff7e6; }
 .hint.nudge::after { border-top-color: #ffe27a; }
 .goal-nudge { animation: cue-glow 1s ease-in-out 3; border-radius: 6px; }
-.levels a.done::after { content: ' ✓'; color: #b8e6cf; }
+
+
+/* Mid widths: drop the kicker and let the controls take their own row. Tiny windows scroll. */
+@media (max-width: 1100px) {
+  .brand .kicker { display: none; }
+  .dock { flex-wrap: wrap; }
+  .controls { flex: 1 1 100%; }
+  .controls .buttons { justify-content: flex-start; }
+}
+@media (max-width: 640px), (max-height: 420px) {
+  main { height: auto; }
+  .stage { container-type: normal; display: block; }
+  .view { width: 100%; }
+  header { flex-wrap: wrap; white-space: normal; }
+}
+
+/* 收集冊 (B): modal over the whole page. */
+.book { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: #0d1226c4; }
+.book[hidden] { display: none; }
+.book-card {
+  width: min(820px, 94vw); max-height: 88dvh; overflow: auto; padding: 16px 20px 20px;
+  background: var(--surface); border: 1px solid var(--gold); border-radius: 14px; box-shadow: 0 10px 40px #0009;
+}
+.book-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; position: sticky; top: -16px; padding: 4px 0 8px; background: var(--surface); }
+.book-head h2 { font-size: 20px; letter-spacing: 0.05em; }
+.book-card section { margin-top: 12px; }
+.book-card h3 { margin: 0; font-size: 15px; color: var(--gold); }
+.book-note { color: var(--muted); font-size: 12px; margin: 2px 0 8px; }
+.book-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.book-cell {
+  display: grid; gap: 3px; align-content: start; text-align: left; padding: 8px 10px; border-radius: 9px;
+  background: #1d2440; border: 2px dashed #ffffff33; color: var(--muted); font-size: 12px;
+}
+.book-cell b { font-size: 14px; color: var(--muted); }
+.book-cell.found { border: 2px solid #f6e3b8; background: #2b3354; }
+.book-cell.found b { color: #fff7e6; }
+.book-cell.found b::before { content: '✓ '; color: var(--jade); }
+.book-where { font-size: 11px; opacity: 0.8; }
+.book-line { color: var(--paper); line-height: 1.45; }

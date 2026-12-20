@@ -86,6 +86,8 @@ export interface SceneryHandles {
   dyeBaffle?: THREE.Object3D;
   dyeOuter?: THREE.Object3D;
   dyeGap?: THREE.Object3D;
+  /** Exploration critter (moved by view.ts along its spots). */
+  critter?: THREE.Object3D;
   /** Placeholder parts no model replaces yet (patcher, sign, trial cart, rolled door): kept when models load. */
   extras: THREE.Object3D[];
   /** Level 3 on: per toggle, the moving part and an optional second part (see view.ts). */
@@ -395,6 +397,28 @@ export function buildScenery(L: LevelData): SceneryHandles {
   buildDelivery(L, handles, prop, root, honey, wood);
   buildPatcher(L, handles, prop, honey, wood);
   buildToggles(L, handles, prop, honey, wood);
+  if (L.critter) {
+    // 線鼠-style critter: a felt body, two round ears, a red thread tail (shape reads at small size).
+    const c = new THREE.Group();
+    const felt = clothMaterial({ base: '#b9a58a', accent: '#7d6a52', cell: 3 });
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 10), felt);
+    body.scale.set(1.4, 0.85, 1);
+    body.position.y = 0.1;
+    c.add(body);
+    for (const dz of [-0.06, 0.06]) {
+      const ear = new THREE.Mesh(new THREE.CircleGeometry(0.05, 12), plain('#d9a3a0', { side: THREE.DoubleSide }));
+      ear.position.set(0.1, 0.2, dz);
+      c.add(ear);
+    }
+    c.add(box(0.03, 0.03, 0.03, plain('#2a2433'), 0.17, 0.13, 0.05));
+    c.add(cord([[-0.16, 0.08, 0], [-0.28, 0.14, 0], [-0.36, 0.06, 0]], PALETTE.thread));
+    const s0 = L.critter.spots[0];
+    c.position.set(s0.x, s0.y, L.critter.z);
+    // Kept over a loaded set until a GLB node with this name replaces it (view.ts).
+    c.userData.glbName = 'critter';
+    handles.critter = prop(c);
+    handles.extras.push(c);
+  }
   return handles;
 }
 
@@ -937,6 +961,20 @@ function buildToggles(
       corner.rotation.z = -0.3;
       main.add(corner);
       handles.toggles[t.id] = { main: prop(main) };
+    } else if (t.visual === 'pocket') {
+      // A stitched pocket on the cloth's free end, with a small glint; view.ts keeps it on the end.
+      const main = new THREE.Group();
+      main.add(box(0.2, 0.16, 0.02, clothMaterial({ base: '#c35b3c', accent: '#efe6d2', cell: 3 }), 0, -0.1, 0.06));
+      const glint = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.05),
+        new THREE.MeshStandardMaterial({ color: '#fff3c4', emissive: '#ffe08a', emissiveIntensity: 0.9 }),
+      );
+      glint.position.set(0.12, 0, 0.1);
+      main.add(glint);
+      main.visible = false;
+      main.userData.glbName = `curio_${t.id}`;
+      handles.toggles[t.id] = { main: prop(main), extra: glint };
+      handles.extras.push(main);
     } else if (t.visual === 'handover') {
       // Receiving table at the dyehouse door.
       const main = new THREE.Group();

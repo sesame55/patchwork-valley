@@ -1,3 +1,5 @@
+import type { LevelData } from '../level/types';
+
 /**
  * Chapter progress in localStorage (H01 §07): finished levels and found collectibles.
  * Written only when a level is finished or something is found; repeats are deduplicated by id.
@@ -28,6 +30,14 @@ export const BOOK_BACK: { id: string; name: string; color: string }[] = [
   { id: 'postmark-loop', name: '郵戳線圈', color: '#a8752a' },
   { id: 'home-window', name: '家的窗格', color: '#5f6b33' },
 ];
+
+/** Exploration finds of one level (✦): its critter and its curio toggles, as found ids and names. */
+export function exploreItems(level: LevelData): { id: string; name: string }[] {
+  const out: { id: string; name: string }[] = [];
+  if (level.critter) out.push({ id: level.critter.id, name: level.critter.name });
+  for (const t of level.toggles ?? []) if (t.curio && t.collect) out.push({ id: t.collect, name: t.name });
+  return out;
+}
 
 function storage(): Storage | null {
   try {

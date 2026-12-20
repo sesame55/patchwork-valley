@@ -54,4 +54,35 @@ export const oldSheetValley: LevelData = {
     gate: { minX: 4.95, maxX: 5.65, top: BANK_TOP + 1.2, bottom: BANK_TOP, style: 'wall' },
   },
   touchLatch: { x: -0.5, y: FLOOR, radius: 0.3 },
+  // 探索: a thread mouse that leads you down into the valley and back to the far end of the left bank.
+  critter: {
+    id: 'valley-mouse',
+    name: '線鼠',
+    label: '摸摸線鼠',
+    spots: [
+      { x: -3.3, y: BANK_TOP },
+      { x: -0.9, y: FLOOR },
+      { x: -5.5, y: BANK_TOP },
+    ],
+    trigger: 1.0,
+    z: -0.3,
+    flee: ['線鼠嚇了一跳，拖著紅線尾巴跳進谷底去了。', '線鼠沿著岩壁爬回左岸，躲到左岸最裡面去了。'],
+    doneText: '線鼠不跑了，在你手套上蹭了蹭，留下一顆舊鈕扣。',
+  },
+  toggles: [
+    {
+      // 探索: a pocket stitched on the cloth's free end, only reachable while the cloth hangs down.
+      id: 'pocket',
+      name: '布角口袋',
+      label: '翻看布角的口袋',
+      spot: { x: -1.65, y: FLOOR, radius: 0.4 },
+      needsAnchor: 'hang',
+      missing: '布角縫著一個小口袋，可是布繃在扣眼上，搆不到。拆線讓布垂下來再看看。',
+      doneText: '布角的口袋裡有一張摺起來的舊車票：「回程記得坐靠窗的位子。」',
+      optional: true,
+      curio: true,
+      collect: 'valley-pocket',
+      visual: 'pocket',
+    },
+  ],
 };

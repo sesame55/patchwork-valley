@@ -1,7 +1,7 @@
 import { STIFF } from '../game/cloth';
 import type { Game } from '../game/game';
 import { type Guidance, guidance, stepsFor } from '../game/guide';
-import { PATCH_BOARD, loadProgress, record } from '../game/progress';
+import { PATCH_BOARD, exploreItems, loadProgress, record } from '../game/progress';
 import type { GameView } from '../render/view';
 import { Cues } from './cues';
 import { lineLength, lineSnag, raftDocked } from '../game/reel';
@@ -55,6 +55,8 @@ export class Hud {
   private readonly toggleBadges: { id: string; el: HTMLElement }[] = [];
   /** Level 5: body line and raft badges. */
   private reelBadges: { line: HTMLElement; raft: HTMLElement } | null = null;
+  private noticeId = -1;
+  private noticeAt = 0;
 
   constructor(
     private readonly game: Game,
@@ -68,7 +70,8 @@ export class Hud {
     if (L.rack?.name) $('badge-rack').firstChild!.textContent = `${L.rack.name} `;
     if (L.delivery) $('b-exit').parentElement!.firstChild!.textContent = '小車 ';
     $('pin-lower').firstChild!.textContent = L.cover && !L.rack ? '背面扣眼 ' : '低扣眼 ';
-    $('btn-flip').firstChild!.textContent = L.rack || L.toggles ? '操作 ' : '翻布 ';
+    // Exploration-only toggles (level 1's pocket) keep the plain 翻布 label.
+    $('btn-flip').firstChild!.textContent = L.rack || L.toggles?.some((t) => !t.curio) ? '操作 ' : '翻布 ';
     if (L.rack) {
       $('win-title').textContent = '走出了補丁工坊';
       $('win-line').textContent = '工具架扣在高處，送布小車試著往前走了幾步。';
@@ -123,6 +126,12 @@ export class Hud {
     const g = this.game;
     const s = g.state;
     const p = s.player;
+    // The event line sits over the scene, so it fades out a few seconds after each new message.
+    if (s.noticeId !== this.noticeId) {
+      this.noticeId = s.noticeId;
+      this.noticeAt = s.time;
+    }
+    $('note').classList.toggle('fade', s.time - this.noticeAt > 6);
 
     // Screen-space layout: eyelet labels step aside from the actor, the hint steps above labels.
     const lo = this.view.project(p.x - 0.26, p.y - 0.02, 0);
@@ -161,7 +170,7 @@ export class Hud {
     const key = [
       s.anchor, s.tension, s.flipped, s.unlocked, s.won, walkable, slack, g.settled, g.canFlip(),
       s.latched, g.rackAtTop, s.doorOpening, s.sample, g.interactions().map((i) => i.id + i.ready).join(','),
-      Object.values(s.toggles).join(','), s.cartStarted, s.cart >= 1, s.delivered,
+      Object.values(s.toggles).join(','), s.critter.found, s.critter.at, s.cartStarted, s.cart >= 1, s.delivered,
       guide.title, guide.hint, nudge, s.noticeId, this.view.oblique, this.view.endingDone,
       s.reel.hooked, s.reel.teeth, s.reel.latched, s.reel.wrapped, s.ferry.riding, s.ferry.basket,
       g.level.reel?.blocks && s.reel.hooked ? !!lineSnag(g) : false,
@@ -296,7 +305,8 @@ export class Hud {
         (g.toggle('seat') ? `　布夾修補：${s.toggles.seat ? '已完成' : '未完成'}` : '') +
         (g.toggle('ticket') ? `　舊布票：${s.toggles.ticket ? '已翻看' : '未翻看'}` : '') +
         (g.toggle('ripple') ? `　波紋拓印：${s.toggles.ripple ? '已拓下' : '未拓下'}` : '') +
-        (g.toggle('stamp') ? `　回郵章拓印：${s.toggles.stamp ? '已拓下' : '未拓下'}` : '');
+        (g.toggle('stamp') ? `　回郵章拓印：${s.toggles.stamp ? '已拓下' : '未拓下'}` : '') +
+        this.exploreLine();
     }
     const board = $('patch-board');
     board.hidden = !(s.won && g.level.delivery);
@@ -395,6 +405,20 @@ export class Hud {
     exit.className = f.basket === 'bank' ? 'warn' : '';
   }
 
+  /** Win card: ✦ exploration finds of this level, this run or an earlier one. */
+  private exploreLine(): string {
+    const items = exploreItems(this.game.level);
+    if (!items.length) return '';
+    const found = new Set(loadProgress().found);
+    const s = this.game.state;
+    const has = (id: string) =>
+      found.has(id) ||
+      (this.game.level.critter?.id === id && s.critter.found) ||
+      (this.game.level.toggles ?? []).some((t) => t.collect === id && s.toggles[t.id]);
+    const n = items.filter((i) => has(i.id)).length;
+    return `\n✦ 探索 ${n}/${items.length}：${items.map((i) => `${i.name}${has(i.id) ? '✓' : '？'}`).join('　')}`;
+  }
+
   /** Remember finished levels and found collectibles (H01 §07). */
   private recordProgress(): void {
     const g = this.game;
@@ -402,6 +426,7 @@ export class Hud {
     if (s.won) record('levels', g.level.id);
     if (s.sample) record('found', 'shop-sample');
     for (const t of g.level.toggles ?? []) if (t.collect && s.toggles[t.id]) record('found', t.collect);
+    if (g.level.critter && s.critter.found) record('found', g.level.critter.id);
   }
 
   /** Plaza ending: one cell per collectible from the whole chapter, found or missing. */

@@ -1,6 +1,7 @@
 import { Game } from './game/game';
 import { TENSION_STEP } from './game/game';
-import { loadProgress } from './game/progress';
+import { exploreItems, loadProgress } from './game/progress';
+import { Book } from './ui/book';
 import { LEVEL_ORDER, levelFromUrl, levelUrl, nextLevel } from './level';
 import { loadAssets } from './render/assets';
 import { GameView } from './render/view';
@@ -31,6 +32,7 @@ async function start() {
   }
   view.closeup = new URLSearchParams(location.search).has('closeup');
   const hud = new Hud(game, view);
+  const book = new Book(level);
 
   const resize = () => {
     const r = canvas.getBoundingClientRect();
@@ -40,19 +42,23 @@ async function start() {
   resize();
 
   // ---------- level navigation ----------
-  const nav = document.getElementById('levels')!;
+  // One compact select instead of a row of links, so the header stays on one line (✓ done, ✦ finds).
+  const picker = document.getElementById('levels') as HTMLSelectElement;
   const finished = new Set(loadProgress().levels);
+  const found = new Set(loadProgress().found);
   LEVEL_ORDER.forEach((l, i) => {
-    const a = document.createElement('a');
-    a.href = levelUrl(l, location.search);
-    a.textContent = `${String(i + 1).padStart(2, '0')} ${l.name}`;
-    if (l === level) a.setAttribute('aria-current', 'page');
-    if (finished.has(l.id)) {
-      a.classList.add('done');
-      a.title = '已完成';
-    }
-    nav.append(a);
+    const o = document.createElement('option');
+    o.value = levelUrl(l, location.search);
+    const items = exploreItems(l);
+    const n = items.filter((x) => found.has(x.id)).length;
+    o.textContent =
+      `${String(i + 1).padStart(2, '0')} ${l.name}` +
+      (finished.has(l.id) ? ' ✓' : '') +
+      (items.length ? ` ✦${n}/${items.length}` : '');
+    o.selected = l === level;
+    picker.append(o);
   });
+  picker.addEventListener('change', () => location.assign(picker.value));
   const next = nextLevel(level);
   const nextButton = document.getElementById('next-level') as HTMLButtonElement;
   if (next) {
@@ -96,6 +102,12 @@ async function start() {
       case 'oblique': view.oblique = !view.oblique; break;
       case 'closeup': view.closeup = !view.closeup; break;
       case 'cues': hud.cues.set(!hud.cues.on); break;
+      case 'book':
+        book.toggle();
+        held.clear();
+        touch.clear();
+        walkTarget = null;
+        break;
       case 'reset':
         game.reset();
         held.clear();
@@ -106,7 +118,7 @@ async function start() {
   };
   const keyActions: Record<string, string> = {
     '1': 'thread-upper', '2': 'thread-lower', e: 'tighten', q: 'loosen',
-    f: 'flip', x: 'cut', r: 'reset', v: 'oblique', c: 'closeup', h: 'cues',
+    f: 'flip', x: 'cut', r: 'reset', v: 'oblique', c: 'closeup', h: 'cues', b: 'book',
   };
   const direction = (key: string) =>
     key === 'arrowleft' || key === 'a' ? -1 : key === 'arrowright' || key === 'd' ? 1 : 0;
@@ -120,6 +132,14 @@ async function start() {
       return;
     }
     const key = e.key.toLowerCase();
+    // The collection book is modal: only B / Esc (close) reach the page while it is open.
+    if (book.open) {
+      if (key === 'escape' || key === 'b') {
+        e.preventDefault();
+        act('book');
+      }
+      return;
+    }
     const d = direction(key);
     if (d) {
       e.preventDefault();

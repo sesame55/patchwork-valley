@@ -209,6 +209,24 @@ export interface LevelData {
    * (outer layer billows at tooth 1, inner opens at tooth 2), the baffle that hides the guide post.
    */
   dye?: { bellows: Vec2; outer: { minX: number; maxX: number; top: number; bottom: number; z: number }; baffle: Vec2; stamp: Vec2 };
+  /**
+   * Exploration critter (探索): it waits at spots[0]; each time the player comes within `trigger`
+   * (on roughly the same height) it scurries to the next spot. At the last spot it stays, and F
+   * there (within 0.45) befriends it once: recorded as found `id`, counted in the level's ✦.
+   */
+  critter?: {
+    id: string;
+    name: string;
+    /** F label at the last spot, e.g. 摸摸線鼠. */
+    label: string;
+    spots: Vec2[];
+    trigger: number;
+    /** Depth it runs at (behind or in front of the play plane). */
+    z: number;
+    /** Said as it flees to spots[i + 1]. */
+    flee: string[];
+    doneText: string;
+  };
   /** Level 2: the delivery cart tries a few steps on the lower floor while the back door opens. */
   cartTrial?: { x: number; y: number; z: number; distance: number };
   /** Background props drawn behind the play plane (greybox decor). */
@@ -269,8 +287,10 @@ export interface Toggle {
   readyAtTooth?: number;
   /** Level 5: handing the basket over here (raft docked at the far bank) wins the level. */
   handover?: boolean;
-  /** Level 6: only operable once the cloth is settled and passable on this eyelet. */
-  needsAnchor?: 'upper' | 'lower';
+  /** Only operable once the cloth is settled (and passable) here; 'hang' = let down from every eyelet. */
+  needsAnchor?: 'upper' | 'lower' | 'hang';
+  /** Exploration find (探索): counted in the level's ✦ total on the level list and win card. */
+  curio?: boolean;
   /** Doing this wins the level (level 6: sending the basket down the ramp). */
   wins?: boolean;
   /** Ground added once done (e.g. a board laid over a trench). */
@@ -299,7 +319,8 @@ export interface Toggle {
     | 'rubbing'
     | 'handover'
     | 'lever'
-    | 'sendBasket';
+    | 'sendBasket'
+    | 'pocket';
   /** Visual anchor (defaults to the spot); for sheets, the hanging cloth's x range and top. */
   art?: { minX: number; maxX: number; top: number; bottom: number; z: number };
 }

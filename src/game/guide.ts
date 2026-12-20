@@ -70,6 +70,7 @@ function interactionHint(game: Game): string {
     const t = game.toggle(it.toggle!);
     if (t?.readyAtTooth !== undefined) return '拓印板還縮著';
     if (t?.handover) return '布籃還沒到';
+    if (t?.needsAnchor === 'hang') return '布還繃在扣眼上';
     if (t?.needsAnchor) return '布還沒接成坡道';
     if (game.level.delivery?.receive === it.toggle) return game.state.cartStarted ? '布籃還在路上' : '小車還沒出發';
     const needs = game.toggle(it.toggle!)?.needs;
@@ -543,10 +544,18 @@ function oldSheetGuidance(game: Game): Guidance {
   const s = game.state;
   const region = game.region();
   const stuck = s.player.onCloth && game.slack;
-  const hint = game.canFlip() ? '按 F 翻開掛布' : stuck ? '布太鬆了，按 E 收線' : '';
+  const hint = game.canFlip() ? '按 F 翻開掛布' : stuck ? '布太鬆了，按 E 收線' : interactionHint(game);
   const bridgeReady = s.anchor === 'upper' && s.tension >= STIFF;
 
-  if (s.won) return { step: 6, title: '走通了舊被單谷', text: '按 R 或「再玩一次」重新開始。', hint: '' };
+  if (s.won)
+    return {
+      step: 6,
+      title: '走通了舊被單谷',
+      text:
+        '按 R 或「再玩一次」重新開始。' +
+        (s.critter.found && s.toggles.pocket ? '' : '谷裡還藏著一隻線鼠和一個布角口袋（✦ 探索）。'),
+      hint: '',
+    };
 
   if (!s.flipped) {
     if (region === 'valley')
