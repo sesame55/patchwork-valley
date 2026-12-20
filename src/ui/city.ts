@@ -31,6 +31,8 @@ const NODES: [number, number][] = [
 const LABEL_UP = 36;
 /** 04→05 turns along the right edge instead of crossing the boat. */
 const RIVER_X = 1490;
+/** 08→01 (once level 8 is finished: the route closes into a loop) runs up the left edge. */
+const LOOP_X = 52;
 /** Names of stations whose levels are not built yet (H01 §15.1). */
 const FUTURE: Record<number, string> = {};
 /** Badge files by station index (H01 §15.11 G). */
@@ -59,6 +61,10 @@ function segment(i: number): [number, number][] {
   const a = NODES[i];
   const b = NODES[i + 1];
   if (i === 3) return [a, [RIVER_X, a[1]], [RIVER_X, b[1]], b];
+  if (i === NODES.length - 1) {
+    const first = NODES[0];
+    return [a, [LOOP_X, a[1]], [LOOP_X, first[1]], first];
+  }
   return [a, b];
 }
 
@@ -97,7 +103,17 @@ export class CityMap {
       go();
       return;
     }
-    this.travelling = from;
+    this.stitch(from, go);
+  }
+
+  /** Level 8 ending: the last segment (08 → 01) stitches on and the map closes by itself. */
+  closeLoop(): void {
+    this.stitch(NODES.length - 1, () => this.toggle(false));
+  }
+
+  /** Show the map with segment i stitching on; `then` after it (or at once on a key or click). */
+  private stitch(i: number, then: () => void): void {
+    this.travelling = i;
     this.toggle(true);
     let done = false;
     const finish = () => {
@@ -105,7 +121,8 @@ export class CityMap {
       done = true;
       window.removeEventListener('keydown', skip, true);
       this.root.removeEventListener('pointerdown', finish);
-      go();
+      this.travelling = -1;
+      then();
     };
     // Captured before main.ts's handlers, so the key only skips.
     const skip = (e: KeyboardEvent) => {
@@ -129,9 +146,12 @@ export class CityMap {
     const head = document.createElement('div');
     head.className = 'city-head';
     const h = document.createElement('h2');
-    const travelTo = this.travelling >= 0 ? LEVEL_ORDER[this.travelling + 1] : undefined;
+    const toIndex = (this.travelling + 1) % NODES.length;
+    const travelTo = this.travelling >= 0 ? LEVEL_ORDER[toIndex] : undefined;
     h.textContent = travelTo
-      ? `沿著縫線前往　${String(this.travelling + 2).padStart(2, '0')} ${travelTo.name}`
+      ? toIndex === 0
+        ? `縫線繞回　01 ${travelTo.name}：整座城連成一圈了`
+        : `沿著縫線前往　${String(toIndex + 1).padStart(2, '0')} ${travelTo.name}`
       : `拼布城市　修通 ${LEVEL_ORDER.filter((l) => finished.has(l.id)).length} / ${NODES.length} 站`;
     const close = document.createElement('button');
     close.innerHTML = '關閉 <kbd>M</kbd>';
@@ -142,7 +162,10 @@ export class CityMap {
     map.className = 'city-map';
     const art = svg('svg', { viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' });
     art.append(svg('image', { href: `${import.meta.env.BASE_URL}city.png`, x: 0, y: 0, width: W, height: H }));
-    for (let i = 0; i < NODES.length - 1; i++) {
+    // The loop's last segment (08 → 01) only once level 8 is finished or being stitched.
+    const last = LEVEL_ORDER[NODES.length - 1];
+    const loop = this.travelling === NODES.length - 1 || (!!last && finished.has(last.id));
+    for (let i = 0; i < NODES.length - (loop ? 0 : 1); i++) {
       // While travelling, the segment being stitched starts as dashes under the growing red line.
       const done = !!LEVEL_ORDER[i] && finished.has(LEVEL_ORDER[i].id) && i !== this.travelling;
       const points = segment(i).map((p) => p.join(',')).join(' ');

@@ -129,6 +129,13 @@ export class Hud {
     const g = this.game;
     const s = g.state;
     const p = s.player;
+    // Level 8 ending overlay (view.ts drives the timeline).
+    const end = this.view.ending;
+    const veil = $('ending-veil');
+    if (veil.style.opacity !== String(end.veil)) veil.style.opacity = String(end.veil);
+    const caption = $('ending-caption');
+    caption.hidden = !end.caption;
+    if (caption.textContent !== end.caption) caption.textContent = end.caption;
     // The event line sits over the scene, so it fades out a few seconds after each new message.
     if (s.noticeId !== this.noticeId) {
       this.noticeId = s.noticeId;

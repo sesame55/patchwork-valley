@@ -244,6 +244,8 @@ async function start() {
   let last = 0;
   let acc = 0;
   let frames = 0;
+  /** Level 8: the map's last stitch (08 → 01) has been shown for this win. */
+  let loopShown = false;
   const frame = (now: number) => {
     const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
     last = now;
@@ -268,6 +270,15 @@ async function start() {
       acc -= STEP;
     }
     view.render(game, dt);
+    // Level 8 ending, not skipped: the map closes the loop back to 01, then the win card shows.
+    if (!game.state.won) loopShown = false;
+    else if (level.flipEnding && view.endingDone && !loopShown && !game.state.roaming) {
+      loopShown = true;
+      if (!view.endingSkipped) {
+        book.toggle(false);
+        city.closeLoop();
+      }
+    }
     hud.update();
     marker.hidden = !walkTarget;
     if (walkTarget) {

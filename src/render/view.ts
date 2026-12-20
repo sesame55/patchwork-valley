@@ -20,6 +20,23 @@ const OBLIQUE_YAW = -0.42;
 const CLOSEUP_ZOOM = 5.5;
 /** Level 4 ending: the camera sweeps along the finished route before the win card (any key skips). */
 const ENDING_SECONDS = 3.2;
+/**
+ * Level 8 ending timeline (seconds from the win): under the quilt until RISE, the camera rises into
+ * the bridge, a cloth veil covers the view VEIL_IN…VEIL_OUT and the front shows from FRONT_AT.
+ */
+const FLIP = {
+  RISE: 3.5,
+  VEIL_IN: [3.9, 4.6] as const,
+  FRONT_AT: 4.9,
+  VEIL_OUT: [5.2, 5.9] as const,
+  CHILD: [5.9, 8.0] as const,
+  CLIP: 8.3,
+  YARN: [8.6, 9.8] as const,
+};
+const smooth = (a: number, b: number, t: number) => {
+  const u = Math.min(1, Math.max(0, (t - a) / (b - a)));
+  return u * u * (3 - 2 * u);
+};
 const ENDING_ZOOM = 1.45;
 
 export class GameView {
@@ -79,6 +96,12 @@ export class GameView {
   private zoom = 1;
   /** Seconds since the level-4 ending began (−1: not running). */
   private endT = -1;
+  /** The ending was skipped (level 8: no map loop afterwards). */
+  endingSkipped = false;
+  /** Level 8 ending: toggle parts hidden while the front side shows (restored afterwards). */
+  private flipHidden: (THREE.Object3D | null)[] = [];
+  /** Level 8 ending overlay for the HUD: cloth veil opacity and the caption line. */
+  ending = { veil: 0, caption: '' };
   private signFilled = false;
   private signFilledAfterWin = false;
   private width = 1;
@@ -281,16 +304,32 @@ export class GameView {
     let zoom = this.closeup ? CLOSEUP_ZOOM : 1;
     // Level 4 ending: sweep from the station along the track to the dock, then settle back.
     const D = L.delivery;
-    if (D && s.won) {
+    const FE = L.flipEnding;
+    if ((D || FE) && s.won) {
       if (this.endT < 0) this.endT = 0;
       this.endT += dt;
-      if (!this.endingDone) {
+      if (D && !this.endingDone) {
         const u = Math.min(1, this.endT / ENDING_SECONDS);
         const e = u * u * (3 - 2 * u);
         target = new THREE.Vector3(lerp(D.track.fromX, D.track.toX, e), lerp(1.2, 2.4, e), 0);
         zoom = ENDING_ZOOM;
       }
-    } else this.endT = -1;
+      if (FE && !s.roaming && !this.closeup) {
+        // Under: pull back to see both lanes; rise into the bridge; front: frame the bridge and banks.
+        const t = this.endT;
+        if (t < FLIP.FRONT_AT) {
+          const r = smooth(FLIP.RISE, FLIP.FRONT_AT, t);
+          target = new THREE.Vector3(0, lerp(1.9, 2.55, r), 0);
+          zoom = lerp(0.9, 1.9, r);
+        } else {
+          target = new THREE.Vector3(-0.3, 2.75, 0);
+          zoom = 1.3;
+        }
+      }
+    } else {
+      this.endT = -1;
+      this.endingSkipped = false;
+    }
     this.lookAt.lerp(target, dt ? k(this.endT >= 0 && !this.endingDone ? 3 : 8) : 1);
     this.zoom = lerp(this.zoom, zoom, dt ? k(4) : 1);
     this.placeCamera();
@@ -380,6 +419,7 @@ export class GameView {
       if (this.oneShot === 'pet' && cm) a.root.rotation.y = lerp(a.root.rotation.y, (cm.position.x >= p.x ? 1 : -1) * 0.6, k(10));
       this.mixer.update(dt);
     }
+    this.animateFlipEnding(game);
     // After the actor pose is final, so the body line leaves from this frame's socket.
     this.drawBodyLine(game, dt);
 
@@ -718,9 +758,77 @@ export class GameView {
     }
   }
 
-  /** The ending sweep has finished (always true outside level 4). */
+  /** Length of this level's ending (level 4 sweep, level 8 flip), 0 without one. */
+  private get endingSeconds(): number {
+    return this.level.delivery ? ENDING_SECONDS : (this.level.flipEnding?.seconds ?? 0);
+  }
+
+  /** The ending has finished (always true in levels without one). */
   get endingDone(): boolean {
-    return !this.level.delivery || this.endT >= ENDING_SECONDS;
+    return this.endT >= this.endingSeconds || !this.endingSeconds;
+  }
+
+  /**
+   * Level 8 ending (H01 §11 08, option B): under the quilt the cart and the raft pass; under the veil
+   * the level-8 set gives way to the front (level 1's bridge, the actor on the left bank, the child
+   * walking out to clip the window corner, the yarn-ball mouse). The front stays behind the win card
+   * until the player stays to look around (roaming) or restarts.
+   */
+  private animateFlipEnding(game: Game): void {
+    const FE = this.level.flipEnding;
+    const h = this.scenery.flipEnding;
+    this.ending.veil = 0;
+    this.ending.caption = '';
+    if (!FE || !h) return;
+    const s = game.state;
+    const t = this.endT;
+    const on = s.won && !s.roaming && t >= 0;
+    const front = on && t >= FLIP.FRONT_AT;
+
+    // Under: cart along the upper lane, raft along the floor, crossing over the actor.
+    const u = on ? smooth(0, FLIP.RISE + 0.8, t) : 0;
+    h.cart.visible = h.raft.visible = on && !front;
+    h.cart.position.x = lerp(FE.cart.fromX, FE.cart.toX, u);
+    h.raft.position.x = lerp(FE.raft.fromX, FE.raft.toX, u);
+
+    // Front: swap the set while the veil covers the view.
+    h.front.visible = front;
+    const under = !front;
+    const sc = this.scenery;
+    if (sc.halfWindows) sc.halfWindows.left.visible = sc.halfWindows.right.visible = under;
+    for (const r of sc.reelStages) r.handle.visible = r.handle.visible && under;
+    for (const l of sc.ladders) l.visible = l.visible && under;
+    // Toggle parts are not all reset every frame: hide the visible ones once, give them back after.
+    if (front && !this.flipHidden.length) {
+      for (const part of Object.values(sc.toggles))
+        for (const o of [part.main, part.extra]) if (o?.visible) this.flipHidden.push(o);
+      this.flipHidden.push(null); // marks "stashed" even if none were visible
+    }
+    if (front) for (const o of this.flipHidden) if (o) o.visible = false;
+    if (!front && this.flipHidden.length) {
+      for (const o of this.flipHidden) if (o) o.visible = true;
+      this.flipHidden = [];
+    }
+    this.cloth.mesh.visible = this.cloth.seam.visible = under;
+    if (front) {
+      const a = this.actor;
+      a.root.position.set(FE.actorAt.x, FE.actorAt.y, 0);
+      a.root.rotation.y = 0.6;
+      const c = smooth(FLIP.CHILD[0], FLIP.CHILD[1], t);
+      h.child.position.x = lerp(FE.child.fromX, FE.child.toX, c);
+      h.child.rotation.y = c < 1 ? -Math.PI / 2 : 0;
+      h.patch.visible = t >= FLIP.CLIP;
+      const y = smooth(FLIP.YARN[0], FLIP.YARN[1], t);
+      h.yarn.position.x = lerp(FE.yarn.from.x, FE.yarn.to.x, y);
+      // A hop onto the rail in the last third.
+      const hop = Math.max(0, (y - 0.66) / 0.34);
+      h.yarn.position.y = lerp(FE.yarn.from.y, FE.yarn.to.y, hop) + Math.sin(Math.PI * hop) * 0.25;
+    }
+
+    if (!on || this.endingDone) return;
+    this.ending.veil = smooth(FLIP.VEIL_IN[0], FLIP.VEIL_IN[1], t) * (1 - smooth(FLIP.VEIL_OUT[0], FLIP.VEIL_OUT[1], t));
+    this.ending.caption =
+      t > 0.3 && t < FLIP.VEIL_IN[0] ? FE.captions.under : t > FLIP.CHILD[0] && t < FLIP.CLIP ? FE.captions.front : t >= FLIP.CLIP ? FE.captions.clip : '';
   }
 
   /** 補丁匠's current world position (they walk), or null. */
@@ -731,7 +839,10 @@ export class GameView {
 
   /** Skip the ending sweep (any key or click). */
   skipEnding(): void {
-    if (this.endT >= 0) this.endT = ENDING_SECONDS;
+    if (this.endT >= 0) {
+      this.endT = this.endingSeconds;
+      this.endingSkipped = true;
+    }
   }
 
   /** 補丁匠 walks to the rack and leaves a spool; the station sign shows found patches; the trial cart. */

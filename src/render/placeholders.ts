@@ -114,6 +114,15 @@ export interface SceneryHandles {
   reelStages: { handle: THREE.Object3D; wheel: THREE.Object3D; pawl: THREE.Object3D }[];
   /** Level 8: the two half-windows (left rises, right comes down) and the residents' white line. */
   halfWindows?: { left: THREE.Object3D; right: THREE.Object3D; white: THREE.Object3D };
+  /** Level 8 ending: the passing cart and raft (under), and the front-side set shown after the flip. */
+  flipEnding?: {
+    cart: THREE.Object3D;
+    raft: THREE.Object3D;
+    front: THREE.Object3D;
+    child: THREE.Object3D;
+    patch: THREE.Object3D;
+    yarn: THREE.Object3D;
+  };
   /** Level 7 sorting disc: pointer (turns with the reel), outlet icons in its window, the basket. */
   sorterPointer?: THREE.Object3D;
   sorterIcons?: { bag: THREE.Object3D; window: THREE.Object3D };
@@ -734,6 +743,59 @@ function buildReel(
     white.add(box(len, 0.035, 0.035, plain('#fbf6ea', { emissive: '#ffffff', emissiveIntensity: 0.25 }), len / 2, 0, 0));
     white.scale.x = 0.001;
     handles.halfWindows = { left, right, white: prop(white) };
+  }
+
+  const FE = L.flipEnding;
+  if (FE) {
+    // Under: the delivery cart with a basket (upper lane) and the empty raft with a new spool (lower).
+    const cart = new THREE.Group();
+    cart.add(box(0.55, 0.22, 0.38, wood, 0, 0.16, 0));
+    cart.add(box(0.36, 0.2, 0.3, clothMaterial({ base: '#d9c7a3', accent: '#8e3423', cell: 4 }), 0, 0.37, 0));
+    for (const x of [-0.18, 0.18]) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.42, 14), plain('#5b3a22'));
+      wheel.rotation.x = Math.PI / 2;
+      wheel.position.set(x, 0.05, 0);
+      cart.add(wheel);
+    }
+    cart.position.set(FE.cart.fromX, FE.cart.y, FE.cart.z);
+    const raft = new THREE.Group();
+    raft.add(box(0.85, 0.08, 0.5, honey, 0, 0.04, 0));
+    const spool = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.22, 16), plain('#c0392b'));
+    spool.rotation.x = Math.PI / 2;
+    spool.position.set(0, 0.2, 0);
+    raft.add(spool);
+    raft.position.set(FE.raft.fromX, FE.raft.y, FE.raft.z);
+
+    // Front: level 1's bridge (a cloth strip), its rail, the child, the window corner, the yarn-ball mouse.
+    const front = new THREE.Group();
+    front.visible = false;
+    const B = FE.bridge;
+    const bw = B.toX - B.fromX;
+    const bcx = (B.fromX + B.toX) / 2;
+    front.add(box(bw, 0.05, 0.9, clothMaterial({ base: '#c9a46a', accent: '#8e3423', cell: 5, border: PALETTE.thread }), bcx, B.y - 0.025, 0));
+    for (const x of [B.fromX + 0.15, bcx, B.toX - 0.15]) front.add(box(0.05, B.railY - B.y, 0.05, wood, x, (B.y + B.railY) / 2, -0.32));
+    front.add(box(bw, 0.04, 0.05, wood, bcx, B.railY, -0.32));
+    const child = new THREE.Group();
+    child.add(box(0.2, 0.3, 0.16, plain('#6e7536'), 0, 0.15, 0));
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), plain('#e8c9a0'));
+    head.position.y = 0.4;
+    child.add(head);
+    child.position.set(FE.child.fromX, FE.child.y, FE.child.z);
+    front.add(child);
+    // The mended corner: the same crooked window colours as the half-windows.
+    const patch = box(0.18, 0.14, 0.02, clothMaterial({ base: '#9fc7c0', accent: '#5f6b33', cell: 4 }), FE.child.toX, B.railY - 0.08, -0.29);
+    patch.rotation.z = 0.08;
+    patch.visible = false;
+    front.add(patch);
+    // Yarn-ball mouse (H01 §15.5): a red ball with a felt body until the companion model is bound.
+    const yarn = new THREE.Group();
+    yarn.add(box(0.2, 0.1, 0.1, plain(PALETTE.felt), 0, 0.05, 0));
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 12), plain('#c0392b'));
+    ball.position.set(-0.04, 0.16, 0);
+    yarn.add(ball);
+    yarn.position.set(FE.yarn.from.x, FE.yarn.from.y, 0.05);
+    front.add(yarn);
+    handles.flipEnding = { cart: prop(cart), raft: prop(raft), front: prop(front), child, patch, yarn };
   }
 
   const F = L.ferry;

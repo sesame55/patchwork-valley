@@ -151,6 +151,22 @@ export const quiltReverse: LevelData = {
     right: { x: 0.32, fromY: 3.4, toY: 1.6 },
     white: { from: { x: LEFT_EDGE, y: TOP - 0.05 }, to: { x: RIGHT_EDGE, y: TOP - 0.05 }, z: 0.35 },
   },
+  flipEnding: {
+    seconds: 11.5,
+    // Under the quilt: the upper cart (behind, above the banks) and the empty raft on the valley floor.
+    cart: { fromX: -4.8, toX: 4.8, y: 3.75, z: -1.1 },
+    raft: { fromX: 4.6, toX: -4.6, y: FLOOR, z: -0.95 },
+    // The front: level 1's bridge from the left bank's root to the upper eyelet, its rail behind it.
+    bridge: { fromX: LEFT_EDGE, toX: RIGHT_EDGE, y: TOP, railY: TOP + 0.38 },
+    actorAt: { x: -2.9, y: TOP },
+    child: { fromX: 3.7, toX: 1.1, y: TOP, z: -0.12 },
+    yarn: { from: { x: -4.6, y: TOP }, to: { x: -1.75, y: TOP + 0.48 } },
+    captions: {
+      under: '上層小車送出下一籃，下層的空筏帶回一卷新線，在你頭上和腳下錯身而過。',
+      front: '翻到正面：你第一次走過的那座布橋底下，多了一道白線。',
+      clip: '孩子把補好的窗角扣上橋欄。線團鼠也跳了上來，背上的紅線接上了白線。',
+    },
+  },
   toggles: [
     {
       // 回程布頭: the frayed end on the left bank; turned over, it shows the first handle.
