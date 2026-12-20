@@ -6,6 +6,8 @@
     "old-sheet-valley": { "props": "models/valley_props.glb" },
     "patch-shop": { "static": "models/shop_static.glb", "props": "models/shop_props.glb" },
     "laundry-lane": { "static": "models/lane_static.glb", "props": "models/lane_props.glb" },
-    "patchwork-plaza": { "static": "models/plaza_static.glb", "props": "models/plaza_props.glb" }
+    "patchwork-plaza": { "static": "models/plaza_static.glb", "props": "models/plaza_props.glb" },
+    "return-ferry": { "static": "models/ferry_static.glb", "props": "models/ferry_props.glb" },
+    "bellows-dyehouse": { "static": "models/dye_static.glb", "props": "models/dye_props.glb" }
   }
 }

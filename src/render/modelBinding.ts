@@ -7,11 +7,13 @@ import type { SceneryHandles } from './placeholders';
  * built on the greybox coordinates) follow the placeholder parts they replace.
  *
  * Each frame a model node copies its placeholder's change since the start:
- *   p = position offset, r = rotation offset, s = scale ratio, v = visibility.
+ *   p = position offset, r = rotation offset, s = scale ratio, v = visibility,
+ *   S = absolute scale (model rest × placeholder scale): for placeholders that start squashed
+ *       (the rubbing board rests at scale.y 0.05 while the model rests at full size).
  * So animation stays in view.ts / placeholders.ts, and the placeholder meshes are simply hidden.
  */
 
-type Modes = string; // any of 'p', 'r', 's', 'v'
+type Modes = string; // any of 'p', 'r', 's', 'S', 'v'
 type Pick = (h: SceneryHandles, L: LevelData) => THREE.Object3D | undefined;
 
 const toggleBy =
@@ -61,6 +63,23 @@ const BINDINGS: Record<string, [Pick, Modes]> = {
   critter: [(h) => h.critter, 'pr'],
   curio_pocket: [toggleBy('pocket', 'main'), 'pv'],
   glint: [toggleBy('pocket', 'extra'), 'r'],
+  // 回線渡口、風箱染坊 (H01 §15.11 B). Both levels share the reel and the rubbing board.
+  reel_wheel: [(h) => h.reelWheel, 'r'],
+  reel_pawl: [(h) => h.reelPawl, 'r'],
+  rubbing_board: [toggleBy('rubbing', 'main'), 'S'],
+  rubbing_mark: [toggleBy('rubbing', 'extra'), 'v'],
+  ferry_raft: [(h) => h.raft, 'p'],
+  ferry_crank: [(h) => h.raftWinder, 'r'],
+  ferry_rails: [(h) => h.raftRails, 'v'],
+  ferry_gate: [(h) => h.ferryGate, 'p'],
+  ferry_bell: [(h) => h.ferryBell, 'r'],
+  ferry_basket: [(h) => h.ferryBasket, 'pv'],
+  dye_baffle: [(h) => h.dyeBaffle, 'r'],
+  dye_outer: [(h) => h.dyeOuter, 'r'],
+  dye_pleats: [(h) => h.dyePleats, 's'],
+  dye_gap: [(h) => h.dyeGap, 'v'],
+  dye_lever: [toggleBy('lever', 'main'), 'r'],
+  dye_basket: [toggleBy('sendBasket', 'main'), 'prv'],
 };
 
 interface Rest {
@@ -146,6 +165,8 @@ export class ModelBinding {
           (n.scale.y * from.scale.y) / (f.scale.y || 1),
           (n.scale.z * from.scale.z) / (f.scale.z || 1),
         );
+      if (modes.includes('S'))
+        node.scale.set(n.scale.x * from.scale.x, n.scale.y * from.scale.y, n.scale.z * from.scale.z);
       if (modes.includes('v')) node.visible = from.visible;
     }
     if (this.lamp) for (const m of this.lamp.mats) m.emissiveIntensity = this.lamp.from.emissiveIntensity;

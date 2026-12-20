@@ -83,6 +83,8 @@ export interface SceneryHandles {
   driveRope?: THREE.Line;
   /** Level 6: bellows, the baffle hiding the guide post, the outer cloth layer, the gap between layers, the line snag mark. */
   dyeBellows?: THREE.Object3D;
+  /** The bellows' pleated body (scaled per tooth); dye_pleats copies it. */
+  dyePleats?: THREE.Object3D;
   dyeBaffle?: THREE.Object3D;
   dyeOuter?: THREE.Object3D;
   dyeGap?: THREE.Object3D;
@@ -557,7 +559,8 @@ function buildReel(
   }
   const D = L.dye;
   if (D) {
-    // Baffle: a plank screen in front of the post; falls flat (rotation.z) once the lever is pulled.
+    // Baffle: a plank screen in front of the post; lies back flat into the depth (rotation.x)
+    // once the lever is pulled, so it never covers the player (H01 §15.11 B).
     const baffle = new THREE.Group();
     baffle.position.set(D.baffle.x - 0.35, D.baffle.y, 0.45);
     for (const dx of [0.1, 0.35, 0.6]) baffle.add(box(0.22, 1.4, 0.05, wood, dx, 0.7, 0));
@@ -573,6 +576,7 @@ function buildReel(
     body.add(box(0.55, 0.06, 0.6, honey, 0, 0.6, 0));
     bellows.add(body);
     handles.dyeBellows = prop(bellows);
+    handles.dyePleats = body;
 
     // Outer cloth layer in front of the lining (the cover): hinged at the top, billows out at tooth 1.
     const o = D.outer;

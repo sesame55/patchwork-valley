@@ -447,10 +447,12 @@ export class GameView {
 
     // Level 6: bellows squeeze per tooth; tooth 1 billows the outer cloth, tooth 2 opens the gap.
     const pull = R.teeth ? s.reel.anim / R.teeth : 0;
-    if (sc.dyeBellows) sc.dyeBellows.children[1].scale.y = 1 - 0.3 * pull;
-    if (sc.dyeOuter) sc.dyeOuter.rotation.x = -0.9 * Math.min(1, s.reel.anim);
+    if (sc.dyePleats) sc.dyePleats.scale.y = 1 - 0.3 * pull;
+    // Outer cloth swings up towards the camera so the return stamp shows (H01 §15.11 B).
+    if (sc.dyeOuter) sc.dyeOuter.rotation.x = -1.62 * Math.min(1, s.reel.anim);
     if (sc.dyeGap) sc.dyeGap.visible = s.reel.anim > 1.5 || s.flipped;
-    if (sc.dyeBaffle) sc.dyeBaffle.rotation.z = (Math.PI / 2) * (s.toggleAnim.baffle ?? 0);
+    // Baffle lies back into the depth (not sideways over the player); visual only, no collision.
+    if (sc.dyeBaffle) sc.dyeBaffle.rotation.x = (-Math.PI / 2) * (s.toggleAnim.baffle ?? 0);
 
     const F = L.ferry;
     if (!F) return;
