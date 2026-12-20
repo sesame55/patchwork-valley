@@ -3,10 +3,10 @@
 | 欄位 | 內容 |
 | --- | --- |
 | 交接編號 | H01 |
-| 文件修訂 | v1.8（四張設定圖及實作交接見 §15.10）。v1.7（v1.4 加入全專案美術規範 §14；v1.5 第五關回線渡口與身線灰盒；v1.6 第六關風箱染坊灰盒與導線柱、擋線區，兩關皆未驗證；v1.7 新增 §15 城市與道路連貫性構想，尚未實作。第七、八關仍是設計提案） |
+| 文件修訂 | v1.9（模型交付與 Claude 接入清單見 §15.11）。v1.8（四張設定圖及實作交接見 §15.10）。v1.7（v1.4 加入全專案美術規範 §14；v1.5 第五關回線渡口與身線灰盒；v1.6 第六關風箱染坊灰盒與導線柱、擋線區，兩關皆未驗證；v1.7 新增 §15 城市與道路連貫性構想，尚未實作。第七、八關仍是設計提案） |
 | 設計基準 | main 5ea0472，四關已接入模型。§01–08 保留首章設計沿革，已實作細節以 H02–H05 和程式為準。 |
 | 接手分工 | Claude 負責關卡、互動、UI、存檔與測試。Codex 負責 Blender 角色與場景、GLB、動畫和遊戲內美術驗收。 |
-| 下一個可交付版本 | 第五、六關灰盒已接入（見 §11「05／06 實作狀態」）。下一步依 §15.9：先做城市地圖，再做跨關線團與各關探索。第七、八關照 §15 的上下對應設計。 |
+| 下一個可交付版本 | Claude 先讀 §15.11 與 H03 §04.13。接入第一關探索、第五及六關模型，驗證後接城市地圖。 |
 | 文件維護 | 每關更新原交接文件，沿用既有編號。西文檔名維持原樣，改動以文件版本記錄。第四關在有專用交接前更新本文件。 |
 
 ## 01｜玩法核心
@@ -286,9 +286,9 @@
 
 #### 05 美術需求（給 Codex）
 
-目前**全部是程式灰盒**，以下模型**尚未製作**。若做成 GLB，請放在 manifest.levels['return-ferry'].props，節點名對應程式 handle 名稱，樞軸請照備註：
+正式程式仍使用灰盒。模型已交付，以下為原設計，實際節點、轉軸修訂及尚缺細節以 §15.11 為準。
 
-| 模型（尚未製作） | 程式 handle／位置 | 樞軸與動畫備註 |
+| 原模型需求 | 程式 handle／位置 | 樞軸與動畫備註 |
 | --- | --- | --- |
 | 木梭拉柄（開岔頭） | reelHandle，X −1.9 | 掛線點在 (−1.9, 2.42)；拉時微晃。 |
 | 白針腳墊 | 腳墊 X −4.8 至 −3.8 | 平貼地面，白色粗針腳要清楚。 |
@@ -351,9 +351,9 @@
 
 #### 06 美術需求（給 Codex）
 
-目前**全部是程式灰盒**，以下模型**尚未製作**。如需製作請依 §14 流程先出預覽，節點名對應程式 handle：
+正式程式仍使用灰盒。模型已交付，以下為原設計，實際節點、轉軸修訂及尚缺細節以 §15.11 為準。
 
-| 模型（尚未製作） | 程式 handle／位置 | 樞軸與動畫備註 |
+| 原模型需求 | 程式 handle／位置 | 樞軸與動畫備註 |
 | --- | --- | --- |
 | 染缸（缸壁、寬缸沿、染液面） | 缸沿台 X −4.0 至 −2.06；缸底 Y 0.42 | 缸沿是可站平台；沿口比平台高約 0.2，看得出會擋線。 |
 | 風箱 | dyeBellows，(−6.0, 1.3) | 第二個子節點（風箱身）依齒數 scale.y 1 → 0.7。 |
@@ -494,11 +494,11 @@
 
 走進出口時鏡頭跟著轉向出口、畫面淡出，接 §15.6 的地圖過場，下一關主角從左邊走進來。
 
-### 15.8｜美術需求（給 Codex，製作狀態見 §15.10）
+### 15.8｜美術需求（給 Codex，製作狀態見 §15.11）
 
 依 §14 流程先出預覽、經使用者核准再替換。
 
-| 項目（遊戲資產待製作） | 用途 | 備註 |
+| 原規劃項目 | 用途 | 備註 |
 | --- | --- | --- |
 | 城市地圖插圖 | §15.6 地圖底圖 | 一張被單：上排正面四塊補丁、下排襯裡四塊，摺邊處是河。每塊補丁用該關的代表花色。也可做成 2D 圖層，程式疊縫線與布籃。 |
 | 各站代表圖示 | 地圖格子 | 八個小圖示（谷、工坊、曬布巷、廣場、渡口、染坊、郵局、被單背面）。 |
@@ -534,4 +534,61 @@
 
 地圖 M 與收集冊 B 互斥，Esc 關閉並清空殘留輸入。選關依 LEVEL_ORDER，位置另用站號映射。未開放的 07、08 禁止跳轉。自由選關後只標記實際完成的段落，過場可略過，重播不重複記錄。確認舊存檔、直接進第六關及零收集皆可用。
 
-**Codex 下一批預覽**先做渡筏靠岸／河中／載籃三態和風箱零齒／外布開／內襯開三態。按 §14 實際匯入檢查後再送審。地圖、線尾鼠與場景圖的視覺方向均可個別修訂。
+**前版預覽規劃（已出圖，見下節）**先做渡筏靠岸／河中／載籃三態和風箱零齒／外布開／內襯開三態。按 §14 實際匯入檢查後再送審。地圖、線尾鼠與場景圖的視覺方向均可個別修訂。
+
+### 15.11｜2026-12-20 模型交付與 Claude 接入清單
+
+**交付範圍**　本次依使用者指示上傳 10 個 GLB、地圖底圖及預覽。正式遊戲程式與 manifest 保持 522f0a1 的版本。預覽圖來自本機接入測試，不能當成 main 已整合或完整通關的證明。日後直接更新本節與各關原文件，不需製作單檔遊戲。
+
+#### A．載入次序
+
+1. 第一至四關的靜態場景已同名替換，舊機關與碰撞保留。逐關查閱 [H03](H03_OLD_SHEET_VALLEY_HANDOFF.md)、[H02](H02_PATCH_SHOP_HANDOFF.md)、[H04](H04_LAUNDRY_LANE_HANDOFF.md)、[H05](H05_PATCHWORK_PLAZA_HANDOFF.md) 最新一節。
+2. 先修改 src/render/modelBinding.ts、src/render/view.ts，保留灰盒作為動畫來源。各關的綁定與 public/assets/manifest.json 同一提交上線，避免物件載入後停在原地。以現有 levels 物件為基礎，只更新以下三個項目。不要移除其他關卡、頂層 scene、character 或 clothTexture。
+
+```json
+{
+  "old-sheet-valley": { "props": "models/valley_props.glb" },
+  "return-ferry": { "static": "models/ferry_static.glb", "props": "models/ferry_props.glb" },
+  "bellows-dyehouse": { "static": "models/dye_static.glb", "props": "models/dye_props.glb" }
+}
+```
+
+3. 檔案相對 [public/assets/models](../public/assets/models/)。第一關新版含舊六件機關與探索物，勿和 props.glb 疊加。第五、六關繼續使用原本的 level id、腰側 thread_socket、碰撞資料和程式畫線。若任一包載入失敗，顯示可操作的灰盒，留意 assets.scene 單獨成功的分支是否漏掉梯子等靜態提示。
+
+#### B．第五、六關實際節點
+
+下表使用現有 ModelBinding 的 p 位移、r 旋轉、s 縮放、v 可見性。按初始姿勢取相對差值，子件採局部座標。h 代表 SceneryHandles。以下各包無內建動畫，由現行模擬驅動。
+
+| 適用 | GLB 節點 | 來源 | 模式 |
+| --- | --- | --- | --- |
+| 兩關 | reel_wheel、reel_pawl | h.reelWheel、h.reelPawl | 各 r |
+| 兩關 | rubbing_board、rubbing_mark | toggleBy('rubbing','main')、toggleBy('rubbing','extra') | s、v |
+| 渡口 | ferry_raft | h.raft | p |
+| 渡口 | ferry_crank、ferry_rails | h.raftWinder、h.raftRails | r、v。已是筏的子件 |
+| 渡口 | ferry_gate、ferry_bell | h.ferryGate、h.ferryBell | p、r |
+| 渡口 | ferry_basket | h.ferryBasket | pv。獨立於筏，交付後隱藏 |
+| 染坊 | dye_baffle、dye_outer | h.dyeBaffle、h.dyeOuter | 各 r |
+| 染坊 | dye_pleats | h.dyeBellows?.children[1] | s。建議後續改具名 handle |
+| 染坊 | flap、dye_gap | h.flapPivot、h.dyeGap | r、v。flap 已在共用表 |
+| 染坊 | dye_lever、dye_basket | toggleBy('lever','main')、toggleBy('sendBasket','main') | r、prv |
+
+兩關 reel_handle 固定。染坊 upper、lower 對應 eyelet_upper、eyelet_lower，保留低扣眼發光。拉線、白環、擦線紅點與筏牽引繩由程式保留。身線變薄、挑線、回捲未包含在本批。
+
+**轉軸修訂**　預覽中擋板繞 Z 倒向左會擋住玩家。請在 animateReel 針對新版染坊將 dyeBaffle.rotation.x 設為 −π/2 × 擋板進度，Z 保持零，改向場景深處放平。外布改用 −1.62 × min(1, reel.anim) 弧度繞 X，讓回郵章可見。確認側視和斜側視角均不遮擋玩家、導線柱和內襯。這兩項只改可見網格，不改碰撞。
+
+#### C．驗收順序與差異
+
+| 項目 | 預覽版結果與 main 待驗收條件 |
+| --- | --- |
+| 第五關 | [遠岸](images/review6/return-ferry.png)／[中段](images/review6/return-ferry1.png)／[靠岸載籃](images/review6/return-ferry2.png)。驗證 10 項綁定、扣住拆線、護欄升降、失足召回、鈴擺、交件後籃子消失與重置。檢修窗對齊提示、專用波紋圖樣與拉柄微晃仍待補。 |
+| 第六關 | [零齒](images/review6/bellows-dyehouse.png)／[一齒](images/review6/bellows-dyehouse1.png)／[二齒](images/review6/bellows-dyehouse2.png)。驗證 11 項綁定，直線被缸沿擋、繞柱可拉、一齒拓印、二齒固定、拔線後橋仍在、翻襯改坡送籃。缸沿高度提示與柱槽輪廓仍可加強。 |
+| 效能 | Blender 5.3 已逐件匯入。渡口 static／props 各 45,052／22,144 三角面，染坊各 76,152／22,550。測量載入、切關及低階裝置幀率後再決定是否降面。 |
+| 測試 | 預覽建置成功，單元測試 61/63。第五關空中超過 3.6 自收與第六關未翻擋板時卡線提示，依 §15.10 分別處理。狀態圖有直接設定齒位，仍需手動從出生點走到交件。重跑 npm test、npm run build、npm run playtest，後者目前只覆蓋第一關主路。 |
+
+#### D．拼布城市地圖給 Claude
+
+[底圖 city.png](../public/city.png) 為 1536 × 1024，尚未畫進度線。[地圖互動預覽](images/review6/city-preview.png) 已試過 M、Esc、切換 05／06、停用 07／08。請在 src/ui/city.ts 製作 dialog，從 src/main.ts、index.html、src/style.css 接入按鈕與快捷鍵。使用 Vite BASE_URL 或相對路徑，勿假設部署在網域根目錄。
+
+- 以 SVG viewBox 0 0 1536 1024 疊加。依 01 至 08 順序，路線節點為 (230,474)、(586,474)、(944,474)、(1302,474)、(1302,919)、(944,919)、(586,919)、(230,919)。站名中心上移 36。04→05 沿右邊 X 1490 轉彎，不穿過船。未通段用米色虛線，完成段用紅色實線。
+- 以 LEVEL_ORDER、levelUrl 和 loadProgress 的 levels、found、exploreItems 讀取已開站、完成與探索數量。保留原存檔鍵，直接選關不能補勾先前關卡。未開放顯示名稱但不可點。保留原選關和收集冊。
+- M 與 B 互斥。開啟時清空 held、touch、walkTarget 和 jump，暫停遊戲步進；關閉後恢復焦點，不追補時間。驗收點擊、鍵盤、重訪、無存檔和小畫面。完成卡入口、1.5 秒可略過的縫線過場尚未實作，待基本切換通過後再加。

@@ -3,7 +3,7 @@
 | 欄位 | 內容 |
 | --- | --- |
 | 交接編號 | H03 |
-| 文件修訂 | v1.7（線尾鼠設計與綁定）。v1.6（✦ 探索：線鼠與布角口袋，未驗證）。v1.5（首輪精修採用）。v1.4（模型精修與機關接入）。v1.3（列出尚未製作的模型；主角與布橋貼圖改為四關共用）。v1.2 首批模型接入 |
+| 文件修訂 | v1.8（§04.13 場景更新與探索包）。v1.7（線尾鼠設計與綁定）。v1.6（✦ 探索：線鼠與布角口袋，未驗證）。v1.5（首輪精修採用）。v1.4（模型精修與機關接入）。v1.3（列出尚未製作的模型；主角與布橋貼圖改為四關共用）。v1.2 首批模型接入 |
 | 對象 | §01 原始需求；§02–§03 給 Claude 與驗證者；§04 給 Codex |
 | 世界觀與後續關卡 | [H01 世界觀與關卡設計交接](H01_PATCHWORK_WORLD_AND_LEVEL_HANDOFF.md) |
 | 進入方式 | `npm run dev` 後開 http://localhost:5173/ ，或點標題列的「01 舊被單谷」 |
@@ -344,11 +344,11 @@ Vite 打包成功。整庫 npm test 27/28，第二關門栓測試第 86 行失�
 
 2026-12-20 依使用者要求替換同名 GLB，供遊戲內確認。上方截圖為前一版。共用主角 spool-worker.glb 有 58,552 三角面、23 材質，保留 idle、walk、pull。pull 動畫自行帶動軀幹，view.ts 有該動畫時不再旋轉整個身體。另留 thread_socket 和 spool_wrap，回線渡口目前仍用程式腰高定位。old-sheet-valley.glb 有 58,224 三角面、28 材質，更新岸邊布墊、立體針腳、補丁與線軸。機關 props.glb 和碰撞不變。後續確認載入成本、近景織紋及拉線腳底接地。
 
-### 04.12｜✦ 探索內容的美術需求（v1.6，尚未製作）
+### 04.12｜✦ 探索內容的美術需求（v1.6 原需求，已交付見 §04.13）
 
-以下兩件目前都是程式暫代，**模型尚未製作**。做好後放進 props.glb，節點名稱如下；程式找到同名節點時才會藏起暫代件。製作與替換照 H01 §14 先出預覽給使用者核准。
+兩件已放入 valley_props.glb。正式程式仍用暫代，切換方式以 §04.13 為準。
 
-| 模型（尚未製作） | 節點名稱 | 尺寸與動畫 |
+| 模型（已交付） | 節點名稱 | 尺寸與動畫 |
 | --- | --- | --- |
 | 線鼠 | `critter` | 約 0.35 長、0.25 高（含耳朵），原點在腳底中心，面向 +X。毛氈身體、兩個圓耳、紅線尾巴。需要 idle（嗅聞）、hop（0.7 秒跳一段弧線，程式負責位移）、happy（被摸後原地輕跳）。程式會依前進方向轉 rotation.y。 |
 | 布角口袋 | `curio_pocket` | 約 0.2 × 0.16 的補丁口袋，附一個小閃光點。程式把它放在布的自由端，只在布垂下時顯示。 |
@@ -358,3 +358,23 @@ Vite 打包成功。整庫 npm test 27/28，第二關門栓測試第 86 行失�
 [線尾鼠正面、側面、後斜視](../art/reference/threadtail-mouse-concept.png)。正面圖畫面左耳為黃格、右耳為青綠碎花，轉向保留耳朵材質。坐姿供觀察五官，實機移動時身體前傾，腳底不浮空。背帶連身，線團另作子節點，尾線短而鬆弛。保留 valley-mouse 和 valley-pocket，舊進度不重置。背上線團不消耗主角線長。
 
 Claude 先補 modelBinding.ts 的 critter 位移、朝向與 curio_pocket 位移、可見性同步，再換正式網格。hop 僅動四肢與軀幹，弧線交給程式。測試暫代與正式兩種情況，線鼠三站、被摸、R 重置及布角掛下、接橋、拆線都只出現一份。後續跨關互動不設為主線門檻。
+
+### 04.13｜場景與探索包（2026-12-20）
+
+[old-sheet-valley.glb](../public/assets/models/old-sheet-valley.glb) 已同名替換，61,440 三角面，原 manifest 可直接讀取。[本輪實機預覽](images/review6/old-sheet-valley.png) 取自整合測試版，前文舊圖留作比較。谷後補住宅支架與窗光，左岸加入 window_half 歪窗，對應第八關合窗。
+
+**Claude 回歸驗收**　保留布橋與谷底拉環碰撞，確認歪窗沒有被誤標為互動件。 地圖與跨關分工見 [H01 §15.11](H01_PATCHWORK_WORLD_AND_LEVEL_HANDOFF.md)。本次未改關卡程式。
+
+#### 線尾鼠和布角口袋
+
+[線尾鼠近景](images/review6/meet.png) 已用本機測試綁定拍攝。正式版使用原 props.glb，避免先藏掉暫代物件。請先完成下列綁定，再將 manifest 的 levels.old-sheet-valley.props 切換至 models/valley_props.glb。
+
+| 檔案 | 用途 |
+| --- | --- |
+| [threadtail.glb](../public/assets/models/threadtail.glb) | 30,816 三角面，13 材質，腳底原點。供檢視及後續各關共用。第一關勿重複載入。 |
+| [valley_props.glb](../public/assets/models/valley_props.glb) | 36,816 三角面，17 材質。完整保留 eyelet_upper、eyelet_lower、flap、latch_ring、door_panel、root_stitch，另含 critter 與 curio_pocket。 |
+
+1. 在 src/render/modelBinding.ts 的 BINDINGS 加入 critter → h.critter（pr）、curio_pocket → toggleBy('pocket','main')（pv）、glint → toggleBy('pocket','extra')（r）。glint 是口袋的子件。口袋原點跟隨布端，勿再扣除布長。
+2. src/render/view.ts 僅在 props 找到 critter 時，把原線鼠整棵子樹移至 HIDDEN_LAYER，包含原本白色尾線。共用的拉繩仍須顯示。找不到 GLB 時維持舊版互動。
+3. 用 critter 建立獨立 AnimationMixer，讀取 assets.props.animations。c.t < 1 時 hop（0.7 秒），否則 c.found 播 happy（0.55 秒），其餘 idle（1.6 秒）。僅換狀態時重設並淡入，逐幀 update(dt)。移動弧線、朝向及開心跳高沿用 animateCritter，避免做兩次。yarn_pack 可獨立縮放，本批不改跨關進度。
+4. 保留 valley-mouse、valley-pocket。預覽測試用指定玩家位置確認線鼠依次到 X −0.9、−5.5，按 F 切至 happy，掛布時口袋可見，接上扣眼會隱藏，R 後復原。正式接入後再用鍵盤及滑鼠從出生點完整追一次，確認重進保留收藏、重玩回初位、原主線可零探索通關。
