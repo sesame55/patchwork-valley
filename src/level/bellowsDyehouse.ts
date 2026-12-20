@@ -112,6 +112,29 @@ export const bellowsDyehouse: LevelData = {
     baffle: { x: -4.3, y: LOW },
     stamp: { x: 1.67, y: 1.55 },
   },
+  // 線團鼠 (H01 §15.5, piece 6): hiding behind the bellows (it runs once the player reaches the handle),
+  // dashes over to the right high platform, then jumps into the indigo vat when followed across.
+  // Trigger 0.8 keeps the spawn (0.95 away) from setting it off.
+  critter: {
+    id: 'dye-mouse',
+    name: '線團鼠',
+    label: '摸摸線團鼠',
+    spots: [
+      { x: -5.85, y: LOW },
+      // Inside the lining's flip zone (2.05…3.2): only a flee point, never an F prompt.
+      { x: 2.7, y: TOP },
+      // Vat floor, clear of the postage (−0.6) and the lining's vat-side trigger (1.15…).
+      { x: 0.3, y: VAT },
+    ],
+    trigger: 0.8,
+    z: -0.3,
+    flee: [
+      '線團鼠縮在風箱後面。你一靠近拉柄，牠就竄上缸沿，一路跳到對岸的高台上。',
+      '線團鼠在對岸被你追到，一慌就跳進染缸，整隻泡進靛藍裡。',
+    ],
+    doneText: '線團鼠在缸底甩了甩，濺出一圈靛藍。牠叼著一段泡得最深的線，你把它捲回牠背上的線團。',
+    yarn: { part: 6, line: '泡過靛藍的這一段，顏色最深，也最結實。' },
+  },
   toggles: [
     {
       id: 'baffle',

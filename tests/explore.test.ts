@@ -225,7 +225,7 @@ describe('風箱染坊 · exploration', () => {
   const stamp = L6.toggles!.find((t) => t.id === 'postage')!;
 
   it('lists the laundry tag and the postage stamp as the level’s ✦ finds', () => {
-    expect(exploreItems(L6).map((i) => i.id)).toEqual(['dye-laundry-tag', 'dye-postage']);
+    expect(exploreItems(L6).map((i) => i.id)).toEqual(['dye-mouse', 'dye-laundry-tag', 'dye-postage']);
   });
 
   it('the tag is blown down only once the bellows are latched open', () => {
