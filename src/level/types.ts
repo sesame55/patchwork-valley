@@ -305,7 +305,7 @@ export interface LevelData {
   critter?: {
     id: string;
     name: string;
-    /** F label at the last spot, e.g. 摸摸線鼠. */
+    /** F label at the last spot, e.g. 摸摸線團鼠. */
     label: string;
     spots: Vec2[];
     trigger: number;
@@ -314,6 +314,12 @@ export interface LevelData {
     /** Said as it flees to spots[i + 1]. */
     flee: string[];
     doneText: string;
+    /**
+     * 線團鼠 (H01 §15.5, the cross-level companion): befriending it winds this level's piece of thread
+     * onto the yarn ball on its back. `part` 1–8 orders the pieces; `line` is that piece of the story,
+     * shown in the book. The ball grows with every piece found across the levels.
+     */
+    yarn?: { part: number; line: string };
   };
   /** Level 2: the delivery cart tries a few steps on the lower floor while the back door opens. */
   cartTrial?: { x: number; y: number; z: number; distance: number };

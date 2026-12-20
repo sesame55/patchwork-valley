@@ -58,8 +58,8 @@ export const oldSheetValley: LevelData = {
   // 探索: a thread mouse that leads you down into the valley and back to the far end of the left bank.
   critter: {
     id: 'valley-mouse',
-    name: '線鼠',
-    label: '摸摸線鼠',
+    name: '線團鼠',
+    label: '摸摸線團鼠',
     spots: [
       { x: -3.3, y: BANK_TOP },
       { x: -0.9, y: FLOOR },
@@ -67,8 +67,12 @@ export const oldSheetValley: LevelData = {
     ],
     trigger: 1.0,
     z: -0.3,
-    flee: ['線鼠嚇了一跳，拖著紅線尾巴跳進谷底去了。', '線鼠沿著岩壁爬回左岸，躲到左岸最裡面去了。'],
-    doneText: '線鼠不跑了，在你手套上蹭了蹭，留下一顆舊鈕扣。',
+    flee: [
+      '線團鼠嚇了一跳，背上的線團一路鬆開，拖著紅線跳進谷底去了。',
+      '線團鼠沿著岩壁爬回左岸，躲到左岸最裡面去了。地上的紅線一路通到那裡。',
+    ],
+    doneText: '線團鼠不跑了，在你手套上蹭了蹭。你把牠一路拖下的紅線捲回牠背上的線團。牠留下一顆舊鈕扣，跟在你身後。',
+    yarn: { part: 1, line: '師傅收工那天，線團從工作籃滾出家門，一段一段散在城裡。這隻小鼠背起線團，決定把它們全部找回來。' },
   },
   toggles: [
     {

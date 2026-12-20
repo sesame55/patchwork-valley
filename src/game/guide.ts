@@ -767,7 +767,7 @@ function oldSheetGuidance(game: Game): Guidance {
       title: '走通了舊被單谷',
       text:
         '按 R 或「再玩一次」重新開始。' +
-        (s.critter.found && s.toggles.pocket ? '' : '谷裡還藏著一隻線鼠和一個布角口袋（✦ 探索）。'),
+        (s.critter.found && s.toggles.pocket ? '' : '谷裡還藏著一隻線團鼠和一個布角口袋（✦ 探索）。'),
       hint: '',
     };
 

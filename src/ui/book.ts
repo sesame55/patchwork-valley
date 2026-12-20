@@ -1,4 +1,4 @@
-import { BOOK_BACK, PATCH_BOARD, exploreItems, loadProgress } from '../game/progress';
+import { BOOK_BACK, PATCH_BOARD, YARN_PARTS, exploreItems, loadProgress, yarnPieces } from '../game/progress';
 import { LEVEL_ORDER, levelUrl } from '../level';
 import type { LevelData } from '../level/types';
 
@@ -105,8 +105,35 @@ export class Book {
       sec.append(t, note, grid);
       card.append(sec);
     }
+    card.append(this.yarnStory(found));
     this.root.replaceChildren(card);
     close.focus();
+  }
+
+  /**
+   * 線團鼠的線 (H01 §15.5): one piece of the story per level, in order, shown once that level's
+   * 線團鼠 is befriended. Not counted in the book's total (the befriending already is, under ✦).
+   */
+  private yarnStory(found: Set<string>): HTMLElement {
+    const pieces = yarnPieces(found);
+    const sec = document.createElement('section');
+    const t = document.createElement('h3');
+    t.textContent = `線團鼠的線　${pieces.length} / ${YARN_PARTS}`;
+    const note = document.createElement('p');
+    note.className = 'book-note';
+    note.textContent = '每一站摸摸線團鼠，就會捲回一段線。八段連起來是一個小故事。';
+    const list = document.createElement('ol');
+    list.className = 'book-story';
+    for (let part = 1; part <= YARN_PARTS; part++) {
+      const li = document.createElement('li');
+      const piece = pieces.find((x) => x.part === part);
+      li.textContent = piece ? piece.line : '……';
+      if (piece) li.title = piece.level.name;
+      else li.className = 'missing';
+      list.append(li);
+    }
+    sec.append(t, note, list);
+    return sec;
   }
 
   private cell(e: Entry, has: boolean): HTMLElement {

@@ -1,4 +1,5 @@
 import type { LevelData } from '../level/types';
+import { LEVEL_ORDER } from '../level';
 
 /**
  * Chapter progress in localStorage (H01 §07): finished levels and found collectibles.
@@ -30,6 +31,20 @@ export const BOOK_BACK: { id: string; name: string; color: string }[] = [
   { id: 'postmark-loop', name: '郵戳線圈', color: '#a8752a' },
   { id: 'home-window', name: '家的窗格', color: '#5f6b33' },
 ];
+
+/**
+ * 線團鼠 (H01 §15.5): the pieces of thread wound onto its yarn ball so far, in story order. A piece
+ * is found when that level's critter was befriended (its id is in `found`).
+ */
+export function yarnPieces(found: Iterable<string>): { part: number; level: LevelData; line: string }[] {
+  const has = new Set(found);
+  return LEVEL_ORDER.flatMap((L) =>
+    L.critter?.yarn && has.has(L.critter.id) ? [{ part: L.critter.yarn.part, level: L, line: L.critter.yarn.line }] : [],
+  ).sort((a, b) => a.part - b.part);
+}
+
+/** Pieces of the yarn story in all (one per level, H01 §15.5). */
+export const YARN_PARTS = 8;
 
 /** Exploration finds of one level (✦): its critter and its curio toggles, as found ids and names. */
 export function exploreItems(level: LevelData): { id: string; name: string }[] {

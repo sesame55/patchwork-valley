@@ -198,7 +198,7 @@ export const quiltReverse: LevelData = {
       name: '另一顆舊鈕扣',
       label: '撿起舊鈕扣',
       spot: { x: -5.4, y: TOP, radius: 0.3 },
-      doneText: '左岸最裡面躺著一顆舊鈕扣，和線鼠送你的那顆是一對。',
+      doneText: '左岸最裡面躺著一顆舊鈕扣，和線團鼠送你的那顆是一對。',
       optional: true,
       curio: true,
       collect: 'reverse-button',

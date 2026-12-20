@@ -444,7 +444,8 @@ export function buildScenery(L: LevelData): SceneryHandles {
   buildPatcher(L, handles, prop, honey, wood);
   buildToggles(L, handles, prop, honey, wood);
   if (L.critter) {
-    // 線鼠-style critter: a felt body, two round ears, a red thread tail (shape reads at small size).
+    // 線團鼠 critter: a felt body, two round ears, a red thread tail, the yarn ball on its back
+    // (view.ts scales the ball with the pieces found, like the model's yarn_pack).
     const c = new THREE.Group();
     const felt = clothMaterial({ base: '#b9a58a', accent: '#7d6a52', cell: 3 });
     const body = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 10), felt);
@@ -458,6 +459,10 @@ export function buildScenery(L: LevelData): SceneryHandles {
     }
     c.add(box(0.03, 0.03, 0.03, plain('#2a2433'), 0.17, 0.13, 0.05));
     c.add(cord([[-0.16, 0.08, 0], [-0.28, 0.14, 0], [-0.36, 0.06, 0]], PALETTE.thread));
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.07, 14, 10), plain('#b5452f', { roughness: 0.9 }));
+    ball.position.set(-0.04, 0.24, 0);
+    ball.name = 'yarn_ball';
+    c.add(ball);
     const s0 = L.critter.spots[0];
     c.position.set(s0.x, s0.y, L.critter.z);
     // Kept over a loaded set until a GLB node with this name replaces it (view.ts).

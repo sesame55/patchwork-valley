@@ -233,6 +233,8 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 .book-card section { margin-top: 12px; }
 .book-card h3 { margin: 0; font-size: 15px; color: var(--gold); }
 .book-note { color: var(--muted); font-size: 12px; margin: 2px 0 8px; }
+.book-story { margin: 0; padding-left: 1.6em; display: grid; gap: 4px; font-size: 13px; line-height: 1.6; color: #fff7e6; }
+.book-story li.missing { color: var(--muted); }
 .book-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
 .book-cell {
   display: grid; gap: 3px; align-content: start; text-align: left; padding: 8px 10px; border-radius: 9px;

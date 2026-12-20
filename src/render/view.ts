@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { lerp } from '../game/cloth';
 import type { Game } from '../game/game';
-import { loadProgress } from '../game/progress';
+import { loadProgress, yarnPieces } from '../game/progress';
 import { WAIST, lineLength, linePoints, lineSnag, toggleReady } from '../game/reel';
 import type { LevelData } from '../level/types';
 import { type LoadedAssets, fitToHeight } from './assets';
@@ -12,6 +12,11 @@ import { type ActorHandles, type SceneryHandles, buildActor, buildScenery } from
 const HALF_WIDTH = 6.7;
 /** Character clips that play once over the loops (H01 §15.11 H). */
 const ONE_SHOTS = ['pick_thread', 'wrap_post', 'rewind', 'pet'];
+/** 線團鼠: seconds of joy before it starts following, and its catch-up speed (actor walks ~2). */
+const FOLLOW_DELAY = 1.2;
+const FOLLOW_SPEED = 2.6;
+/** Yarn ball size for n pieces found (0 → 0.8 … 8 → 1.6 of the model's own size). */
+const yarnScale = (n: number) => 0.8 + 0.1 * n;
 /** Body line drawing in to the waist after X (the rewind clip is 1 s; the line goes first). */
 const REWIND_SECONDS = 0.5;
 const LOOK_AT = new THREE.Vector3(0, 1.75, 0);
@@ -76,6 +81,17 @@ export class GameView {
   private critterMixer?: THREE.AnimationMixer;
   private critterActions = new Map<string, THREE.AnimationAction>();
   private critterClip = '';
+  /** 線團鼠: red thread left on the ground while it runs (wound back once befriended). */
+  private critterTrail?: THREE.Line;
+  /** Model's yarn ball (scaled with the pieces found; placeholder: yarn_ball). */
+  private yarnPack?: THREE.Object3D;
+  private yarnBase = new THREE.Vector3(1, 1, 1);
+  private yarnScale = 0;
+  private yarnTarget = 1;
+  private yarnFoundSeen: boolean | null = null;
+  /** Seconds since befriended this run, and where it is while it follows the actor. */
+  private followT = 0;
+  private follow = { x: 0, y: 0, facing: 1 };
   private patcherMotion = '';
   private lowRim?: THREE.MeshStandardMaterial;
   private binding: ModelBinding | null = null;
@@ -224,6 +240,11 @@ export class GameView {
           if (inside && ['idle', 'hop', 'happy'].includes(clip.name)) this.critterActions.set(clip.name, mixer.clipAction(clip));
         }
         if (this.critterActions.size) this.critterMixer = mixer;
+        const pack = critter.getObjectByName('yarn_pack');
+        if (pack) {
+          this.yarnPack = pack;
+          this.yarnBase.copy(pack.scale);
+        }
       }
       for (const gltf of [assets.scene, assets.props])
         gltf.scene.traverse((o) => {
@@ -274,6 +295,17 @@ export class GameView {
     );
     this.snagMark.visible = false;
     this.scene.add(this.bodyLine, this.bodyRing, this.snagMark);
+    if (level.critter) {
+      // Visited spots + the critter; dashed and darker than the body line so the two never read alike.
+      const n = level.critter.spots.length + 1;
+      const tg = new THREE.BufferGeometry();
+      tg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+      this.critterTrail = new THREE.Line(tg, new THREE.LineDashedMaterial({ color: '#a8352a', dashSize: 0.09, gapSize: 0.06 }));
+      this.critterTrail.frustumCulled = false;
+      this.critterTrail.visible = false;
+      this.scene.add(this.critterTrail);
+      if (!this.yarnPack) this.yarnPack = this.scenery.critter?.getObjectByName('yarn_ball') ?? undefined;
+    }
 
     const tg = new THREE.BufferGeometry();
     tg.setAttribute('position', new THREE.BufferAttribute(this.threadPos, 3));
@@ -643,11 +675,33 @@ export class GameView {
     const C = this.level.critter;
     const m = this.scenery.critter;
     if (!C || !m) return;
-    const c = game.state.critter;
+    const s = game.state;
+    const c = s.critter;
+    const p = s.player;
+    // 線團鼠 (H01 §15.5): after a moment of joy it follows the actor, a step behind, hopping.
+    if (!c.found) this.followT = 0;
+    else if (this.followT === 0) this.follow = { x: m.position.x, y: C.spots[c.at].y, facing: 1 };
+    if (c.found) this.followT += dt;
+    const following = c.found && this.followT > FOLLOW_DELAY;
+    let moving = false;
+    if (following) {
+      const f = this.follow;
+      const tx = p.x - p.facing * 0.5;
+      if (p.grounded) f.y = p.y;
+      const dx = tx - f.x;
+      // Far behind (a ladder, a long fall): catch up at once rather than crossing the air.
+      if (Math.abs(dx) > 4 || Math.abs(m.position.y - f.y) > 2.5) f.x = tx;
+      else if (Math.abs(dx) > 0.06) {
+        f.x += Math.sign(dx) * Math.min(Math.abs(dx), FOLLOW_SPEED * dt);
+        f.facing = dx > 0 ? 1 : -1;
+        moving = true;
+      }
+    }
+
     // Model clips (H03 §04.13): hop while running, happy once befriended, idle otherwise. The run
     // arc, facing and happy bounce stay here (copied onto the model by the binding), not in the clips.
     if (this.critterMixer) {
-      const want = c.t < 1 ? 'hop' : c.found ? 'happy' : 'idle';
+      const want = c.t < 1 || moving ? 'hop' : c.found && !following ? 'happy' : 'idle';
       if (want !== this.critterClip && this.critterActions.has(want)) {
         this.critterActions.get(this.critterClip)?.fadeOut(0.15);
         this.critterActions.get(want)!.reset().fadeIn(0.15).play();
@@ -661,10 +715,61 @@ export class GameView {
     m.position.x = a.x + (b.x - a.x) * t;
     m.position.y = a.y + (b.y - a.y) * t + Math.sin(Math.PI * t) * (0.5 + Math.abs(b.y - a.y) * 0.3);
     m.rotation.y = t < 1 ? (b.x >= a.x ? 0 : Math.PI) : m.rotation.y;
-    // Idle: a little sniff; befriended: hops gently in place.
-    const time = game.state.time;
+    // Idle: a little sniff; befriended: hops gently in place, then follows.
+    const time = s.time;
     m.scale.y = t < 1 ? 1 : 1 + Math.sin(time * 6) * 0.04;
-    if (c.found) m.position.y = b.y + Math.abs(Math.sin(time * 4)) * 0.06;
+    if (c.found && !following) m.position.y = b.y + Math.abs(Math.sin(time * 4)) * 0.06;
+    if (following) {
+      const f = this.follow;
+      m.position.x = f.x;
+      m.position.y = lerp(m.position.y, f.y, Math.min(1, dt * 12)) + (moving ? Math.abs(Math.sin(time * 9)) * 0.08 : 0);
+      m.rotation.y = f.facing > 0 ? 0 : Math.PI;
+    }
+    this.animateCritterTrail(game, m);
+    this.animateYarn(game, dt);
+  }
+
+  /**
+   * The red thread the 線團鼠 leaves while it runs: from its first spot through the ones it has left
+   * to where it is now. Befriended, it winds back into the ball over ~0.6 s.
+   */
+  private animateCritterTrail(game: Game, m: THREE.Object3D): void {
+    const C = this.level.critter!;
+    const line = this.critterTrail;
+    if (!line) return;
+    const c = game.state.critter;
+    const wind = c.found ? Math.min(1, this.followT / 0.6) : 0;
+    line.visible = (c.at > 0 || c.t < 1) && wind < 1;
+    if (!line.visible) return;
+    const pts: [number, number][] = C.spots.slice(0, c.from + 1).map((q) => [q.x, q.y + 0.03]);
+    pts.push([m.position.x, m.position.y + 0.08]);
+    const pos = line.geometry.attributes.position as THREE.BufferAttribute;
+    const [ex, ey] = pts[pts.length - 1];
+    for (let i = 0; i < pos.count; i++) {
+      const [x, y] = pts[Math.min(i, pts.length - 1)];
+      pos.setXYZ(i, lerp(x, ex, wind), lerp(y, ey, wind), C.z);
+    }
+    pos.needsUpdate = true;
+    line.computeLineDistances();
+  }
+
+  /** The yarn ball grows with every piece of thread found across the levels (H01 §15.5). */
+  private animateYarn(game: Game, dt: number): void {
+    const pack = this.yarnPack;
+    const C = this.level.critter;
+    if (!pack || !C) return;
+    const found = game.state.critter.found;
+    if (this.yarnFoundSeen !== found) {
+      // Saved pieces, plus this level's once befriended (the HUD records it a frame later).
+      const ids = new Set(loadProgress().found);
+      if (found) ids.add(C.id);
+      else ids.delete(C.id);
+      this.yarnFoundSeen = found;
+      this.yarnTarget = yarnScale(yarnPieces(ids).length);
+      if (!this.yarnScale) this.yarnScale = this.yarnTarget;
+    }
+    this.yarnScale = lerp(this.yarnScale, this.yarnTarget, Math.min(1, dt * 3));
+    pack.scale.copy(this.yarnBase).multiplyScalar(this.yarnScale);
   }
 
   /** Level 5: body line, check wheel and pawl, raft, rails, gate, basket, bell, drive rope. */
