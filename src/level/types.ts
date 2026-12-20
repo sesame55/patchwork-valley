@@ -26,7 +26,10 @@ export type RegionTag =
   | 'trench'
   | 'yard'
   | 'safe'
-  | 'dock';
+  | 'dock'
+  // 回線渡口
+  | 'raft'
+  | 'water';
 
 /**
  * Axis-aligned block in the play plane. Its top is a walkable surface, its sides are walls,
@@ -38,7 +41,7 @@ export interface Solid {
   top: number;
   bottom: number;
   region?: RegionTag;
-  style: 'bank' | 'floor' | 'platform' | 'wall' | 'wood';
+  style: 'bank' | 'floor' | 'platform' | 'wall' | 'wood' | 'water';
 }
 
 /** A spot the player can operate with F (or that triggers on touch). */
@@ -133,6 +136,47 @@ export interface LevelData {
     /** Level 4: the new station sign with one cell per collectible. */
     sign?: { x: number; y: number; z: number };
   };
+  /** No cloth bridge in this level: the cloth and eyelets are neither drawn nor usable (level 5). */
+  noBridge?: boolean;
+  /**
+   * Return ladders (H01 §11): walking into one from its foot climbs to `top` (scripted, no collision),
+   * so a fall never needs R.
+   */
+  ladders?: { x: number; y: number; reach: number; dir: 1 | -1; top: Vec2 }[];
+  /**
+   * 身線 (H01 §10): hook the red line from the spool on a handle (F), back off onto the foot pad,
+   * E/Q move the linked mechanism one tooth, F at the check latches it, X winds the line back.
+   * Unlatched mechanisms return to tooth 0 when the line is wound back.
+   */
+  reel?: {
+    handle: Spot;
+    /** Where the line leaves the handle. */
+    handleAt: Vec2;
+    /** Foot pad (白針腳墊): E/Q only work standing on it. */
+    pad: Range & { y: number };
+    check: Spot;
+    teeth: number;
+    /** Line length from handle to waist (side-view XY, H01 §10: 3.6). */
+    maxLength: number;
+    toothSeconds: number;
+  };
+  /**
+   * Level 5 ferry: the raft centre follows the reel teeth (xs[0] = far bank … last = near bank).
+   * Latched at the near bank, the short gate opens and the basket boards; F on the raft winds it across.
+   */
+  ferry?: {
+    xs: number[];
+    width: number;
+    top: number;
+    thickness: number;
+    rideSeconds: number;
+    /** Near-bank short gate: a wall unless the raft is docked, latched and not moving. */
+    gate: Solid;
+    /** Recall bell on the near bank (works once the basket has boarded). */
+    bell: Spot;
+    /** Basket waiting on the near bank. */
+    basketAt: Vec2;
+  };
   /** Level 2: the delivery cart tries a few steps on the lower floor while the back door opens. */
   cartTrial?: { x: number; y: number; z: number; distance: number };
   /** Background props drawn behind the play plane (greybox decor). */
@@ -189,6 +233,10 @@ export interface Toggle {
   spot: Spot;
   /** Wall removed once done. */
   gate?: Solid;
+  /** Level 5: only operable while the reel holds this many teeth (and has settled). */
+  readyAtTooth?: number;
+  /** Level 5: handing the basket over here (raft docked at the far bank) wins the level. */
+  handover?: boolean;
   /** Ground added once done (e.g. a board laid over a trench). */
   adds?: Solid;
   /** Progress id recorded when done (patch board collectibles). */
@@ -203,7 +251,7 @@ export interface Toggle {
   /** Show a HUD badge with its state. */
   badge?: boolean;
   /** How the placeholder renders it. */
-  visual: 'sheet' | 'pad' | 'seat' | 'pickup' | 'board' | 'lamp' | 'ticket' | 'basket';
+  visual: 'sheet' | 'pad' | 'seat' | 'pickup' | 'board' | 'lamp' | 'ticket' | 'basket' | 'rubbing' | 'handover';
   /** Visual anchor (defaults to the spot); for sheets, the hanging cloth's x range and top. */
   art?: { minX: number; maxX: number; top: number; bottom: number; z: number };
 }

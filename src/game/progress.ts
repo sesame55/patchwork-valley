@@ -18,6 +18,17 @@ export const PATCH_BOARD: { id: string; name: string; color: string }[] = [
   { id: 'plaza-ticket', name: '廣場布票', color: '#6e7536' },
 ];
 
+/**
+ * Chapter 2 cloth book (H01 §10): one page per return-trip level. Only the ferry page exists so
+ * far; the other ids are reserved for levels 6–8 and stay empty until those levels are built.
+ */
+export const BOOK_BACK: { id: string; name: string; color: string }[] = [
+  { id: 'ferry-ripple', name: '渡口波紋', color: '#3f6f86' },
+  { id: 'dye-stamp', name: '染坊印記', color: '#7a3b5a' },
+  { id: 'postmark-loop', name: '郵戳線圈', color: '#a8752a' },
+  { id: 'home-window', name: '家的窗格', color: '#5f6b33' },
+];
+
 function storage(): Storage | null {
   try {
     return typeof localStorage === 'undefined' ? null : localStorage;

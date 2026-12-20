@@ -70,6 +70,17 @@ export interface SceneryHandles {
   patcher?: THREE.Object3D;
   patcherSpool?: THREE.Object3D;
   signCells?: { id: string; mesh: THREE.Mesh }[];
+  /** Level 5: body-line handle, check wheel and pawl, raft (with winder and rails), gate, basket, bell, drive rope. */
+  reelHandle?: THREE.Object3D;
+  reelWheel?: THREE.Object3D;
+  reelPawl?: THREE.Object3D;
+  raft?: THREE.Object3D;
+  raftWinder?: THREE.Object3D;
+  raftRails?: THREE.Object3D;
+  ferryGate?: THREE.Object3D;
+  ferryBasket?: THREE.Object3D;
+  ferryBell?: THREE.Object3D;
+  driveRope?: THREE.Line;
   /** Placeholder parts no model replaces yet (patcher, sign, trial cart, rolled door): kept when models load. */
   extras: THREE.Object3D[];
   /** Level 3 on: per toggle, the moving part and an optional second part (see view.ts). */
@@ -147,6 +158,18 @@ export function buildScenery(L: LevelData): SceneryHandles {
       const h = b.top - 0.06 - b.bottom;
       root.add(box(w, h, depth * 0.8, honey, cx, b.bottom + h / 2, zMid));
       root.add(box(w + 0.02, 0.06, depth * 0.8 + 0.04, wood, cx, b.top - 0.03, zMid));
+    } else if (b.style === 'water') {
+      // River with a catch cloth (接落布) stretched just above the water.
+      const h = b.top - b.bottom;
+      root.add(box(w, h - 0.08, depth, plain('#2b4f6e', { roughness: 0.35 }), cx, b.bottom + (h - 0.08) / 2, zMid));
+      const net = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, depth),
+        clothMaterial({ base: '#d9c7a3', accent: '#8a6a3e', cell: 6, border: PALETTE.thread, repeat: [4, 2] }),
+      );
+      net.rotation.x = -Math.PI / 2;
+      net.position.set(cx, b.top - 0.01, zMid);
+      net.receiveShadow = true;
+      root.add(net);
     } else if (b.style === 'floor') {
       const h = b.top - b.bottom;
       root.add(box(w, h, depth, indigoDeep, cx, b.bottom + h / 2, zMid));
@@ -356,7 +379,9 @@ export function buildScenery(L: LevelData): SceneryHandles {
     handles.sample = prop(patch);
   }
 
+  if (L.noBridge) rootStitch.visible = upperEyelet.visible = lowerEyelet.visible = false;
   buildDecor(L, root, honey, wood);
+  buildReel(L, handles, prop, root, honey, wood);
   buildDelivery(L, handles, prop, root, honey, wood);
   buildPatcher(L, handles, prop, honey, wood);
   buildToggles(L, handles, prop, honey, wood);
@@ -424,6 +449,133 @@ function buildDecor(L: LevelData, root: THREE.Group, honey: THREE.Material, wood
       for (let i = 0; i < n; i++) root.add(box(0.07, 0.02, 0.36, honey, d.x - d.w / 2 + (i + 0.5) * (d.w / n), d.y + 0.005, d.z));
     }
   }
+}
+
+/** Level 5: return ladder, body-line handle, foot pad, check wheel, raft, gate, basket, bell. */
+function buildReel(
+  L: LevelData,
+  handles: SceneryHandles,
+  prop: <T extends THREE.Object3D>(o: T) => T,
+  root: THREE.Group,
+  honey: THREE.Material,
+  wood: THREE.Material,
+): void {
+  for (const l of L.ladders ?? []) {
+    // Two rails against the bank wall and rungs every 0.25.
+    const h = l.top.y - l.y + 0.3;
+    for (const dz of [-0.2, 0.2]) root.add(box(0.06, h, 0.06, wood, l.x + 0.06, l.y + h / 2, 0.35 + dz));
+    for (let y = l.y + 0.2; y < l.top.y; y += 0.25) root.add(box(0.05, 0.04, 0.46, honey, l.x + 0.06, y, 0.35));
+  }
+  const R = L.reel;
+  if (!R) return;
+  const red = plain('#c0392b', { roughness: 0.6 });
+
+  // 木梭拉柄: a post with a forked shuttle head (shape, not only colour: the fork).
+  const handle = new THREE.Group();
+  handle.position.set(R.handle.x, R.handle.y, 0.15);
+  handle.add(box(0.08, R.handleAt.y - R.handle.y - 0.05, 0.08, wood, 0, (R.handleAt.y - R.handle.y - 0.05) / 2, 0));
+  const shuttle = box(0.3, 0.08, 0.1, honey, 0, R.handleAt.y - R.handle.y, 0);
+  handle.add(shuttle);
+  for (const dx of [-0.17, 0.17]) handle.add(box(0.05, 0.12, 0.06, honey, dx, R.handleAt.y - R.handle.y + 0.06, 0));
+  handles.reelHandle = prop(handle);
+
+  // 白針腳墊: a cream mat with a white running stitch round its edge.
+  const pw = R.pad.maxX - R.pad.minX;
+  const pcx = (R.pad.minX + R.pad.maxX) / 2;
+  root.add(box(pw, 0.03, 0.9, clothMaterial({ base: '#efe6d2', accent: '#c9b893', cell: 4 }), pcx, R.pad.y + 0.015, 0.1));
+  for (const z of [-0.33, 0.53])
+    root.add(stitchLine(new THREE.Vector3(R.pad.minX + 0.06, R.pad.y + 0.04, z), new THREE.Vector3(R.pad.maxX - 0.06, R.pad.y + 0.04, z), 0.08, 0.05, '#ffffff'));
+
+  // 止回扣: a toothed wheel (turns with the reel) and a pawl that drops into it when latched.
+  const check = new THREE.Group();
+  check.position.set(R.check.x, R.check.y, -0.25);
+  check.add(box(0.1, 0.5, 0.1, wood, 0.22, 0.25, 0));
+  const wheel = new THREE.Group();
+  wheel.position.set(0, 0.42, 0.06);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.06, 20), honey);
+  disc.rotation.x = Math.PI / 2;
+  wheel.add(disc);
+  for (let i = 0; i < 8; i++) {
+    const tooth = box(0.07, 0.07, 0.06, wood, Math.cos((i * Math.PI) / 4) * 0.19, Math.sin((i * Math.PI) / 4) * 0.19, 0);
+    tooth.rotation.z = (i * Math.PI) / 4;
+    wheel.add(tooth);
+  }
+  check.add(wheel);
+  const pawl = new THREE.Group();
+  pawl.position.set(0.22, 0.62, 0.08);
+  pawl.add(box(0.2, 0.05, 0.05, brass(), -0.1, 0, 0));
+  pawl.rotation.z = -0.5;
+  check.add(pawl);
+  handles.reelWheel = wheel;
+  handles.reelPawl = pawl;
+  prop(check);
+
+  const F = L.ferry;
+  if (!F) return;
+  // Raft: planks, a clockwork winder in the middle, rails that rise while it rides.
+  const raft = new THREE.Group();
+  raft.position.set(F.xs[0], F.top, 0);
+  const deck = box(F.width, F.thickness, 1.1, honey, 0, -F.thickness / 2, 0.05);
+  raft.add(deck);
+  for (let i = 0; i < 5; i++) raft.add(box(0.02, 0.01, 1.1, wood, -F.width / 2 + (i + 0.5) * (F.width / 5), 0.003, 0.05));
+  const winder = new THREE.Group();
+  winder.position.set(0, 0.35, -0.4);
+  winder.add(box(0.08, 0.35, 0.08, wood, 0, -0.17, 0));
+  const crank = new THREE.Group();
+  crank.add(box(0.28, 0.05, 0.05, brass(), 0.12, 0, 0.06));
+  crank.add(box(0.05, 0.12, 0.05, brass(), 0.25, 0.05, 0.06));
+  winder.add(crank);
+  raft.add(winder);
+  const rails = new THREE.Group();
+  for (const dx of [-F.width / 2, F.width / 2]) {
+    rails.add(box(0.06, 0.8, 0.06, wood, dx, 0.4, -0.4));
+    rails.add(box(0.06, 0.8, 0.06, wood, dx, 0.4, 0.5));
+    rails.add(box(0.06, 0.06, 0.96, honey, dx, 0.78, 0.05));
+  }
+  rails.visible = false;
+  raft.add(rails);
+  handles.raft = prop(raft);
+  handles.raftWinder = crank;
+  handles.raftRails = rails;
+
+  // Near-bank short gate: a slatted panel that drops into the bank when open.
+  const G = F.gate;
+  const gate = new THREE.Group();
+  gate.position.set((G.minX + G.maxX) / 2, G.bottom, 0.05);
+  const gh = G.top - G.bottom;
+  for (const dz of [-0.35, 0, 0.35]) gate.add(box(0.06, gh, 0.08, wood, 0, gh / 2, dz));
+  for (const y of [0.2, 0.55]) gate.add(box(0.06, 0.06, 0.8, honey, 0, y, 0));
+  handles.ferryGate = prop(gate);
+
+  // Basket (shared look with the plaza basket) with the half-window corner draped on its rim.
+  const basket = new THREE.Group();
+  basket.add(box(0.4, 0.24, 0.32, clothMaterial({ base: '#c9a46a', accent: '#7a4a1c', cell: 3 }), 0, 0.12, 0));
+  const corner = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.26, 0.2),
+    clothMaterial({ base: '#efe6d2', accent: '#5f6b33', cell: 4, border: '#8e3423' }, { side: THREE.DoubleSide }),
+  );
+  corner.position.set(0.12, 0.2, 0.17);
+  corner.rotation.z = -0.3;
+  basket.add(corner);
+  basket.position.set(F.basketAt.x, F.basketAt.y, -0.1);
+  handles.ferryBasket = prop(basket);
+
+  // Recall bell on a post.
+  const bell = new THREE.Group();
+  bell.position.set(F.bell.x, F.bell.y, -0.45);
+  bell.add(box(0.07, 0.95, 0.07, wood, 0, 0.47, 0));
+  bell.add(box(0.3, 0.05, 0.05, wood, 0.12, 0.92, 0));
+  const cup = new THREE.Group();
+  cup.position.set(0.24, 0.9, 0);
+  const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.1, 0.14, 14, 1, true), brass());
+  shell.position.y = -0.09;
+  cup.add(shell);
+  bell.add(cup);
+  handles.ferryBell = cup;
+  prop(bell);
+
+  // Fixed drive rope from the handle to the raft (not part of the body line's length).
+  handles.driveRope = prop(cord([[0, 0, 0], [0, 0, 0], [0, 0, 0]], '#e9c58a'));
 }
 
 /** 木製送布自動機: a wooden box on four wheels with a cam on top (levels 2 and 4). */
@@ -684,6 +836,24 @@ function buildToggles(
       backFace.rotation.y = Math.PI;
       backFace.position.z = -0.01;
       main.add(front, backFace);
+      handles.toggles[t.id] = { main: prop(main) };
+    } else if (t.visual === 'rubbing') {
+      // Rubbing board: slides up out of the bank beside the pad while the raft waits mid-river.
+      const main = new THREE.Group();
+      main.position.set(t.spot.x, t.spot.y, -0.35);
+      main.add(box(0.36, 0.42, 0.05, clothMaterial({ base: '#d9c7a3', accent: '#2b4f6e', cell: 5, border: PALETTE.thread }), 0, 0.21, 0));
+      main.add(box(0.42, 0.05, 0.08, wood, 0, 0.44, 0));
+      const mark = box(0.22, 0.12, 0.01, plain('#2b4f6e'), 0, 0.22, 0.03);
+      mark.visible = false;
+      main.add(mark);
+      main.scale.y = 0.05;
+      handles.toggles[t.id] = { main: prop(main), extra: mark };
+    } else if (t.visual === 'handover') {
+      // Receiving table at the dyehouse door.
+      const main = new THREE.Group();
+      main.position.set(t.spot.x, t.spot.y, -0.45);
+      main.add(box(0.7, 0.06, 0.4, honey, 0, 0.55, 0));
+      for (const dx of [-0.3, 0.3]) main.add(box(0.06, 0.55, 0.06, wood, dx, 0.27, 0));
       handles.toggles[t.id] = { main: prop(main) };
     } else if (t.visual === 'seat') {
       // Empty clip seat on the deck; the patterned cloth on the line behind droops over the window until fixed.

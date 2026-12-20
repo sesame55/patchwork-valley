@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { lerp } from '../game/cloth';
 import type { Game } from '../game/game';
 import { loadProgress } from '../game/progress';
+import { WAIST, lineLength } from '../game/reel';
 import type { LevelData } from '../level/types';
 import { type LoadedAssets, fitToHeight } from './assets';
 import { ClothMesh } from './clothMesh';
@@ -25,6 +26,10 @@ export class GameView {
   private readonly actor: ActorHandles;
   private readonly cloth: ClothMesh;
   private readonly thread: THREE.Line;
+  /** 身線: red line handle → waist (sags with slack), and the white ring near the end of its length. */
+  private readonly bodyLine: THREE.Line;
+  private readonly bodyPos = new Float32Array(16 * 3);
+  private readonly bodyRing: THREE.Mesh;
   private readonly threadPos = new Float32Array(6);
   private readonly raycaster = new THREE.Raycaster();
   private readonly hitUpper: THREE.Mesh;
@@ -148,7 +153,19 @@ export class GameView {
 
     this.cloth = new ClothMesh(level.cloth.width, level.cloth.thickness);
     if (assets.clothTexture) this.cloth.setTexture(assets.clothTexture);
-    this.scene.add(this.cloth.mesh, this.cloth.seam);
+    if (!level.noBridge) this.scene.add(this.cloth.mesh, this.cloth.seam);
+
+    const bg = new THREE.BufferGeometry();
+    bg.setAttribute('position', new THREE.BufferAttribute(this.bodyPos, 3));
+    this.bodyLine = new THREE.Line(bg, new THREE.LineBasicMaterial({ color: '#e0443a' }));
+    this.bodyLine.frustumCulled = false;
+    this.bodyLine.visible = false;
+    this.bodyRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.06, 0.018, 8, 18),
+      new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0.4 }),
+    );
+    this.bodyRing.visible = false;
+    this.scene.add(this.bodyLine, this.bodyRing);
 
     const tg = new THREE.BufferGeometry();
     tg.setAttribute('position', new THREE.BufferAttribute(this.threadPos, 3));
@@ -243,6 +260,7 @@ export class GameView {
     }
     this.animateToggles(game);
     this.animateDelivery(game);
+    this.animateReel(game, k);
     this.animatePatcher(game, dt);
 
     const R = L.rack;
@@ -303,6 +321,69 @@ export class GameView {
     }
 
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Level 5: body line, check wheel and pawl, raft, rails, gate, basket, bell, drive rope. */
+  private animateReel(game: Game, k: (rate: number) => number): void {
+    const L = this.level;
+    const R = L.reel;
+    if (!R) return;
+    const s = game.state;
+    const p = s.player;
+    const sc = this.scenery;
+
+    // Body line: from the handle to the waist, sagging with the slack left on the spool.
+    const hooked = s.reel.hooked;
+    this.bodyLine.visible = hooked;
+    this.bodyRing.visible = false;
+    if (hooked) {
+      const a = R.handleAt;
+      const w = { x: p.x, y: p.y + WAIST };
+      const len = lineLength(game);
+      const slack = Math.max(0, R.maxLength - len);
+      const sag = Math.min(0.5, slack * 0.25);
+      for (let i = 0; i < 16; i++) {
+        const u = i / 15;
+        this.bodyPos.set([a.x + (w.x - a.x) * u, a.y + (w.y - a.y) * u - 4 * sag * u * (1 - u), 0.12], i * 3);
+      }
+      this.bodyLine.geometry.attributes.position.needsUpdate = true;
+      // H01 §10: in the last stretch before the limit, a white ring shows near the waist.
+      if (slack < 0.6) {
+        this.bodyRing.visible = true;
+        this.bodyRing.position.set(w.x + (a.x - w.x) * 0.08, w.y + (a.y - w.y) * 0.08, 0.12);
+      }
+    }
+    if (sc.reelWheel) sc.reelWheel.rotation.z = -s.reel.anim * (Math.PI / 4);
+    if (sc.reelPawl) sc.reelPawl.rotation.z = lerp(sc.reelPawl.rotation.z, s.reel.latched ? 0.25 : -0.5, k(12));
+
+    const F = L.ferry;
+    if (!F) return;
+    const f = s.ferry;
+    if (sc.raft) sc.raft.position.x = f.raftX;
+    if (sc.raftWinder && f.riding) sc.raftWinder.rotation.z -= 0.2 * f.riding;
+    if (sc.raftRails) sc.raftRails.visible = f.riding !== 0;
+    if (sc.ferryGate) sc.ferryGate.position.y = F.gate.bottom - f.gate * (F.gate.top - F.gate.bottom - 0.05);
+    if (sc.ferryBasket) {
+      const b = sc.ferryBasket;
+      b.visible = f.basket !== 'handed';
+      const target =
+        f.basket === 'bank' ? { x: F.basketAt.x, z: -0.1 } : { x: f.raftX + 0.35, z: -0.2 };
+      // Slides onto the raft when it boards, then rides with it.
+      b.position.x = f.basket === 'raft' && Math.abs(b.position.x - target.x) < 0.02 ? target.x : lerp(b.position.x, target.x, k(4));
+      b.position.z = target.z;
+    }
+    if (sc.ferryBell) {
+      const t = s.time - f.bellRung;
+      sc.ferryBell.rotation.z = t >= 0 && t < 1.2 ? Math.sin(t * 18) * 0.5 * (1 - t / 1.2) : 0;
+    }
+    if (sc.driveRope && sc.raft) {
+      const pts = sc.driveRope.geometry.attributes.position as THREE.BufferAttribute;
+      const left = f.raftX - F.width / 2;
+      pts.setXYZ(0, R.handleAt.x, R.handleAt.y - 0.05, 0.15);
+      pts.setXYZ(1, (R.handleAt.x + left) / 2, F.top - 0.05, 0.3);
+      pts.setXYZ(2, left, F.top - 0.05, 0.3);
+      pts.needsUpdate = true;
+    }
   }
 
   /** The ending sweep has finished (always true outside level 4). */
@@ -432,6 +513,13 @@ export class GameView {
         case 'ticket':
           main.rotation.y = Math.PI * a;
           break;
+        case 'rubbing': {
+          // Out while the raft waits mid-river (or once rubbed), back in otherwise.
+          const out = s.toggles[t.id] || (s.reel.teeth === t.readyAtTooth && Math.abs(s.reel.anim - s.reel.teeth) < 1e-3);
+          main.scale.y = lerp(main.scale.y, out ? 1 : 0.05, 0.15);
+          if (extra) extra.visible = !!s.toggles[t.id];
+          break;
+        }
         case 'seat': {
           // Drooping over the neighbour's window → pulled flat and slid along the line.
           const art = t.art!;
@@ -469,6 +557,7 @@ export class GameView {
 
   /** Which eyelet (if any) is under a CSS pixel position. */
   pick(px: number, py: number): 'upper' | 'lower' | null {
+    if (this.level.noBridge) return null;
     const ndc = new THREE.Vector2((px / this.width) * 2 - 1, -(py / this.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
     const hits = this.raycaster.intersectObjects([this.hitUpper, this.hitLower]);

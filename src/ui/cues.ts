@@ -82,6 +82,24 @@ const TARGETS: Record<string, Record<string, Point>> = {
   },
 };
 
+const reelPoint = (k: 'handle' | 'check'): Point => (L) => L.reel?.[k];
+const padCentre: Point = (L) => L.reel && { x: (L.reel.pad.minX + L.reel.pad.maxX) / 2, y: L.reel.pad.y };
+const raftCentre: Point = (L, g) => L.ferry && { x: g.state.ferry.raftX, y: L.ferry.top };
+
+TARGETS['return-ferry'] = {
+  掛上身線: reelPoint('handle'),
+  往左退到白針腳墊上: padCentre,
+  扣住止回扣: reelPoint('check'),
+  走上渡筏: raftCentre,
+  '收回身線，走上渡筏': raftCentre,
+  轉動筏上發條: raftCentre,
+  把布籃交給染坊: spot('handover'),
+  從回梯爬上左岸: (L) => L.ladders?.[0] && { x: L.ladders[0].x + 0.2, y: L.ladders[0].y },
+  搖鈴召回渡筏: (L) => L.ferry?.bell,
+  拉回渡筏: padCentre,
+  回到左岸: at(-1.0, 0),
+};
+
 const BUTTONS: Record<string, string> = {
   '1': 'btn-upper',
   '2': 'btn-lower',

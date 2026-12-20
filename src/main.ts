@@ -57,8 +57,16 @@ async function start() {
   const nextButton = document.getElementById('next-level') as HTMLButtonElement;
   if (next) {
     nextButton.hidden = false;
-    nextButton.textContent = `前往下一關：${next.name}`;
+    // H01 §11: chapter 1 ends at the plaza; the basket leads into chapter 2.
+    nextButton.textContent = level.delivery ? `跟著布籃走：${next.name}` : `前往下一關：${next.name}`;
     nextButton.addEventListener('click', () => location.assign(levelUrl(next, location.search)));
+    if (level.delivery) {
+      const first = LEVEL_ORDER[0];
+      const again = document.getElementById('first-level') as HTMLButtonElement;
+      again.hidden = false;
+      again.textContent = `回到第一關：${first.name}`;
+      again.addEventListener('click', () => location.assign(levelUrl(first, location.search)));
+    }
   } else {
     // Last level: the chapter is done; offer the start again (the title bar picks any level).
     const first = LEVEL_ORDER[0];

@@ -1,0 +1,307 @@
+import type { Solid, Vec2 } from '../level/types';
+import type { Game, Interaction } from './game';
+
+/**
+ * 身線 and the level-5 ferry (H01 §10–11). Pure game logic: view.ts only reads the state.
+ *
+ * State lives in `game.state.reel` / `game.state.ferry`:
+ *  - reel.teeth is the target tooth (int), reel.anim follows it at toothSeconds per tooth;
+ *  - the raft centre follows reel.anim (xs[0] far bank → xs[last] near bank) unless it is riding.
+ */
+
+/** Height of the line's exit point above the feet (腰側出線口). */
+export const WAIST = 0.42;
+/** Rails stand on the raft edges while it rides, so the player can't jump off mid-river. */
+const RAIL = 0.04;
+const RAIL_HEIGHT = 0.8;
+
+export function waist(g: Game): Vec2 {
+  const p = g.state.player;
+  return { x: p.x, y: p.y + WAIST };
+}
+
+/** Side-view XY length of the line, handle → waist (no guide posts in level 5). */
+export function lineLength(g: Game, at: Vec2 = waist(g)): number {
+  const R = g.level.reel;
+  if (!R) return 0;
+  return Math.hypot(at.x - R.handleAt.x, at.y - R.handleAt.y);
+}
+
+export function onPad(g: Game): boolean {
+  const R = g.level.reel;
+  const p = g.state.player;
+  if (!R || !p.grounded || p.onCloth) return false;
+  return Math.abs(p.y - R.pad.y) < 0.05 && p.x >= R.pad.minX && p.x <= R.pad.maxX;
+}
+
+/** The reel has reached its target tooth (no tooth in progress). */
+export function settled(g: Game): boolean {
+  const r = g.state.reel;
+  return Math.abs(r.anim - r.teeth) < 1e-3;
+}
+
+export function raftDocked(g: Game, side: 'near' | 'far'): boolean {
+  const F = g.level.ferry;
+  const f = g.state.ferry;
+  if (!F || f.riding) return false;
+  const x = side === 'far' ? F.xs[0] : F.xs[F.xs.length - 1];
+  return Math.abs(f.raftX - x) < 0.01;
+}
+
+/** Raft centre for a (fractional) tooth position. */
+function raftAt(g: Game, tooth: number): number {
+  const xs = g.level.ferry!.xs;
+  const i = Math.min(xs.length - 2, Math.max(0, Math.floor(tooth)));
+  const t = Math.min(1, Math.max(0, tooth - i));
+  return xs[i] + (xs[i + 1] - xs[i]) * t;
+}
+
+/** The raft as ground, plus its rails while riding. */
+export function raftGround(g: Game): Solid[] {
+  const F = g.level.ferry;
+  if (!F) return [];
+  const x = g.state.ferry.raftX;
+  const h = F.width / 2;
+  return [{ minX: x - h, maxX: x + h, top: F.top, bottom: F.top - F.thickness, region: 'raft', style: 'wood' }];
+}
+
+export function raftWalls(g: Game): Solid[] {
+  const F = g.level.ferry;
+  const f = g.state.ferry;
+  if (!F) return [];
+  const out: Solid[] = [];
+  if (!gateOpen(g)) out.push(F.gate);
+  if (f.riding) {
+    const x = f.raftX;
+    const h = F.width / 2;
+    for (const e of [x - h, x + h])
+      out.push({ minX: e - RAIL, maxX: e + RAIL, top: F.top + RAIL_HEIGHT, bottom: F.top, style: 'wall' });
+  }
+  return out;
+}
+
+/** Near-bank short gate: open only while the raft is docked there, latched and still. */
+export function gateOpen(g: Game): boolean {
+  return raftDocked(g, 'near') && g.state.reel.latched;
+}
+
+// ---------- actions ----------
+
+export function reelInteractions(g: Game): Interaction[] {
+  const s = g.state;
+  const R = g.level.reel;
+  const F = g.level.ferry;
+  const p = s.player;
+  const out: Interaction[] = [];
+  if (!R) return out;
+  const near = (x: number, y: number, r: number) =>
+    p.grounded && !p.onCloth && Math.abs(p.y - y) < 0.1 && Math.abs(p.x - x) <= r;
+
+  if (!s.reel.hooked && near(R.handle.x, R.handle.y, R.handle.radius)) {
+    out.push({ id: 'hook', label: '掛上身線', ready: true, reason: '', distance: Math.abs(p.x - R.handle.x) + 0.05 });
+  }
+  if (near(R.check.x, R.check.y, R.check.radius)) {
+    const latched = s.reel.latched;
+    const ready = latched ? !s.ferry.riding : s.reel.teeth >= R.teeth && settled(g);
+    out.push({
+      id: 'reelCheck',
+      label: latched ? '解開止回扣' : '扣住止回扣',
+      ready,
+      reason: `渡筏還沒靠岸（${s.reel.teeth}/${R.teeth} 齒）。站上白針腳墊按 E 再拉。`,
+      // H01 §10: the current task's latch wins over the handle when both are in reach.
+      distance: Math.abs(p.x - R.check.x) - 0.05,
+    });
+  }
+  if (F) {
+    const region = g.region();
+    if (region === 'raft' && !s.ferry.riding && (raftDocked(g, 'near') || raftDocked(g, 'far'))) {
+      out.push({
+        id: 'winder',
+        label: raftDocked(g, 'near') ? '轉動發條，渡河' : '轉動發條，回左岸',
+        ready: !s.reel.hooked,
+        reason: '身線還掛著，渡筏走不了。先按 X 收回身線。',
+        distance: Math.abs(p.x - s.ferry.raftX),
+      });
+    }
+    if (near(F.bell.x, F.bell.y, F.bell.radius)) {
+      const away = !raftDocked(g, 'near') && !s.ferry.riding;
+      out.push({
+        id: 'bell',
+        label: '搖鈴召回渡筏',
+        ready: away && s.ferry.basket === 'raft' && !s.reel.hooked,
+        reason: s.ferry.riding
+          ? '渡筏正在河上。'
+          : !away
+            ? '渡筏已經靠在岸邊。'
+            : s.ferry.basket !== 'raft'
+              ? '渡筏還沒出過航，對岸沒人聽得到鈴。先用身線把它拉過來。'
+              : '先按 X 收回身線，再搖鈴。',
+        distance: Math.abs(p.x - F.bell.x),
+      });
+    }
+  }
+  return out;
+}
+
+/** Readiness of a toggle that depends on the reel or the ferry (rubbing board, handover). */
+export function toggleReady(g: Game, t: { readyAtTooth?: number; handover?: boolean }): boolean {
+  const s = g.state;
+  if (t.readyAtTooth !== undefined && !(s.reel.teeth === t.readyAtTooth && settled(g) && !s.ferry.riding)) return false;
+  if (t.handover && !(s.ferry.basket === 'raft' && raftDocked(g, 'far'))) return false;
+  return true;
+}
+
+export function reelAct(g: Game, it: Interaction): boolean {
+  const s = g.state;
+  switch (it.id) {
+    case 'hook':
+      s.reel.hooked = true;
+      g.say('從腹側挑出紅線頭，掛上木梭拉柄。往左退到白針腳墊上，按 E 拉線。');
+      return true;
+    case 'reelCheck':
+      if (s.reel.latched) {
+        s.reel.latched = false;
+        if (!s.reel.hooked) {
+          s.reel.teeth = 0;
+          g.say('解開止回扣。沒有身線拉著，渡筏退回對岸。');
+        } else g.say('解開止回扣。站上腳墊用 E／Q 調整。');
+        return true;
+      }
+      s.reel.latched = true;
+      if (s.ferry.basket === 'bank') s.ferry.basket = 'raft';
+      g.say('喀！止回扣咬住木齒。短閘打開，布籃滑上渡筏。');
+      return true;
+    case 'winder': {
+      const F = g.level.ferry!;
+      const toFar = raftDocked(g, 'near');
+      s.ferry.riding = toFar ? 1 : -1;
+      s.ferry.target = toFar ? F.xs[0] : F.xs[F.xs.length - 1];
+      s.reel.latched = false;
+      g.say(
+        toFar
+          ? '轉動筏上發條。短閘關上，渡筏載著你和布籃往對岸去。'
+          : '轉動發條，渡筏載著你和布籃回左岸。',
+      );
+      return true;
+    }
+    case 'bell': {
+      const F = g.level.ferry!;
+      s.ferry.riding = -1;
+      s.ferry.target = F.xs[F.xs.length - 1];
+      s.ferry.bellRung = s.time;
+      g.say('噹噹！渡筏聽見鈴聲，自己划回左岸。');
+      return true;
+    }
+    default:
+      return false;
+  }
+}
+
+/** E/Q with the line hooked: one tooth per press, only on the pad, never against the latch. */
+export function reelPull(g: Game, delta: number): boolean {
+  const s = g.state;
+  const R = g.level.reel!;
+  if (s.ferry.riding) {
+    g.say('渡筏正在河上，等它靠岸。');
+    return false;
+  }
+  if (!onPad(g)) {
+    const p = s.player;
+    g.say(p.x > R.pad.maxX ? '往左退到白針腳墊上，才拉得動。' : '站回白針腳墊上，才拉得動。');
+    return false;
+  }
+  if (!settled(g)) return false; // a tooth is still moving: ignore repeats
+  if (delta > 0) {
+    if (s.reel.teeth >= R.teeth) {
+      g.say(s.reel.latched ? '已經扣住了。' : '渡筏靠岸了。到腳墊左邊的止回扣按 F 扣住。');
+      return false;
+    }
+    s.reel.teeth++;
+    s.player.lean = 1;
+    if (s.reel.teeth >= R.teeth) g.say('第二格，喀。渡筏靠岸了。到腳墊左邊的止回扣按 F 扣住。');
+    else
+      g.say(
+        '喀，木齒落進第一格，渡筏滑到河中央。' +
+          (g.toggle('ripple') && !s.toggles.ripple ? '對岸的檢修窗對齊了，腳墊旁伸出一塊拓印板。' : ''),
+      );
+    return true;
+  }
+  if (s.reel.latched) {
+    g.say('扣住時不能逆拉。要調整，先在止回扣按 F 解扣。');
+    return false;
+  }
+  if (s.reel.teeth <= 0) {
+    g.say('渡筏已經在對岸了。');
+    return false;
+  }
+  s.reel.teeth--;
+  g.say(s.reel.teeth === 0 ? '退回一格，渡筏回到對岸。' : '退回一格，渡筏停在河中央。');
+  return true;
+}
+
+/** X with the line hooked: wind it back. Unlatched mechanisms return to tooth 0. */
+export function reelRetract(g: Game, why?: string): boolean {
+  const s = g.state;
+  if (!s.reel.hooked) return false;
+  s.reel.hooked = false;
+  const back = !s.reel.latched && s.reel.teeth > 0;
+  if (!s.reel.latched) s.reel.teeth = 0;
+  g.say(
+    (why ?? '紅線從手套間滑回腰側。') + (s.reel.latched ? '渡筏仍扣在岸邊。' : back ? '沒扣住，渡筏退回對岸。' : ''),
+  );
+  return true;
+}
+
+// ---------- simulation ----------
+
+/** Before the player moves: teeth animate, the raft moves (and carries whoever stands on it). */
+export function reelStep(g: Game, dt: number): void {
+  const s = g.state;
+  const R = g.level.reel;
+  const F = g.level.ferry;
+  if (!R) return;
+  const r = s.reel;
+  const rate = dt / R.toothSeconds;
+  r.anim = r.anim < r.teeth ? Math.min(r.teeth, r.anim + rate) : Math.max(r.teeth, r.anim - rate);
+  if (!F) return;
+  const f = s.ferry;
+  const carried = g.region() === 'raft';
+  const before = f.raftX;
+  if (f.riding) {
+    const speed = Math.abs(F.xs[0] - F.xs[F.xs.length - 1]) / F.rideSeconds;
+    const d = f.target - f.raftX;
+    f.raftX += Math.sign(d) * Math.min(Math.abs(d), speed * dt);
+    if (Math.abs(f.target - f.raftX) < 1e-6) {
+      const far = f.riding > 0;
+      f.riding = 0;
+      const tooth = far ? 0 : R.teeth;
+      r.teeth = r.anim = tooth;
+      r.latched = !far;
+      g.say(far ? '渡筏靠上右岸，護欄放下。把布籃交給染坊。' : '渡筏回到左岸，止回扣自動扣住。');
+    }
+  } else {
+    f.raftX = raftAt(g, r.anim);
+  }
+  if (carried) s.player.x += f.raftX - before;
+  f.gate += ((gateOpen(g) ? 1 : 0) - f.gate) * Math.min(1, dt * 8);
+}
+
+/**
+ * After the player moved: the line only stops you walking further away (walking back is always
+ * allowed); a fall or jump past its length winds it back automatically (H01 §10).
+ */
+export function reelLimit(g: Game, oldX: number): void {
+  const s = g.state;
+  const R = g.level.reel;
+  if (!R || !s.reel.hooked) return;
+  const p = s.player;
+  const len = lineLength(g);
+  if (len <= R.maxLength) return;
+  if (p.grounded && lineLength(g, { x: oldX, y: p.y + WAIST }) <= len) {
+    p.x = oldX;
+    p.vx = 0;
+    if (!s.notice.startsWith('線拉到底了')) g.say('線拉到底了，往回走一點。');
+    return;
+  }
+  reelRetract(g, '線拉得太遠，自動收回腰側。');
+}

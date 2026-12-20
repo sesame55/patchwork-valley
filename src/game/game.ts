@@ -1,5 +1,6 @@
 import type { LevelData, RegionTag, Solid, Spot, Toggle, Vec2 } from '../level/types';
 import { type Anchor, type ClothShape, STIFF, clamp, heightAtX, lerp, slopeAtX, targetSag } from './cloth';
+import { raftGround, raftWalls, reelAct, reelInteractions, reelLimit, reelPull, reelRetract, reelStep, toggleReady } from './reel';
 
 export const TENSION_STEP = 0.2;
 const START_TENSION = 0.2;
@@ -77,6 +78,19 @@ export interface GameState {
   cart: number;
   basket: number;
   delivered: boolean;
+  /** 身線 (level 5 on): hooked on the handle, target tooth, animated tooth, held by the check. */
+  reel: { hooked: boolean; teeth: number; anim: number; latched: boolean };
+  /** Level 5 ferry: raft centre, riding direction (0 still), basket whereabouts, gate opening (visual). */
+  ferry: {
+    raftX: number;
+    riding: 0 | 1 | -1;
+    target: number;
+    basket: 'bank' | 'raft' | 'handed';
+    gate: number;
+    bellRung: number;
+  };
+  /** Scripted climb up a return ladder (no collision while it runs). */
+  climb: { t: number; from: Vec2; to: Vec2 } | null;
   /** Failed F presses in a row on the same thing (hint escalation, H01 §07). */
   fails: number;
   failKey: string;
@@ -86,7 +100,7 @@ export interface GameState {
   player: Player;
 }
 
-export type InteractionId = 'cover' | 'check' | 'doorBar' | 'sample' | 'toggle';
+export type InteractionId = 'cover' | 'check' | 'doorBar' | 'sample' | 'toggle' | 'hook' | 'reelCheck' | 'winder' | 'bell';
 
 export interface Interaction {
   id: InteractionId;
@@ -136,6 +150,16 @@ export class Game {
       cart: 0,
       basket: 0,
       delivered: false,
+      reel: { hooked: false, teeth: 0, anim: 0, latched: false },
+      ferry: {
+        raftX: L.ferry?.xs[0] ?? 0,
+        riding: 0,
+        target: L.ferry?.xs[0] ?? 0,
+        basket: 'bank',
+        gate: 0,
+        bellRung: -10,
+      },
+      climb: null,
       fails: 0,
       failKey: '',
       time: 0,
@@ -145,7 +169,7 @@ export class Game {
     };
   }
 
-  private say(text: string): void {
+  say(text: string): void {
     this.state.notice = text;
     this.state.noticeId++;
   }
@@ -248,6 +272,14 @@ export class Game {
   thread(anchor: 'upper' | 'lower'): boolean {
     const s = this.state;
     if (s.won) return false;
+    if (this.level.noBridge) {
+      this.say('這裡沒有可以接布的扣眼。用身線拉動渡筏：到岸邊的木梭拉柄旁按 F。');
+      return false;
+    }
+    if (s.reel.hooked) {
+      this.say('先按 X 收回身線，再改接布橋。');
+      return false;
+    }
     if (anchor === 'lower' && !this.lowerOpen) {
       this.say(`還找不到低扣眼。先翻開${this.level.cover?.name ?? '遮布'}看看。`);
       return false;
@@ -277,6 +309,12 @@ export class Game {
 
   cut(): boolean {
     const s = this.state;
+    // X winds the body line back first; the bridge stays (H01 §10).
+    if (s.reel.hooked && !s.won) return reelRetract(this);
+    if (this.level.noBridge) {
+      this.say('身線沒有掛在拉柄上。');
+      return false;
+    }
     if (s.anchor === 'hang' || s.won) {
       this.say('布沒有接在任何扣眼上。');
       return false;
@@ -295,6 +333,13 @@ export class Game {
 
   adjustTension(delta: number): boolean {
     const s = this.state;
+    if (s.won) return false;
+    // With the body line hooked, E/Q pull or ease the linked mechanism instead of the bridge.
+    if (s.reel.hooked) return reelPull(this, delta);
+    if (this.level.noBridge) {
+      this.say('先到木梭拉柄旁按 F，掛上身線。');
+      return false;
+    }
     if (s.anchor === 'hang') {
       this.say('先把布穿到扣眼上，才能收放線。');
       return false;
@@ -399,10 +444,11 @@ export class Game {
     ) {
       out.push({ id: 'sample', label: '取下樣片', ready: true, reason: '', distance: Math.abs(p.x - S.at.x) });
     }
+    out.push(...reelInteractions(this));
     for (const t of L.toggles ?? []) {
       if (s.toggles[t.id] || !near(p, t.spot)) continue;
       const receive = L.delivery?.receive === t.id;
-      const ready = (!t.needs || s.toggles[t.needs]) && (!receive || s.delivered);
+      const ready = (!t.needs || s.toggles[t.needs]) && (!receive || s.delivered) && toggleReady(this, t);
       out.push({
         id: 'toggle',
         toggle: t.id,
@@ -452,6 +498,8 @@ export class Game {
         return true;
       case 'toggle':
         return this.doToggle(it.toggle!);
+      default:
+        return reelAct(this, it);
     }
   }
 
@@ -473,6 +521,13 @@ export class Game {
     const left = this.missing();
     let text = t.doneText;
     const D = this.level.delivery;
+    if (t.handover) {
+      s.ferry.basket = 'handed';
+      s.won = true;
+      s.player.vx = 0;
+      this.say(this.level.lines?.winLine ?? t.doneText);
+      return true;
+    }
     if (D?.receive === id) {
       s.won = true;
       s.player.vx = 0;
@@ -498,6 +553,7 @@ export class Game {
     const out = this.ground();
     for (const t of L.toggles ?? []) if (t.gate && !s.toggles[t.id]) out.push(t.gate);
     if (L.exit.gate && !s.unlocked) out.push(L.exit.gate);
+    out.push(...raftWalls(this));
     return out;
   }
 
@@ -505,7 +561,7 @@ export class Game {
   ground(): Solid[] {
     const s = this.state;
     const adds = (this.level.toggles ?? []).filter((t) => t.adds && s.toggles[t.id]).map((t) => t.adds!);
-    return adds.length ? [...this.level.solids, ...adds] : [...this.level.solids];
+    return [...this.level.solids, ...adds, ...raftGround(this)];
   }
 
   /** The solid whose top the player stands on, if any. */
@@ -587,6 +643,27 @@ export class Game {
       }
     }
 
+    // Return ladder: a scripted climb, then back to normal footing on the bank.
+    if (s.climb) {
+      const c = s.climb;
+      c.t = Math.min(1, c.t + dt / 1.1);
+      const up = Math.min(1, c.t / 0.7);
+      const over = Math.max(0, (c.t - 0.7) / 0.3);
+      p.x = lerp(c.from.x, c.to.x, over);
+      p.y = lerp(c.from.y, c.to.y, up);
+      p.vx = p.vy = 0;
+      p.walk += dt * 6;
+      if (c.t >= 1) {
+        s.climb = null;
+        p.grounded = true;
+        p.onCloth = false;
+      }
+      return;
+    }
+
+    // Level 5: teeth and raft move first, carrying whoever stands on the raft.
+    reelStep(this, dt);
+
     // Horizontal motion.
     const move = s.won ? 0 : Math.sign(input.move);
     if (move) p.facing = move > 0 ? 1 : -1;
@@ -616,6 +693,8 @@ export class Game {
         p.x = oldX <= (b.minX + b.maxX) / 2 ? b.minX - RADIUS : b.maxX + RADIUS;
       }
     }
+
+    reelLimit(this, oldX);
 
     // Vertical motion: follow surfaces within step height, otherwise fall and land.
     const surfaces = this.surfacesAt(p.x);
@@ -656,6 +735,16 @@ export class Game {
       }
     }
     p.walk += Math.abs(p.vx) * dt * 8;
+
+    // Walking into a return ladder from its foot starts the climb.
+    for (const l of L.ladders ?? []) {
+      if (!p.grounded || move !== l.dir || Math.abs(p.y - l.y) > 0.05) continue;
+      if (Math.abs(p.x - l.x) > l.reach || Math.sign(p.x - l.x) === l.dir) continue;
+      if (s.reel.hooked) reelRetract(this, '爬梯前先把線收回腰側。');
+      s.climb = { t: 0, from: { x: p.x, y: p.y }, to: { ...l.top } };
+      p.grounded = false;
+      break;
+    }
 
     // Story triggers.
     const region = this.region();

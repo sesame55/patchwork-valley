@@ -1,0 +1,93 @@
+import type { LevelData } from './types';
+
+/**
+ * Level 5 · 回線渡口 (H01 §11), greybox. Chapter 2 opens here: the body line (身線, H01 §10).
+ *
+ * Side view: 左岸 (spawn −3, handle −1.9, foot pad −4.8…−3.8, check −4.6, bell, basket)
+ * → river (raft over a catch cloth at Y 0, return ladder on the left wall) → 右岸 (染坊收件處).
+ *
+ * Hook the line on the handle, back onto the pad, E twice pulls the raft from the far bank to the
+ * near bank (one tooth = 0.8). F at the check latches it: the short gate opens and the basket boards.
+ * X winds the line back, walk onto the raft, F winds the raft's own clockwork across to the right bank,
+ * then F at the receiving table hands the basket over. Optional: with the raft stopped mid-river
+ * (tooth 1) the rubbing board by the pad slides out (ferry-ripple).
+ */
+
+const BANK = 2;
+const WATER = 0;
+
+export const returnFerry: LevelData = {
+  id: 'return-ferry',
+  name: '回線渡口',
+  kicker: '第二章 · 第五段 · 回線渡口（灰盒）',
+  usesAssetManifest: false,
+  noBridge: true,
+  solids: [
+    { minX: -6.4, maxX: -1.6, top: BANK, bottom: -1.2, region: 'left', style: 'bank' },
+    { minX: -1.6, maxX: 1.6, top: WATER, bottom: -1.2, region: 'water', style: 'water' },
+    { minX: 1.6, maxX: 6.4, top: BANK, bottom: -1.2, region: 'right', style: 'bank' },
+  ],
+  bounds: { minX: -5.5, maxX: 5.5 },
+  depth: { back: -1.2, front: 0.7 },
+  spawn: { x: -3, y: BANK },
+  // No bridge here (noBridge): kept only because every level carries one cloth.
+  cloth: { root: { x: -1.6, y: BANK }, hangEnd: { x: -1.5, y: 1.2 }, width: 1.5, thickness: 0.08 },
+  eyelets: { upper: { x: 1.6, y: BANK }, lower: { x: 1.6, y: WATER } },
+  exit: { x: 5, y: BANK, region: 'right', halfWidth: 0.35 },
+  lines: {
+    winTitle: '布籃交給了染坊',
+    winLine: '紅線拉近渡筏，發條把布籃載過河。下一站是風箱染坊。',
+    anchors: ['—', '—', '—'],
+  },
+  ladders: [{ x: -1.6, y: WATER, reach: 0.4, dir: -1, top: { x: -2.35, y: BANK } }],
+  reel: {
+    handle: { x: -1.9, y: BANK, radius: 0.35 },
+    handleAt: { x: -1.9, y: BANK + 0.42 },
+    pad: { minX: -4.8, maxX: -3.8, y: BANK },
+    check: { x: -4.6, y: BANK, radius: 0.3 },
+    teeth: 2,
+    maxLength: 3.6,
+    toothSeconds: 0.3,
+  },
+  ferry: {
+    xs: [0.8, 0, -0.8],
+    width: 1.6,
+    top: BANK,
+    thickness: 0.2,
+    rideSeconds: 3,
+    gate: { minX: -1.72, maxX: -1.6, top: BANK + 0.8, bottom: BANK, style: 'wall' },
+    bell: { x: -2.6, y: BANK, radius: 0.28 },
+    basketAt: { x: -2.3, y: BANK },
+  },
+  toggles: [
+    {
+      id: 'ripple',
+      name: '波紋拓印',
+      label: '拓下波紋',
+      spot: { x: -3.55, y: BANK, radius: 0.25 },
+      readyAtTooth: 1,
+      missing: '拓印板縮在牆裡。渡筏停在河中央時，對岸的檢修窗才會對齊，板子才伸出來。',
+      doneText: '拓下河面的波紋。「船停在中間時，兩邊都聽得見鈴聲。」',
+      optional: true,
+      collect: 'ferry-ripple',
+      visual: 'rubbing',
+    },
+    {
+      id: 'handover',
+      name: '交件',
+      label: '把布籃交給染坊',
+      spot: { x: 3.0, y: BANK, radius: 0.5 },
+      handover: true,
+      missing: '布籃還在渡筏上，渡筏要先靠上右岸。',
+      doneText: '把布籃交給染坊的收件人。',
+      visual: 'handover',
+    },
+  ],
+  decor: [
+    // 風箱染坊's door on the right bank, and the old line across the river behind the play plane.
+    { kind: 'doorframe', x: 4.8, y: BANK, w: 0.8, h: 1.5, z: -0.8 },
+    { kind: 'drying-line', x: 0, y: 4.1, w: 4.2, h: 0, z: -1.1 },
+    // 檢修窗 on the far wall: lines up with the raft when it stops mid-river.
+    { kind: 'window', x: 0, y: 1.25, w: 0.7, h: 0.55, z: -1.15 },
+  ],
+};
