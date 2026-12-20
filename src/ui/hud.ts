@@ -93,7 +93,7 @@ export class Hud {
     }
     if (L.reel) {
       const exitBadge = $('b-exit').parentElement!;
-      exitBadge.firstChild!.textContent = '布籃 ';
+      exitBadge.firstChild!.textContent = L.reelStages ? '窗 ' : '布籃 ';
       const make = (name: string) => {
         const span = document.createElement('span');
         span.className = 'badge';
@@ -103,7 +103,10 @@ export class Hud {
         exitBadge.before(span);
         return b;
       };
-      this.reelBadges = { line: make('身線'), raft: make(L.ferry ? '渡筏' : L.sorter ? '分揀盤' : '風箱') };
+      this.reelBadges = {
+        line: make('身線'),
+        raft: make(L.ferry ? '渡筏' : L.sorter ? '分揀盤' : L.reelStages ? '這一段' : '風箱'),
+      };
     }
     if (L.noBridge) {
       // H01 §10: this level has no cloth bridge — the line is the body line instead.
@@ -173,7 +176,8 @@ export class Hud {
       Object.values(s.toggles).join(','), s.critter.found, s.critter.at, s.cartStarted, s.cart >= 1, s.delivered,
       guide.title, guide.hint, nudge, s.noticeId, this.view.oblique, this.view.endingDone,
       s.reel.hooked, s.reel.teeth, s.reel.latched, s.reel.wrapped, s.ferry.riding, s.ferry.basket,
-      g.level.reel?.blocks && s.reel.hooked ? !!lineSnag(g) : false,
+      g.reelDef?.blocks && s.reel.hooked ? !!lineSnag(g) : false,
+      s.stage, Math.round(s.sew * 10),
       g.level.reel && s.reel.hooked ? Math.round(lineLength(g) * 10) : 0,
       g.level.ferry ? Math.round(s.ferry.raftX * 4) : 0,
       s.sorter.basket, s.sorter.loops,
@@ -307,6 +311,7 @@ export class Hud {
         (g.toggle('ticket') ? `　舊布票：${s.toggles.ticket ? '已翻看' : '未翻看'}` : '') +
         (g.toggle('ripple') ? `　波紋拓印：${s.toggles.ripple ? '已拓下' : '未拓下'}` : '') +
         (g.toggle('stamp') ? `　回郵章拓印：${s.toggles.stamp ? '已拓下' : '未拓下'}` : '') +
+        (g.toggle('windowRubbing') ? `　家的窗格拓印：${s.toggles.windowRubbing ? '已拓下' : '未拓下'}` : '') +
         (g.level.sorter ? `　繞圈郵戳：${s.sorter.postmark || loadProgress().found.includes(g.level.sorter.collect) ? '已取得' : '未取得'}` : '') +
         this.exploreLine();
     }
@@ -372,7 +377,7 @@ export class Hud {
   private fillReelBadges(exit: HTMLElement): void {
     const g = this.game;
     const s = g.state;
-    const R = g.level.reel!;
+    const R = g.reelDef!;
     const { line, raft } = this.reelBadges!;
     if (s.reel.hooked) {
       const len = lineLength(g);
@@ -384,6 +389,17 @@ export class Hud {
     } else {
       line.textContent = '未牽線';
       line.className = 'dim';
+    }
+    const stages = g.level.reelStages;
+    if (stages) {
+      // Level 8: which stage is being pulled, then how far the window has come together.
+      if (s.won) raft.textContent = '路接好了';
+      else if (R.finale) raft.textContent = `${R.label ?? ''}：白線 ${Math.round(s.sew * 100)}%`;
+      else raft.textContent = `${R.label ?? ''}：${s.reel.latched ? '已扣住' : `${s.reel.teeth}/${R.teeth} 齒`}`;
+      raft.className = s.won || s.reel.latched || s.sew >= 1 ? '' : s.reel.teeth ? 'dim' : 'warn';
+      exit.textContent = s.stage >= 2 ? '兩片合上了' : s.stage === 1 ? '左半扣好' : '還分開';
+      exit.className = s.stage >= 2 ? '' : 'warn';
+      return;
     }
     if (g.level.sorter) {
       // Level 7: which outlet the disc points at, then where the basket is.

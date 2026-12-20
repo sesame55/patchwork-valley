@@ -82,8 +82,11 @@ const TARGETS: Record<string, Record<string, Point>> = {
   },
 };
 
-const reelPoint = (k: 'handle' | 'check'): Point => (L) => L.reel?.[k];
-const padCentre: Point = (L) => L.reel && { x: (L.reel.pad.minX + L.reel.pad.maxX) / 2, y: L.reel.pad.y };
+const reelPoint = (k: 'handle' | 'check'): Point => (_L, g) => g.reelDef?.[k];
+const padCentre: Point = (_L, g) => {
+  const R = g.reelDef;
+  return R && { x: (R.pad.minX + R.pad.maxX) / 2, y: R.pad.y };
+};
 const raftCentre: Point = (L, g) => L.ferry && { x: g.state.ferry.raftX, y: L.ferry.top };
 
 TARGETS['return-ferry'] = {
@@ -104,7 +107,7 @@ const ladder = (i: number): Point => (L) => {
   const l = L.ladders?.[i];
   return l && { x: l.x - l.dir * 0.2, y: l.y };
 };
-const postSpot: Point = (L) => L.reel?.post?.spot;
+const postSpot: Point = (_L, g) => g.reelDef?.post?.spot;
 
 TARGETS['bellows-dyehouse'] = {
   爬上缸沿台: ladder(0),
@@ -140,6 +143,31 @@ TARGETS['inverted-post'] = {
   回到右平台: (L) => L.sorter?.tray,
   放籃分揀: (L) => L.sorter?.tray,
   走出歪窗門: exit,
+};
+
+TARGETS['quilt-reverse'] = {
+  接成坡道上左岸: (L) => L.eyelets.lower,
+  走上布坡: at(-2.6, 2.5),
+  走上左岸: at(-2.6, 2.5),
+  翻開回程布頭: spot('clothEnd'),
+  掛上布頭下的梭柄: reelPoint('handle'),
+  回到左岸: (L, g) => (g.state.stage >= 1 ? ladder(0)(L, g) : reelPoint('handle')(L, g)),
+  下到谷底: padCentre,
+  站上左邊白墊: padCentre,
+  拉起左半窗: padCentre,
+  扣住左半窗: reelPoint('check'),
+  搭橋到右岸: (L) => L.eyelets.upper,
+  過橋到右岸: reelPoint('handle'),
+  掛上右岸梭柄: reelPoint('handle'),
+  繞過岸邊導柱: postSpot,
+  身線擦到岸邊: postSpot,
+  站上右邊白墊: padCentre,
+  拉下右半窗: padCentre,
+  扣住右半窗: reelPoint('check'),
+  回到谷底: reelPoint('handle'),
+  掛上止回梭: reelPoint('handle'),
+  站上中央白墊: padCentre,
+  拉出最後一段紅線: padCentre,
 };
 
 const BUTTONS: Record<string, string> = {

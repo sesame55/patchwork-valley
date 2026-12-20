@@ -22,7 +22,7 @@ export function waist(g: Game): Vec2 {
 
 /** The line's path in side-view XY: handle → (guide post) → waist. */
 export function linePoints(g: Game, at: Vec2 = waist(g), wrapped = g.state.reel.wrapped): Vec2[] {
-  const R = g.level.reel;
+  const R = g.reelDef;
   if (!R) return [];
   return wrapped && R.post ? [R.handleAt, R.post.at, at] : [R.handleAt, at];
 }
@@ -69,7 +69,7 @@ function hitBox(a: Vec2, b: Vec2, box: { minX: number; maxX: number; minY: numbe
  * `wrapped` lets the post check ask about the straight line before unwrapping.
  */
 export function lineSnag(g: Game, wrapped = g.state.reel.wrapped): (Vec2 & { name: string }) | null {
-  const R = g.level.reel;
+  const R = g.reelDef;
   if (!R?.blocks || !g.state.reel.hooked) return null;
   const pts = linePoints(g, waist(g), wrapped);
   for (let i = 1; i < pts.length; i++)
@@ -82,7 +82,7 @@ export function lineSnag(g: Game, wrapped = g.state.reel.wrapped): (Vec2 & { nam
 
 /** Which pad the player stands on: 1 = `pad`, −1 = `padBack` (level 7), 0 = neither. */
 export function padSide(g: Game): 1 | -1 | 0 {
-  const R = g.level.reel;
+  const R = g.reelDef;
   const p = g.state.player;
   if (!R || !p.grounded || p.onCloth) return 0;
   const on = (pad: { minX: number; maxX: number; y: number }) =>
@@ -151,7 +151,7 @@ export function gateOpen(g: Game): boolean {
 
 export function reelInteractions(g: Game): Interaction[] {
   const s = g.state;
-  const R = g.level.reel;
+  const R = g.reelDef;
   const F = g.level.ferry;
   const p = s.player;
   const out: Interaction[] = [];
@@ -159,7 +159,7 @@ export function reelInteractions(g: Game): Interaction[] {
   const near = (x: number, y: number, r: number) =>
     p.grounded && !p.onCloth && Math.abs(p.y - y) < 0.1 && Math.abs(p.x - x) <= r;
 
-  if (!s.reel.hooked && near(R.handle.x, R.handle.y, R.handle.radius)) {
+  if (!s.reel.hooked && (!R.needs || s.toggles[R.needs]) && near(R.handle.x, R.handle.y, R.handle.radius)) {
     out.push({ id: 'hook', label: '掛上身線', ready: true, reason: '', distance: Math.abs(p.x - R.handle.x) + 0.05 });
   }
   const P = R.post;
@@ -176,7 +176,7 @@ export function reelInteractions(g: Game): Interaction[] {
       distance: Math.abs(p.x - P.spot.x),
     });
   }
-  if (near(R.check.x, R.check.y, R.check.radius)) {
+  if (!R.finale && near(R.check.x, R.check.y, R.check.radius)) {
     const latched = s.reel.latched;
     // Level 7: never let go of the disc while the basket is on its way.
     const moving = s.sorter.basket === 'loop' || s.sorter.basket === 'down';
@@ -233,9 +233,11 @@ export function toggleReady(
     handover?: boolean;
     needsAnchor?: 'upper' | 'lower' | 'hang';
     needsState?: 'rackUp' | 'latched' | 'flipped' | 'unlocked' | 'lifted' | 'reelLatched';
+    needsStage?: number;
   },
 ): boolean {
   const s = g.state;
+  if (t.needsStage !== undefined && s.stage < t.needsStage) return false;
   // Exploration finds revealed by a mechanism (level 2 on).
   if (t.needsState === 'rackUp' && !(s.latched || s.rack > 0.95)) return false;
   if (t.needsState === 'latched' && !s.latched) return false;
@@ -256,7 +258,7 @@ export function reelAct(g: Game, it: Interaction): boolean {
     case 'hook':
       s.reel.hooked = true;
       s.reel.wrapped = false;
-      g.say(g.level.reel!.texts?.hook ?? '從腹側挑出紅線頭，掛上木梭拉柄。往左退到白針腳墊上，按 E 拉線。');
+      g.say(g.reelDef!.texts?.hook ?? '從腹側挑出紅線頭，掛上木梭拉柄。往左退到白針腳墊上，按 E 拉線。');
       return true;
     case 'post':
       s.reel.wrapped = !s.reel.wrapped;
@@ -271,13 +273,13 @@ export function reelAct(g: Game, it: Interaction): boolean {
         s.reel.latched = false;
         if (!s.reel.hooked) {
           s.reel.teeth = 0;
-          g.say(`解開止回扣。${g.level.reel!.texts?.fallBack ?? '沒有身線拉著，渡筏退回對岸。'}`);
+          g.say(`解開止回扣。${g.reelDef!.texts?.fallBack ?? '沒有身線拉著，渡筏退回對岸。'}`);
         } else g.say('解開止回扣。站上腳墊用 E／Q 調整。');
         return true;
       }
       s.reel.latched = true;
       if (g.level.ferry && s.ferry.basket === 'bank') s.ferry.basket = 'raft';
-      g.say(g.level.reel!.texts?.latch ?? '喀！止回扣咬住木齒。短閘打開，布籃滑上渡筏。');
+      g.say(g.reelDef!.texts?.latch ?? '喀！止回扣咬住木齒。短閘打開，布籃滑上渡筏。');
       return true;
     case 'winder': {
       const F = g.level.ferry!;
@@ -308,7 +310,7 @@ export function reelAct(g: Game, it: Interaction): boolean {
 /** E/Q with the line hooked: one tooth per press, only on the pad, never against the latch. */
 export function reelPull(g: Game, delta: number): boolean {
   const s = g.state;
-  const R = g.level.reel!;
+  const R = g.reelDef!;
   if (s.ferry.riding) {
     g.say('渡筏正在河上，等它靠岸。');
     return false;
@@ -338,6 +340,10 @@ export function reelPull(g: Game, delta: number): boolean {
   if (R.padBack) return reelPullTwoSided(g, delta);
   const T = R.texts;
   if (delta > 0) {
+    if (R.finale && s.reel.teeth >= R.teeth) {
+      g.say(s.sew >= 1 ? R.finale.sewn : R.finale.sewing);
+      return false;
+    }
     if (s.reel.teeth >= R.teeth) {
       g.say(s.reel.latched ? '已經扣住了。' : T ? T.full : '渡筏靠岸了。到腳墊左邊的止回扣按 F 扣住。');
       return false;
@@ -362,6 +368,7 @@ export function reelPull(g: Game, delta: number): boolean {
     return false;
   }
   s.reel.teeth--;
+  if (R.finale) s.sew = 0; // the residents stop when the red line slackens
   if (T) g.say(T.back[s.reel.teeth] ?? '');
   else g.say(s.reel.teeth === 0 ? '退回一格，渡筏回到對岸。' : '退回一格，渡筏停在河中央。');
   return true;
@@ -370,7 +377,7 @@ export function reelPull(g: Game, delta: number): boolean {
 /** Level 7: E pulls toward the pad's own side, Q eases one tooth back toward the middle. */
 function reelPullTwoSided(g: Game, delta: number): boolean {
   const s = g.state;
-  const R = g.level.reel!;
+  const R = g.reelDef!;
   const S = R.texts?.sides;
   if (s.reel.latched) {
     g.say('分揀盤扣住了，拉不動。要換邊，先在止回扣按 F 解扣。');
@@ -406,24 +413,50 @@ function reelPullTwoSided(g: Game, delta: number): boolean {
  * same text, so the E message and the goal panel always agree.
  */
 export function snagAdvice(g: Game): string {
-  const P = g.level.reel?.post;
+  const P = g.reelDef?.post;
   if (!P) return '換個位置再拉。';
   if (P.needs && !g.state.toggles[P.needs]) {
     const t = g.toggle(P.needs);
     return `缸邊的導柱被${t?.name ?? '擋板'}遮住了：先按 X 收回身線，搭橋到右高台${t?.label ?? '拉下拉桿'}。`;
   }
-  return '到缸左側的導柱旁按 F 繞線。';
+  return g.level.id === 'quilt-reverse' ? '回到右岸邊緣的導柱旁按 F 繞線。' : '到缸左側的導柱旁按 F 繞線。';
 }
 
 /** X with the line hooked: wind it back. Unlatched mechanisms return to tooth 0. */
 export function reelRetract(g: Game, why?: string): boolean {
   const s = g.state;
   if (!s.reel.hooked) return false;
+  const R = g.reelDef;
+  const stages = g.level.reelStages;
+  // Level 8 last stage: once the white line is sewn, winding back leaves a path that holds by itself.
+  if (R?.finale) {
+    s.reel.hooked = false;
+    s.reel.wrapped = false;
+    if (s.sew >= 1) {
+      s.stage = stages ? stages.length : s.stage + 1;
+      s.won = true;
+      s.player.vx = 0;
+      g.say(g.level.lines?.win ?? '紅線收回腰側，白線自己撐住了。');
+    } else {
+      s.reel.teeth = 0;
+      s.sew = 0;
+      g.say(R.finale.early);
+    }
+    return true;
+  }
+  // Level 8 stages: a latched stage stays put once the line is wound back; the next stage begins.
+  if (stages && s.reel.latched && s.stage < stages.length - 1) {
+    s.stageTeeth[s.stage] = s.reel.teeth;
+    s.stage++;
+    s.reel = { hooked: false, teeth: 0, anim: 0, latched: false, wrapped: false };
+    g.say((why ?? '紅線從手套間滑回腰側。') + (R?.texts?.retractKeep ?? ''));
+    return true;
+  }
   s.reel.hooked = false;
   s.reel.wrapped = false;
   const back = !s.reel.latched && s.reel.teeth > 0;
   if (!s.reel.latched) s.reel.teeth = 0;
-  const T = g.level.reel?.texts;
+  const T = g.reelDef?.texts;
   g.say(
     (why ?? '紅線從手套間滑回腰側。') +
       (s.reel.latched ? (T?.retractKeep ?? '渡筏仍扣在岸邊。') : back ? (T?.retractBack ?? '沒扣住，渡筏退回對岸。') : ''),
@@ -436,12 +469,17 @@ export function reelRetract(g: Game, why?: string): boolean {
 /** Before the player moves: teeth animate, the raft moves (and carries whoever stands on it). */
 export function reelStep(g: Game, dt: number): void {
   const s = g.state;
-  const R = g.level.reel;
+  const R = g.reelDef;
   const F = g.level.ferry;
   if (!R) return;
   const r = s.reel;
   const rate = dt / R.toothSeconds;
   r.anim = r.anim < r.teeth ? Math.min(r.teeth, r.anim + rate) : Math.max(r.teeth, r.anim - rate);
+  // Level 8 finale: the residents sew while the last red line is pulled out and held.
+  if (R.finale && r.hooked && r.teeth >= R.teeth && settled(g) && s.sew < 1) {
+    s.sew = Math.min(1, s.sew + dt / R.finale.sewSeconds);
+    if (s.sew >= 1) g.say(R.finale.sewn);
+  }
   if (!F) return;
   const f = s.ferry;
   const carried = g.region() === 'raft';
@@ -471,7 +509,7 @@ export function reelStep(g: Game, dt: number): void {
  */
 export function reelLimit(g: Game, oldX: number): void {
   const s = g.state;
-  const R = g.level.reel;
+  const R = g.reelDef;
   if (!R || !s.reel.hooked) return;
   const p = s.player;
   const len = lineLength(g);

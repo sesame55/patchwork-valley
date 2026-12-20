@@ -1,4 +1,4 @@
-import type { LevelData, RegionTag, Solid, Spot, Toggle, Vec2 } from '../level/types';
+import type { LevelData, ReelDef, RegionTag, Solid, Spot, Toggle, Vec2 } from '../level/types';
 import { type Anchor, type ClothShape, STIFF, clamp, heightAtX, lerp, slopeAtX, targetSag } from './cloth';
 import { raftGround, raftWalls, reelAct, reelInteractions, reelLimit, reelPull, reelRetract, reelStep, toggleReady } from './reel';
 
@@ -95,6 +95,13 @@ export interface GameState {
    * the lower one, or delivered), its route progress 0..1, loops made, and the postmark (first loop).
    */
   sorter: { basket: 'tray' | 'loop' | 'down' | 'delivered'; t: number; loops: number; postmark: boolean };
+  /**
+   * Level 8 body-line stages: how many are done (= the index of the current one), the tooth each done
+   * stage was left at (for the view), and the residents' white-line sewing 0..1 on the last stage.
+   */
+  stage: number;
+  stageTeeth: number[];
+  sew: number;
   /** Scripted climb up a return ladder (no collision while it runs). */
   climb: { t: number; from: Vec2; to: Vec2 } | null;
   /** Exploration critter: current spot, the spot it ran from, run progress 0..1, befriended. */
@@ -176,6 +183,9 @@ export class Game {
         bellRung: -10,
       },
       sorter: { basket: 'tray', t: 0, loops: 0, postmark: false },
+      stage: 0,
+      stageTeeth: [],
+      sew: 0,
       climb: null,
       critter: { at: 0, from: 0, t: 1, found: false },
       fails: 0,
@@ -232,6 +242,12 @@ export class Game {
 
   toggle(id: string): Toggle | undefined {
     return this.level.toggles?.find((t) => t.id === id);
+  }
+
+  /** The body line in use: the level's reel, or its current stage (level 8). */
+  get reelDef(): ReelDef | undefined {
+    const st = this.level.reelStages;
+    return st ? st[Math.min(this.state.stage, st.length - 1)] : this.level.reel;
   }
 
   get rackName(): string {
@@ -835,6 +851,7 @@ export class Game {
 
     // Walking into a return ladder from its foot starts the climb.
     for (const l of L.ladders ?? []) {
+      if (l.afterStage !== undefined && s.stage < l.afterStage) continue;
       if (!p.grounded || move !== l.dir || Math.abs(p.y - l.y) > 0.05) continue;
       if (Math.abs(p.x - l.x) > l.reach || Math.sign(p.x - l.x) === l.dir) continue;
       if (s.reel.hooked && !l.keepLine) reelRetract(this, '爬梯前先把線收回腰側。');

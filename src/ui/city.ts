@@ -26,7 +26,7 @@ const LABEL_UP = 36;
 /** 04→05 turns along the right edge instead of crossing the boat. */
 const RIVER_X = 1490;
 /** Names of stations whose levels are not built yet (H01 §15.1). */
-const FUTURE: Record<number, string> = { 6: '倒掛郵局', 7: '被單的另一面' };
+const FUTURE: Record<number, string> = {};
 
 const SVG = 'http://www.w3.org/2000/svg';
 const svg = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) => {

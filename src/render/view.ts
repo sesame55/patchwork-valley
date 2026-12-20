@@ -377,7 +377,7 @@ export class GameView {
    * offset on the placeholder actor). Visual only — the game measures length from WAIST.
    */
   private drawBodyLine(game: Game): void {
-    const R = this.level.reel;
+    const R = game.reelDef;
     if (!R) return;
     const s = game.state;
     const p = s.player;
@@ -453,13 +453,16 @@ export class GameView {
   /** Level 5: body line, check wheel and pawl, raft, rails, gate, basket, bell, drive rope. */
   private animateReel(game: Game, k: (rate: number) => number): void {
     const L = this.level;
-    const R = L.reel;
+    const R = game.reelDef;
     if (!R) return;
     const s = game.state;
     const sc = this.scenery;
 
-    if (sc.reelWheel) sc.reelWheel.rotation.z = -s.reel.anim * (Math.PI / 4);
-    if (sc.reelPawl) sc.reelPawl.rotation.z = lerp(sc.reelPawl.rotation.z, s.reel.latched ? 0.25 : -0.5, k(12));
+    if (!L.reelStages) {
+      // Level 8 turns each stage's own wheel below.
+      if (sc.reelWheel) sc.reelWheel.rotation.z = -s.reel.anim * (Math.PI / 4);
+      if (sc.reelPawl) sc.reelPawl.rotation.z = lerp(sc.reelPawl.rotation.z, s.reel.latched ? 0.25 : -0.5, k(12));
+    }
 
     // Level 6: bellows squeeze per tooth; tooth 1 billows the outer cloth, tooth 2 opens the gap.
     const pull = R.teeth ? s.reel.anim / R.teeth : 0;
@@ -469,6 +472,36 @@ export class GameView {
     if (sc.dyeGap) sc.dyeGap.visible = s.reel.anim > 1.5 || s.flipped;
     // Baffle lies back into the depth (not sideways over the player); visual only, no collision.
     if (sc.dyeBaffle) sc.dyeBaffle.rotation.x = (-Math.PI / 2) * (s.toggleAnim.baffle ?? 0);
+
+    // Level 8: each stage's wheel and pawl, the half-windows (done stages stay put), the white line.
+    const stages = L.reelStages;
+    if (stages) {
+      const toothOf = (i: number) =>
+        i < s.stage ? (s.stageTeeth[i] ?? stages[i].teeth) : i === s.stage ? s.reel.anim : 0;
+      stages.forEach((st, i) => {
+        const part = sc.reelStages[i];
+        if (!part) return;
+        part.wheel.rotation.z = -toothOf(i) * (Math.PI / 4);
+        const held = i < s.stage || (i === s.stage && s.reel.latched);
+        part.pawl.rotation.z = lerp(part.pawl.rotation.z, held ? 0.25 : -0.5, k(12));
+        // A stage's handle shows once whatever hides it is turned over (st.needs).
+        part.handle.visible = !st.needs || !!s.toggles[st.needs];
+      });
+      (L.ladders ?? []).forEach((l, i) => {
+        if (sc.ladders[i]) sc.ladders[i].visible = l.afterStage === undefined || s.stage >= l.afterStage;
+      });
+      const HW = L.halfWindows;
+      const hw = sc.halfWindows;
+      if (HW && hw) {
+        const p0 = Math.min(1, toothOf(0) / stages[0].teeth);
+        const p1 = stages[1] ? Math.min(1, toothOf(1) / stages[1].teeth) : 0;
+        hw.left.position.y = lerp(HW.left.fromY, HW.left.toY, p0);
+        hw.right.position.y = lerp(HW.right.fromY, HW.right.toY, p1);
+        // First stretch after the left half (stage 0), more after the right, the rest while sewing.
+        const white = s.won ? 1 : s.stage >= 2 ? 0.5 + 0.5 * s.sew : s.stage >= 1 ? 0.25 : 0;
+        hw.white.scale.x = Math.max(0.001, white);
+      }
+    }
 
     // Level 7: the pointer swings up-left (upper outlet) or down-right (lower); the window shows where.
     const SO = L.sorter;
@@ -687,8 +720,13 @@ export class GameView {
           break;
         }
         case 'rubbing': {
-          // Out while the raft waits mid-river (or once rubbed), back in otherwise.
-          const out = s.toggles[t.id] || (s.reel.teeth === t.readyAtTooth && Math.abs(s.reel.anim - s.reel.teeth) < 1e-3);
+          // Out while the raft waits mid-river (or once rubbed), back in otherwise. Level 8: out once
+          // enough body-line stages are done (the joined window).
+          const out =
+            s.toggles[t.id] ||
+            (t.needsStage !== undefined
+              ? s.stage >= t.needsStage
+              : s.reel.teeth === t.readyAtTooth && Math.abs(s.reel.anim - s.reel.teeth) < 1e-3);
           main.scale.y = lerp(main.scale.y, out ? 1 : 0.05, 0.15);
           if (extra) extra.visible = !!s.toggles[t.id];
           break;

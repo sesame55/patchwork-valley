@@ -20,6 +20,7 @@ const PLAZA_STEPS = ['抬架扣架', '翻開掛布', '補上軌道', '啟動收�
 const FERRY_STEPS = ['掛上身線', '拉筏靠岸', '扣住送籃', '乘筏過河', '交給染坊'];
 const DYE_STEPS = ['搭橋過缸', '翻下擋板', '繞柱拉風箱', '翻內襯接坡', '送籃下坡'];
 const POST_STEPS = ['抬架扣架', '牽線選出口', '扣住分揀盤', '放籃分揀', '走出歪窗門'];
+const QUILT_STEPS = ['翻開布頭', '拉起左半窗', '繞柱拉右半窗', '拉出最後紅線', '收線回家'];
 
 export function stepsFor(level: LevelData): string[] {
   switch (level.id) {
@@ -35,6 +36,8 @@ export function stepsFor(level: LevelData): string[] {
       return DYE_STEPS;
     case 'inverted-post':
       return POST_STEPS;
+    case 'quilt-reverse':
+      return QUILT_STEPS;
     default:
       return STEPS;
   }
@@ -54,6 +57,8 @@ export function guidance(game: Game): Guidance {
       return dyeGuidance(game);
     case 'inverted-post':
       return postGuidance(game);
+    case 'quilt-reverse':
+      return quiltGuidance(game);
     default:
       return oldSheetGuidance(game);
   }
@@ -66,7 +71,7 @@ function interactionHint(game: Game): string {
   if (it.ready) return `按 F ${it.label}`;
   if (it.id === 'check') return `${game.rackName}還沒升到頂`;
   if (it.id === 'doorBar') return game.state.latched ? '拉環還鬆著' : '工具架還沒扣住';
-  if (it.id === 'reelCheck') return game.level.reel?.texts?.notReady ?? '渡筏還沒靠岸';
+  if (it.id === 'reelCheck') return game.reelDef?.texts?.notReady ?? '渡筏還沒靠岸';
   if (it.id === 'post') return game.state.reel.hooked ? '直線會穿過缸沿' : '先掛上身線';
   if (it.id === 'cover') return '兩層布還黏著';
   if (it.id === 'place') {
@@ -547,6 +552,96 @@ function postGuidance(game: Game): Guidance {
     return g(4, '回到右平台', region === 'left' ? `${bridge}，到右平台的托盤。` : `爬郵袋堆回左岸，${bridge}，到右平台的托盤。`);
   }
   return g(4, '放籃分揀', '接籃架和分揀盤都扣住了。到托盤旁按 F 把布籃放上接籃架。');
+}
+
+/**
+ * Level 8: three body-line stages from the valley. Stage 0: up to the left bank (ramp), turn the cloth
+ * end over, hook its handle, pull the left half-window up from the left pad, latch, X. Stage 1: bridge
+ * to the right bank, hook, wrap the post at the bank edge, pull the right half-window down from the
+ * right pad, latch, X. Stage 2: hook the shuttle mid-valley, pull from the centre pad, hold while the
+ * residents sew, X: the ending.
+ */
+function quiltGuidance(game: Game): Guidance {
+  const s = game.state;
+  const p = s.player;
+  const r = s.reel;
+  const R = game.reelDef!;
+  const region = game.region();
+  const stage = s.stage;
+  const done = [!!s.toggles.clothEnd, stage >= 1, stage >= 2, stage >= 2 && r.teeth >= R.teeth, s.won];
+  const hint = interactionHint(game) || (p.onCloth && game.slack ? '布太鬆了，按 E 收線' : '');
+  const g = (step: number, title: string, text: string): Guidance => ({ step, title, text, hint, done });
+  const below = region === 'valley' || (region === 'air' && p.y < 1.9 && Math.abs(p.x) < 2.1);
+  const pad = onPad(game);
+  const rubNote = stage >= 2 && game.toggle('windowRubbing') && !s.toggles.windowRubbing ? '谷底右邊伸出了拓印板，可以拓下合好的窗格。' : '';
+
+  if (s.won)
+    return {
+      step: 6,
+      title: '路接好了',
+      text:
+        `按 R 重新開始。家的窗格拓印：${s.toggles.windowRubbing ? '已拓下' : '未拓下（兩片半窗合上後，谷底右邊的板子會伸出來）'}` +
+        (s.toggles.oldButton && s.toggles.childSketch ? '' : '　被單底下還藏著別的東西（✦ 探索）。'),
+      hint: '',
+      done,
+    };
+  if (s.climb) return g(stage >= 2 ? 4 : 3, '爬上左岸', '沿居民放下的回梯爬上左岸。');
+
+  // Stage 2: the last red line.
+  if (stage >= 2) {
+    if (!r.hooked) {
+      if (!below) return g(4, '回到谷底', `最後一段在谷底中央。從岸邊跳下去，或沿布坡走下去。${rubNote}`);
+      return g(4, '掛上止回梭', `走到谷底中央的止回梭按 F，掛上身線。${rubNote}`);
+    }
+    if (r.teeth < R.teeth)
+      return pad
+        ? g(4, '拉出最後一段紅線', '站在中央的白墊上，按 E。')
+        : g(4, '站上中央白墊', '往右一步站上止回梭旁的白墊，按 E 拉出紅線。');
+    if (s.sew < 1) return g(5, '站穩，等居民縫線', `居民正沿著紅線縫白線。別按 X，也別按 Q。${rubNote}`);
+    return g(5, '收回紅線', '白線縫好了。按 X 把紅線收回來，路會自己撐住。');
+  }
+
+  // Stage 1: right half-window over the post.
+  if (stage === 1) {
+    if (!r.hooked) {
+      if (region === 'right') return g(3, '掛上右岸梭柄', '走到右岸的梭柄按 F，掛上身線。');
+      if (p.onCloth && s.anchor === 'upper') return g(3, '過橋到右岸', '沿布橋走到右岸。');
+      if (region === 'left') {
+        if (s.anchor !== 'upper') return g(3, '搭橋到右岸', '按 1 或點上扣眼，布會從左岸跨到右岸。');
+        if (game.slack) return g(3, '收緊布橋', '按 E 收線，把布橋拉緊再走過去。');
+        return g(3, '過橋到右岸', '沿布橋走到右岸的梭柄。');
+      }
+      return g(3, '回到左岸', s.anchor === 'lower' ? '沿布坡走上左岸，或爬左牆的回梯。' : '往左走進左牆的回梯，爬上左岸。');
+    }
+    if (r.latched) return g(3, '收回身線', '兩片半窗合上了。按 X 收回身線。');
+    if (r.teeth >= R.teeth) return g(3, '扣住右半窗', '到白墊右邊的止回扣按 F 扣住。');
+    if (!r.wrapped) {
+      if (lineSnag(game)) return g(3, '身線擦到岸邊', `直線會擦到右岸邊緣（紅點處）。${snagAdvice(game)}`);
+      if (region === 'right') return g(3, '繞過岸邊導柱', '先到右岸邊緣的導柱按 F，把身線繞上柱頂，再下到谷底。');
+    }
+    if (!below) return g(3, '下到谷底', '從右岸邊緣跳下谷底，走到右邊的白墊。');
+    return pad
+      ? g(3, '拉下右半窗', '站在右邊白墊上按 E，把右半窗往下拉到和左半窗一樣高。')
+      : g(3, '站上右邊白墊', '走到谷底右邊的白墊，按 E 拉右半窗。');
+  }
+
+  // Stage 0: left half-window.
+  if (!s.toggles.clothEnd) {
+    if (region === 'left') return g(1, '翻開回程布頭', '左岸上有一塊翻起一角的布頭。走過去按 F 翻開。');
+    if (p.onCloth && s.anchor === 'lower') return g(1, '走上左岸', '沿布坡往左走上左岸。');
+    if (s.anchor !== 'lower') return g(1, '接成坡道上左岸', '你在谷底。按 2 或點低扣眼，布會從左岸搭下來成一道坡。');
+    return g(1, '走上布坡', '沿布坡往左走上左岸。');
+  }
+  if (!r.hooked) {
+    if (region === 'left') return g(2, '掛上布頭下的梭柄', '走到岸邊的梭柄按 F，掛上身線。');
+    return g(2, '回到左岸', '梭柄在左岸邊緣。沿布坡走上左岸。');
+  }
+  if (r.latched) return g(2, '收回身線', '左半窗扣住了。按 X 收回身線，居民會接上第一段白線。');
+  if (r.teeth >= R.teeth) return g(2, '扣住左半窗', '到白墊左邊的止回扣按 F 扣住。');
+  if (!below) return g(2, '下到谷底', '從左岸邊緣跳下谷底，走到左邊的白墊。');
+  return pad
+    ? g(2, '拉起左半窗', '站在左邊白墊上按 E，把左半窗拉到中央。')
+    : g(2, '站上左邊白墊', '走到谷底左邊的白墊，按 E 拉左半窗。');
 }
 
 /**

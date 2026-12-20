@@ -108,6 +108,12 @@ export interface SceneryHandles {
   dyeBaffle?: THREE.Object3D;
   dyeOuter?: THREE.Object3D;
   dyeGap?: THREE.Object3D;
+  /** Return ladders, in level order (level 8 shows one only after a stage: view.ts). */
+  ladders: THREE.Object3D[];
+  /** Body-line handle, check wheel and pawl of each stage (level 8 has three; others one). */
+  reelStages: { handle: THREE.Object3D; wheel: THREE.Object3D; pawl: THREE.Object3D }[];
+  /** Level 8: the two half-windows (left rises, right comes down) and the residents' white line. */
+  halfWindows?: { left: THREE.Object3D; right: THREE.Object3D; white: THREE.Object3D };
   /** Level 7 sorting disc: pointer (turns with the reel), outlet icons in its window, the basket. */
   sorterPointer?: THREE.Object3D;
   sorterIcons?: { bag: THREE.Object3D; window: THREE.Object3D };
@@ -335,6 +341,8 @@ export function buildScenery(L: LevelData): SceneryHandles {
     root, upperEyelet, lowerEyelet, flapPivot, coverCords, rootStitch, doorPanel, doorRoll, latchRing, props,
     toggles: {},
     curioLabels: {},
+    reelStages: [],
+    ladders: [],
     extras: doorRoll ? [doorRoll] : [],
   };
 
@@ -527,65 +535,76 @@ function buildReel(
     // Two rails against the bank wall and rungs every 0.25.
     const h = l.top.y - l.y + 0.3;
     const lx = l.x - l.dir * 0.06; // against the wall, on the side you walk in from
-    for (const dz of [-0.2, 0.2]) root.add(box(0.06, h, 0.06, wood, lx, l.y + h / 2, 0.35 + dz));
-    for (let y = l.y + 0.2; y < l.top.y; y += 0.25) root.add(box(0.05, 0.04, 0.46, honey, lx, y, 0.35));
+    const ladder = new THREE.Group();
+    for (const dz of [-0.2, 0.2]) ladder.add(box(0.06, h, 0.06, wood, lx, l.y + h / 2, 0.35 + dz));
+    for (let y = l.y + 0.2; y < l.top.y; y += 0.25) ladder.add(box(0.05, 0.04, 0.46, honey, lx, y, 0.35));
+    root.add(ladder);
+    handles.ladders.push(ladder);
   }
   const R = L.reel;
   if (!R) return;
 
 
-  // 木梭拉柄: a post with a forked shuttle head (shape, not only colour: the fork).
-  const handle = new THREE.Group();
-  handle.position.set(R.handle.x, R.handle.y, 0.15);
-  handle.add(box(0.08, R.handleAt.y - R.handle.y - 0.05, 0.08, wood, 0, (R.handleAt.y - R.handle.y - 0.05) / 2, 0));
-  const shuttle = box(0.3, 0.08, 0.1, honey, 0, R.handleAt.y - R.handle.y, 0);
-  handle.add(shuttle);
-  for (const dx of [-0.17, 0.17]) handle.add(box(0.05, 0.12, 0.06, honey, dx, R.handleAt.y - R.handle.y + 0.06, 0));
-  handles.reelHandle = prop(handle);
+  // Level 8 draws one handle, pad and check per body-line stage; other levels have one.
+  for (const R of L.reelStages ?? [L.reel!]) {
+    // 木梭拉柄: a post with a forked shuttle head (shape, not only colour: the fork).
+    const handle = new THREE.Group();
+    handle.position.set(R.handle.x, R.handle.y, 0.15);
+    handle.add(box(0.08, R.handleAt.y - R.handle.y - 0.05, 0.08, wood, 0, (R.handleAt.y - R.handle.y - 0.05) / 2, 0));
+    const shuttle = box(0.3, 0.08, 0.1, honey, 0, R.handleAt.y - R.handle.y, 0);
+    handle.add(shuttle);
+    for (const dx of [-0.17, 0.17]) handle.add(box(0.05, 0.12, 0.06, honey, dx, R.handleAt.y - R.handle.y + 0.06, 0));
+    prop(handle);
 
-  // 白針腳墊: a cream mat with a white running stitch round its edge (level 7: one on each side).
-  for (const pad of R.padBack ? [R.pad, R.padBack] : [R.pad]) {
-    const pw = pad.maxX - pad.minX;
-    const pcx = (pad.minX + pad.maxX) / 2;
-    root.add(box(pw, 0.03, 0.9, clothMaterial({ base: '#efe6d2', accent: '#c9b893', cell: 4 }), pcx, pad.y + 0.015, 0.1));
-    for (const z of [-0.33, 0.53])
-      root.add(stitchLine(new THREE.Vector3(pad.minX + 0.06, pad.y + 0.04, z), new THREE.Vector3(pad.maxX - 0.06, pad.y + 0.04, z), 0.08, 0.05, '#ffffff'));
-  }
+    // 白針腳墊: a cream mat with a white running stitch round its edge (level 7: one on each side).
+    for (const pad of R.padBack ? [R.pad, R.padBack] : [R.pad]) {
+      const pw = pad.maxX - pad.minX;
+      const pcx = (pad.minX + pad.maxX) / 2;
+      root.add(box(pw, 0.03, 0.9, clothMaterial({ base: '#efe6d2', accent: '#c9b893', cell: 4 }), pcx, pad.y + 0.015, 0.1));
+      for (const z of [-0.33, 0.53])
+        root.add(stitchLine(new THREE.Vector3(pad.minX + 0.06, pad.y + 0.04, z), new THREE.Vector3(pad.maxX - 0.06, pad.y + 0.04, z), 0.08, 0.05, '#ffffff'));
+    }
 
-  // 止回扣: a toothed wheel (turns with the reel) and a pawl that drops into it when latched.
-  const check = new THREE.Group();
-  check.position.set(R.check.x, R.check.y, -0.25);
-  check.add(box(0.1, 0.5, 0.1, wood, 0.22, 0.25, 0));
-  const wheel = new THREE.Group();
-  wheel.position.set(0, 0.42, 0.06);
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.06, 20), honey);
-  disc.rotation.x = Math.PI / 2;
-  wheel.add(disc);
-  for (let i = 0; i < 8; i++) {
-    const tooth = box(0.07, 0.07, 0.06, wood, Math.cos((i * Math.PI) / 4) * 0.19, Math.sin((i * Math.PI) / 4) * 0.19, 0);
-    tooth.rotation.z = (i * Math.PI) / 4;
-    wheel.add(tooth);
-  }
-  check.add(wheel);
-  const pawl = new THREE.Group();
-  pawl.position.set(0.22, 0.62, 0.08);
-  pawl.add(box(0.2, 0.05, 0.05, brass(), -0.1, 0, 0));
-  pawl.rotation.z = -0.5;
-  check.add(pawl);
-  handles.reelWheel = wheel;
-  handles.reelPawl = pawl;
-  prop(check);
+    // 止回扣: a toothed wheel (turns with the reel) and a pawl that drops into it when latched.
+    const check = new THREE.Group();
+    check.position.set(R.check.x, R.check.y, -0.25);
+    check.add(box(0.1, 0.5, 0.1, wood, 0.22, 0.25, 0));
+    const wheel = new THREE.Group();
+    wheel.position.set(0, 0.42, 0.06);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.06, 20), honey);
+    disc.rotation.x = Math.PI / 2;
+    wheel.add(disc);
+    for (let i = 0; i < 8; i++) {
+      const tooth = box(0.07, 0.07, 0.06, wood, Math.cos((i * Math.PI) / 4) * 0.19, Math.sin((i * Math.PI) / 4) * 0.19, 0);
+      tooth.rotation.z = (i * Math.PI) / 4;
+      wheel.add(tooth);
+    }
+    check.add(wheel);
+    const pawl = new THREE.Group();
+    pawl.position.set(0.22, 0.62, 0.08);
+    pawl.add(box(0.2, 0.05, 0.05, brass(), -0.1, 0, 0));
+    pawl.rotation.z = -0.5;
+    check.add(pawl);
+    prop(check);
+    if (R.finale) check.visible = false; // the last stage has no check
+    handles.reelStages.push({ handle, wheel, pawl });
 
-  // Level 6 導線柱: a post whose top has a notch (shape, not only colour), hidden behind a baffle.
-  const P = R.post;
-  if (P) {
-    const post = new THREE.Group();
-    post.position.set(P.at.x, P.spot.y, 0.1);
-    const ph = P.at.y - P.spot.y;
-    post.add(box(0.1, ph - 0.06, 0.1, wood, 0, (ph - 0.06) / 2, 0));
-    for (const dx of [-0.05, 0.05]) post.add(box(0.03, 0.12, 0.1, brass(), dx, ph, 0));
-    prop(post);
+    // Level 6 導線柱: a post whose top has a notch (shape, not only colour), hidden behind a baffle.
+    const P = R.post;
+    if (P) {
+      const post = new THREE.Group();
+      post.position.set(P.at.x, P.spot.y, 0.1);
+      const ph = P.at.y - P.spot.y;
+      post.add(box(0.1, ph - 0.06, 0.1, wood, 0, (ph - 0.06) / 2, 0));
+      for (const dx of [-0.05, 0.05]) post.add(box(0.03, 0.12, 0.1, brass(), dx, ph, 0));
+      prop(post);
+    }
   }
+  const first = handles.reelStages[0];
+  handles.reelHandle = first.handle;
+  handles.reelWheel = first.wheel;
+  handles.reelPawl = first.pawl;
+
   const D = L.dye;
   if (D) {
     // Baffle: a plank screen in front of the post; lies back flat into the depth (rotation.x)
@@ -689,6 +708,32 @@ function buildReel(
     basket.add(corner);
     basket.position.set(SO.tray.x, SO.tray.y + 0.05, -0.55);
     handles.sorterBasket = prop(basket);
+  }
+
+  const HW = L.halfWindows;
+  if (HW) {
+    // 半扇窗: two halves of the crooked window, each a frame with a cross bar and a patch of glass cloth.
+    const half = (x: number, y: number, mirror: number) => {
+      const g = new THREE.Group();
+      g.position.set(x, y, HW.z);
+      const { width: w, height: h } = HW;
+      g.add(box(w, h, 0.03, clothMaterial({ base: '#9fc7c0', accent: '#5f6b33', cell: 4 }), 0, 0, 0));
+      for (const [bw, bh, bx, by] of [[w, 0.05, 0, h / 2], [w, 0.05, 0, -h / 2], [0.05, h, (-mirror * w) / 2, 0], [w, 0.04, 0, 0]])
+        g.add(box(bw, bh, 0.05, wood, bx, by, 0.02));
+      g.rotation.z = 0.06 * mirror; // crooked, like the corner on the basket
+      return prop(g);
+    };
+    const left = half(HW.left.x, HW.left.fromY, -1);
+    const right = half(HW.right.x, HW.right.fromY, 1);
+    // White line: a thin box stretched from `from` toward `to` as the residents sew (scale.x 0 → 1).
+    const W = HW.white;
+    const len = Math.hypot(W.to.x - W.from.x, W.to.y - W.from.y);
+    const white = new THREE.Group();
+    white.position.set(W.from.x, W.from.y, W.z);
+    white.rotation.z = Math.atan2(W.to.y - W.from.y, W.to.x - W.from.x);
+    white.add(box(len, 0.035, 0.035, plain('#fbf6ea', { emissive: '#ffffff', emissiveIntensity: 0.25 }), len / 2, 0, 0));
+    white.scale.x = 0.001;
+    handles.halfWindows = { left, right, white: prop(white) };
   }
 
   const F = L.ferry;

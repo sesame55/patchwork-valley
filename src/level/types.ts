@@ -144,7 +144,16 @@ export interface LevelData {
    * Return ladders (H01 §11): walking into one from its foot climbs to `top` (scripted, no collision),
    * so a fall never needs R.
    */
-  ladders?: { x: number; y: number; reach: number; dir: 1 | -1; top: Vec2; keepLine?: boolean }[];
+  ladders?: {
+    x: number;
+    y: number;
+    reach: number;
+    dir: 1 | -1;
+    top: Vec2;
+    keepLine?: boolean;
+    /** Level 8: only there once this many body-line stages are done (residents put it up). */
+    afterStage?: number;
+  }[];
   /**
    * 身線 (H01 §10): hook the red line from the spool on a handle (F), back off onto the foot pad,
    * E/Q move the linked mechanism one tooth, F at the check latches it, X winds the line back.
@@ -162,6 +171,16 @@ export interface LevelData {
      * switching sides needs the middle first. The check latches at either end.
      */
     padBack?: Range & { y: number };
+    /** Level 8 stages: the handle shows only once this toggle is done (e.g. a cloth end turned over). */
+    needs?: string;
+    /** Level 8 stages: what this stage moves, for the HUD badge (e.g. 左半窗). */
+    label?: string;
+    /**
+     * Level 8 last stage: no check. With every tooth pulled the residents sew a white line along the
+     * red one (sewSeconds); X after that winds the red line back and the path holds: the level is won.
+     * X earlier winds it back and the sewing stops.
+     */
+    finale?: { sewSeconds: number; sewing: string; sewn: string; early: string };
     check: Spot;
     teeth: number;
     /** Line length from handle to waist (side-view XY, H01 §10: 3.6). */
@@ -194,6 +213,25 @@ export interface LevelData {
       /** Two-sided reels (padBack): after pulling to −teeth / +teeth, and after easing back to 0. */
       sides?: { back: string; front: string; middle: string; switchFirst: string };
     };
+  };
+  /**
+   * Level 8: the body line in stages, one after another (left half-window, right half-window over the
+   * post, the last red line). `reel` must be stages[0] (so `level.reel` still says "this level has a
+   * body line"); the game reads the current one through `game.reelDef`. A stage is done when it is
+   * latched and the line is wound back (X): it stays where it is and the next stage starts at tooth 0.
+   */
+  reelStages?: ReelDef[];
+  /**
+   * Level 8 visuals: the two half-windows behind the valley, moved by stages 0 and 1 (from → to as
+   * their teeth fill), and the white line the residents sew during the last stage.
+   */
+  halfWindows?: {
+    z: number;
+    width: number;
+    height: number;
+    left: { x: number; fromY: number; toY: number };
+    right: { x: number; fromY: number; toY: number };
+    white: { from: Vec2; to: Vec2; z: number };
   };
   /**
    * Level 7 sorting disc (分揀盤). The basket waits on the tray; F there sends it once the rack is
@@ -323,6 +361,8 @@ export interface Toggle {
   needsAnchor?: 'upper' | 'lower' | 'hang';
   /** Exploration find (探索): counted in the level's ✦ total on the level list and win card. */
   curio?: boolean;
+  /** Level 8: only operable once this many body-line stages are done. */
+  needsStage?: number;
   /**
    * Only operable while this level state holds (exploration finds revealed by a mechanism):
    * 'rackUp' rack raised to the top, 'latched' rack check latched, 'flipped' cover open,
@@ -391,3 +431,6 @@ export interface Decor {
   h: number;
   z: number;
 }
+
+/** One body-line set-up (handle, pads, check, post…): a level's `reel` or one of its `reelStages`. */
+export type ReelDef = NonNullable<LevelData['reel']>;
