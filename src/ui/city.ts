@@ -12,6 +12,10 @@ import type { LevelData } from '../level/types';
  * a level directly does not tick off the ones before it.
  * Stations whose levels don't exist yet are named (FUTURE, by station index) but not clickable.
  * Opened from the header button or M (mutually exclusive with the book; main.ts pauses the game).
+ *
+ * Station icons (H01 §15.11 G): Codex's embroidered badges (public/assets/stations/, 384 × 384
+ * transparent PNG) replace the dots once loaded; if one fails to load its dot stays. Names, numbers,
+ * ✓ and ✦ stay in the HTML buttons.
  */
 
 const W = 1536;
@@ -27,6 +31,15 @@ const LABEL_UP = 36;
 const RIVER_X = 1490;
 /** Names of stations whose levels are not built yet (H01 §15.1). */
 const FUTURE: Record<number, string> = {};
+/** Badge files by station index (H01 §15.11 G). */
+const ICONS = [
+  '01-bridge.png', '02-machine.png', '03-cloth.png', '04-cart.png',
+  '05-raft.png', '06-vat.png', '07-mailbox.png', '08-window.png',
+];
+/** Badge centre sits this far below its node; edge length, larger for the current station. */
+const ICON_DOWN = 9;
+const ICON_SIZE = 72;
+const ICON_HERE = 88;
 
 const SVG = 'http://www.w3.org/2000/svg';
 const svg = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) => {
@@ -102,7 +115,23 @@ export class CityMap {
       if (L && finished.has(L.id)) cls.push('done');
       if (L === this.current) cls.push('here');
       if (!L) cls.push('closed');
-      art.append(svg('circle', { cx: x, cy: y, r: L === this.current ? 24 : 16, class: cls.join(' ') }));
+      const dot = svg('circle', { cx: x, cy: y, r: L === this.current ? 24 : 16, class: cls.join(' ') });
+      art.append(dot);
+      const file = ICONS[i];
+      if (!file) continue;
+      // The badge replaces the dot once it has loaded; on error it is dropped and the dot stays.
+      const size = L === this.current ? ICON_HERE : ICON_SIZE;
+      const icon = svg('image', {
+        href: `${import.meta.env.BASE_URL}assets/stations/${file}`,
+        x: x - size / 2,
+        y: y + ICON_DOWN - size / 2,
+        width: size,
+        height: size,
+        class: cls.join(' ').replace('city-dot', 'city-icon'),
+      });
+      icon.addEventListener('load', () => dot.remove());
+      icon.addEventListener('error', () => icon.remove());
+      art.append(icon);
     }
     map.append(art);
 

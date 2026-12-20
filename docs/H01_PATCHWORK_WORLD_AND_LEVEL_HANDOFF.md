@@ -825,6 +825,12 @@
 - 預覽在瀏覽器暫時替換 SVG 圓點，保留原路線和 HTML 按鈕。以 1536 × 1024 座標計，圖心 (x, y+9)，一般邊長 72、當前站 88 加金色光暈，未開放灰階、透明度 65%。載入失敗時保留原圓點。圖示不攔截指標事件。
 - 已檢視 1440 × 1040 與 820 × 620 視窗。正式接入後請再驗收已完成紅線、探索數、鍵盤焦點、手機直向與圖檔缺失時的回退。此批未修改遊戲程式。
 
+**Claude 接入紀錄（2026-12-20，未驗證）**
+- src/ui/city.ts：每站先畫原圓點，再疊上布章 SVG image。路徑用 import.meta.env.BASE_URL 加 assets/stations/，依 NODES 索引取 ICONS。圖心 (x, y+9)，一般邊長 72，當前站 88。
+- 布章載入完成後才移除圓點；載入失敗就移除布章，留下圓點。
+- src/style.css 新增 `.city-icon`：不攔截指標事件。當前站加金色 drop-shadow 光暈；未開放的站灰階、透明度 65%。
+- 已完成的站沒有另外處理布章，完成狀態仍由紅色路線和按鈕上的 ✓ 表示。如果要在布章上加完成效果，請再提需求。
+
 #### H．批次 3 主角動作交付與 Claude 接入說明
 
 [主角 GLB](../public/assets/models/spool-worker.glb) · [動作示範](images/batch3/motions.webp) · [姿勢](images/batch3/poses.png) · [渡口載入檢查](images/batch3/ferry.png)

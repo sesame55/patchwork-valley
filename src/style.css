@@ -248,6 +248,10 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 .city-dot.done { fill: #c0392b; }
 .city-dot.here { stroke: var(--gold); stroke-width: 8; }
 .city-dot.closed { fill: #8f8a80; }
+/* Station badges (H01 §15.11 G): never take pointer events (the HTML buttons do). */
+.city-icon { pointer-events: none; }
+.city-icon.here { filter: drop-shadow(0 0 10px var(--gold)) drop-shadow(0 0 4px var(--gold)); }
+.city-icon.closed { filter: grayscale(1); opacity: 0.65; }
 .city-station {
   position: absolute; transform: translate(-50%, -100%); display: grid; justify-items: center; gap: 0;
   padding: 2px 8px; font-size: clamp(10px, 1.3vw, 14px); line-height: 1.3; white-space: nowrap;
