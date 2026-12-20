@@ -28,6 +28,16 @@ const CLOSEUP_ZOOM = 5.5;
 /** Level 4 ending: the camera sweeps along the finished route before the win card (any key skips). */
 const ENDING_SECONDS = 3.2;
 /**
+ * H01 §15.7 exit: the camera turns to the exit, the actor walks out (when the win was at the exit) and
+ * a cloth veil closes before the win card. Levels with their own ending (4, 8) keep theirs.
+ */
+const EXIT = { SECONDS: 1.9, WALK: [0, 1.3] as const, VEIL_IN: [1.0, 1.55] as const, VEIL_OUT: [1.6, 1.9] as const };
+/** Next level's opening after "前往下一關": the veil lifts while the actor walks in from the left. */
+const ENTER = { SECONDS: 1.1, FROM: 1.3, VEIL: 0.5 };
+/** Jump / landing: squash-and-stretch length and the dust puffs at the feet. */
+const SQUASH_SECONDS = 0.2;
+const PUFFS = 8;
+/**
  * Level 8 ending timeline (seconds from the win): under the quilt until RISE, the camera rises into
  * the bridge, a cloth veil covers the view VEIL_IN…VEIL_OUT and the front shows from FRONT_AT.
  */
@@ -77,6 +87,18 @@ export class GameView {
   private tugHandle?: { node: THREE.Object3D; base: THREE.Vector3 };
   /** 'reel': a tooth of the body line; 'cloth': E tightening the stitched cloth (bridge or ramp). */
   private tugKind: 'reel' | 'cloth' = 'reel';
+  /** Exit walk-out: direction (−1/1, 0 = stays) and the actor's extra X this frame. */
+  private exitDir = 0;
+  private exitWalk = 0;
+  /** Walk-in at the start of a level reached through "前往下一關" (enterT counts up; < 0 off). */
+  private enterT = -1;
+  private enterX = 0;
+  /** Jump / landing feedback: last frame's footing and fall speed, the squash pulse, the dust. */
+  private wasGrounded = true;
+  private fallVy = 0;
+  private squash = { t: 1, kind: 'land' as 'land' | 'jump', k: 0 };
+  private actorScale?: THREE.Vector3;
+  private readonly puffs: { mesh: THREE.Mesh; vx: number; vy: number; life: number }[] = [];
   private tugTension = -1;
   /**
    * Cloth tightening: the stitching thread, shown only while E pulls it — from the actor's hand to
@@ -324,6 +346,15 @@ export class GameView {
     this.tensionLine.visible = false;
     this.tensionLine.frustumCulled = false;
     this.scene.add(this.tensionLine);
+    for (let i = 0; i < PUFFS; i++) {
+      const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.045, 10, 8),
+        new THREE.MeshBasicMaterial({ color: '#efe1c2', transparent: true, depthWrite: false }),
+      );
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.puffs.push({ mesh, vx: 0, vy: 0, life: 0 });
+    }
     // Levels 2–8: the shared 線團鼠 (manifest `companion`) when the props carry none. It follows the
     // placeholder's position and turn each frame (animateCritter), not through the props binding.
     if (assets.companion && this.scenery.critter && !this.critterMixer) {
@@ -400,9 +431,22 @@ export class GameView {
     // Level 4 ending: sweep from the station along the track to the dock, then settle back.
     const D = L.delivery;
     const FE = L.flipEnding;
-    if ((D || FE) && s.won) {
-      if (this.endT < 0) this.endT = 0;
+    if (s.won) {
+      if (this.endT < 0) {
+        this.endT = 0;
+        // Walk out only when the win happened at the exit itself (not a hand-over or a basket sent).
+        const E = L.exit;
+        this.exitDir = !D && !FE && Math.abs(p.x - E.x) < 1.2 && Math.abs(p.y - E.y) < 0.3 ? (E.x >= 0 ? 1 : -1) : 0;
+      }
       this.endT += dt;
+      if (!D && !FE && !this.endingDone && !s.roaming && !this.closeup) {
+        // Turn toward the exit and close in on it while the actor walks out.
+        const e = smooth(0, EXIT.VEIL_IN[1], this.endT);
+        const E = L.exit;
+        target = new THREE.Vector3(lerp(LOOK_AT.x, E.x * 0.55, e), lerp(LOOK_AT.y, E.y + 0.7, e), 0);
+        zoom = lerp(1, 1.45, e);
+        this.yaw = lerp(this.yaw, (this.oblique ? OBLIQUE_YAW : 0) - 0.22 * Math.sign(E.x || 1), k(3));
+      }
       if (D && !this.endingDone) {
         const u = Math.min(1, this.endT / ENDING_SECONDS);
         const e = u * u * (3 - 2 * u);
@@ -494,10 +538,14 @@ export class GameView {
 
     // Actor.
     const a = this.actor;
-    const moving = Math.min(1, Math.abs(p.vx) / 2) * (p.grounded ? 1 : 0.2);
     this.updateTug(game, dt);
-    a.root.position.set(p.x + this.tugBack, p.y, 0);
-    a.root.rotation.y = lerp(a.root.rotation.y, p.facing * 0.6, k(10));
+    this.updatePassage(game, dt);
+    const passing = this.exitWalk !== 0 || this.enterX !== 0;
+    const moving = passing ? 1 : Math.min(1, Math.abs(p.vx) / 2) * (p.grounded ? 1 : 0.2);
+    a.root.position.set(p.x + this.tugBack + this.exitWalk + this.enterX, p.y, 0);
+    const facing = this.exitWalk ? this.exitDir : this.enterX ? 1 : p.facing;
+    a.root.rotation.y = lerp(a.root.rotation.y, facing * 0.6, k(10));
+    this.updateLanding(game, dt);
     a.body.position.y = Math.abs(Math.sin(p.walk)) * 0.03 * moving;
     // Lean back while pulling the thread taut, feet planted.
     a.body.rotation.x = this.actions.pull ? 0 : -p.lean * 0.3;
@@ -517,6 +565,7 @@ export class GameView {
       this.mixer.update(dt);
     }
     this.animateFlipEnding(game);
+    this.passageVeil(game);
     if (L.flipEnding && this.propsRoot) {
       this.binding?.update();
       const reverse = this.propsRoot.getObjectByName('reverse_set');
@@ -817,6 +866,90 @@ export class GameView {
       const w = node.getWorldPosition(new THREE.Vector3());
       w.x += away * 0.05 * this.tugE;
       node.position.copy(node.parent.worldToLocal(w));
+    }
+  }
+
+  /** Start the next level's walk-in (main.ts, after arriving through "前往下一關"). */
+  walkIn(): void {
+    this.enterT = 0;
+  }
+
+  /** Exit walk-out after the win, and the walk-in at a level's start: the actor's extra X. */
+  private updatePassage(game: Game, dt: number): void {
+    const s = game.state;
+    const p = s.player;
+    const exiting = s.won && !s.roaming && !this.level.delivery && !this.level.flipEnding && this.exitDir !== 0;
+    this.exitWalk = exiting && !this.endingDone ? this.exitDir * 0.9 * smooth(EXIT.WALK[0], EXIT.WALK[1], this.endT) : 0;
+    if (this.enterT < 0) {
+      this.enterX = 0;
+      return;
+    }
+    // Any move of the player's own ends it at once (the veil still lifts).
+    const S = this.level.spawn;
+    if (Math.abs(p.x - S.x) > 0.02 || !p.grounded) this.enterT = Math.max(this.enterT, ENTER.SECONDS);
+    this.enterT += dt;
+    const u = smooth(0, ENTER.SECONDS, this.enterT);
+    this.enterX = this.enterT < ENTER.SECONDS ? -ENTER.FROM * (1 - u) : 0;
+    if (this.enterT > ENTER.SECONDS + ENTER.VEIL) this.enterT = -1;
+  }
+
+  /** The cloth veil for the exit (closing before the win card) and the walk-in (lifting). */
+  private passageVeil(game: Game): void {
+    const s = game.state;
+    const L = this.level;
+    if (s.won && !s.roaming && !L.delivery && !L.flipEnding && this.endT >= 0 && !this.endingDone)
+      this.ending.veil = smooth(EXIT.VEIL_IN[0], EXIT.VEIL_IN[1], this.endT) * (1 - smooth(EXIT.VEIL_OUT[0], EXIT.VEIL_OUT[1], this.endT));
+    else if (this.enterT >= 0) this.ending.veil = 1 - smooth(0, ENTER.VEIL, this.enterT);
+  }
+
+  /** Jump: a quick stretch; landing after a real fall: a squash and a puff of cloth dust at the feet. */
+  private updateLanding(game: Game, dt: number): void {
+    const s = game.state;
+    const p = s.player;
+    const root = this.actor.root;
+    this.actorScale ??= root.scale.clone();
+    const climbing = !!s.climb;
+    if (!climbing && this.wasGrounded && !p.grounded && p.vy > 0.5) {
+      this.squash = { t: 0, kind: 'jump', k: 1 };
+      this.puff(p.x, p.y, 2, 0.5);
+    }
+    if (!climbing && !this.wasGrounded && p.grounded && this.fallVy < -2.5) {
+      const k = Math.min(1, Math.max(0.35, (-this.fallVy - 2.5) / 4));
+      this.squash = { t: 0, kind: 'land', k };
+      this.puff(p.x, p.y, 2 + Math.round(2 * k), 0.6 + 0.5 * k);
+    }
+    this.wasGrounded = p.grounded;
+    this.fallVy = p.grounded ? 0 : p.vy;
+    const q = this.squash;
+    q.t = Math.min(1, q.t + dt / SQUASH_SECONDS);
+    const e = q.t < 1 ? Math.sin(Math.PI * q.t) * q.k : 0;
+    const [sx, sy] = q.kind === 'land' ? [1 + 0.1 * e, 1 - 0.16 * e] : [1 - 0.06 * e, 1 + 0.1 * e];
+    root.scale.set(this.actorScale.x * sx, this.actorScale.y * sy, this.actorScale.z * sx);
+    for (const f of this.puffs) {
+      if (f.life <= 0) continue;
+      f.life = Math.max(0, f.life - dt / 0.4);
+      f.mesh.position.x += f.vx * dt;
+      f.mesh.position.y += f.vy * dt;
+      f.vx *= 1 - Math.min(1, dt * 4);
+      f.mesh.scale.setScalar(1 + 1.6 * (1 - f.life));
+      (f.mesh.material as THREE.MeshBasicMaterial).opacity = 0.7 * f.life;
+      f.mesh.visible = f.life > 0;
+    }
+  }
+
+  /** `n` dust puffs from the feet, spreading both ways at `speed`. */
+  private puff(x: number, y: number, n: number, speed: number): void {
+    let made = 0;
+    for (const f of this.puffs) {
+      if (made >= n) break;
+      if (f.life > 0) continue;
+      const side = made % 2 ? 1 : -1;
+      f.mesh.position.set(x + side * 0.06, y + 0.03, 0.18);
+      f.vx = side * speed * (0.7 + 0.3 * Math.random());
+      f.vy = 0.15 + 0.1 * Math.random();
+      f.life = 1;
+      f.mesh.visible = true;
+      made++;
     }
   }
 
@@ -1124,7 +1257,7 @@ export class GameView {
 
   /** Length of this level's ending (level 4 sweep, level 8 flip), 0 without one. */
   private get endingSeconds(): number {
-    return this.level.delivery ? ENDING_SECONDS : (this.level.flipEnding?.seconds ?? 0);
+    return this.level.delivery ? ENDING_SECONDS : (this.level.flipEnding?.seconds ?? EXIT.SECONDS);
   }
 
   /** The ending has finished (always true in levels without one). */

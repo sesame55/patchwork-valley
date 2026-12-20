@@ -187,7 +187,8 @@ try {
   await hold('ArrowRight', () => window.__pv.game.state.player.x > 3.6);
   await shot('06-exit-open.png');
   await hold('d', () => window.__pv.game.state.won);
-  await page.waitForTimeout(400);
+  // H01 §15.7: the exit walk-out and veil (≈1.9 s) come before the win card.
+  await page.waitForTimeout(2300);
   check(await page.locator('#win').isVisible(), '抵達出口，顯示完成畫面');
   await shot('07-win.png');
 

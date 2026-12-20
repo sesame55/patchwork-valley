@@ -13,8 +13,11 @@ const STEP = 1 / 120;
 async function start() {
   // index.html adds ?fresh= when it reloaded past a stale cached page; keep the address clean.
   const url = new URL(location.href);
-  if (url.searchParams.has('fresh')) {
+  // ?enter: arrived through "前往下一關" (H01 §15.7), so the actor walks in; also kept out of the address.
+  const entering = url.searchParams.has('enter');
+  if (url.searchParams.has('fresh') || entering) {
     url.searchParams.delete('fresh');
+    url.searchParams.delete('enter');
     history.replaceState(null, '', url.href);
   }
   const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -67,6 +70,7 @@ async function start() {
     return;
   }
   view.closeup = new URLSearchParams(location.search).has('closeup');
+  if (entering) view.walkIn();
   const hud = new Hud(game, view);
   /** Book and map are modal: the game does not step while either is open. */
   const modalOpen = () => book.open || city.open;
@@ -89,7 +93,10 @@ async function start() {
     // H01 §15.6: the route stitches on to the next station on the map (≈1.5 s, any key or click skips).
     nextButton.addEventListener('click', () => {
       book.toggle(false);
-      city.travel(next, () => location.assign(levelUrl(next, location.search)));
+      city.travel(next, () => {
+        const to = levelUrl(next, location.search);
+        location.assign(to + (to.includes('?') ? '&' : '?') + 'enter');
+      });
     });
     if (level.delivery) {
       const first = LEVEL_ORDER[0];
