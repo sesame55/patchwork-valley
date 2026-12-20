@@ -4,6 +4,7 @@ import { exploreItems } from '../src/game/progress';
 import { oldSheetValley as L1 } from '../src/level/oldSheetValley';
 import { patchShop as L2 } from '../src/level/patchShop';
 import { laundryLane as L3 } from '../src/level/laundryLane';
+import { patchworkPlaza as L4 } from '../src/level/patchworkPlaza';
 
 /*
  * ✦ Exploration finds (critters and hidden corners). Written without running: the user has
@@ -140,6 +141,40 @@ describe('雙層曬布巷 · exploration', () => {
     expect(g.state.toggles.parcel).toBe(true);
     // Optional: the exit still asks only for the sheet and the pad.
     expect(L3.exit.requires).toEqual(['sheet', 'pad']);
+  });
+});
+
+describe('百衲布廣場 · exploration', () => {
+  const stone = L4.toggles!.find((t) => t.id === 'riverStone')!;
+  const sign = L4.toggles!.find((t) => t.id === 'oldSign')!;
+
+  it('lists the river stone and the old sign as the level’s ✦ finds', () => {
+    expect(exploreItems(L4).map((i) => i.id)).toEqual(['plaza-river-stone', 'plaza-old-sign']);
+  });
+
+  it('F beside the leaning board still lays the board; the stone behind it comes after', () => {
+    const g = new Game(L4);
+    place(g, stone.spot.x, stone.spot.y);
+    expect(g.interactions()[0].toggle).toBe('board');
+    expect(g.interact()).toBe(true);
+    expect(g.state.toggles.board).toBe(true);
+    expect(g.state.toggles.riverStone).toBe(false);
+    place(g, stone.spot.x, stone.spot.y);
+    expect(g.interact()).toBe(true);
+    expect(g.state.toggles.riverStone).toBe(true);
+  });
+
+  it('the old sign by the hut can be read once the dock lamp is lit', () => {
+    const g = new Game(L4);
+    place(g, sign.spot.x, sign.spot.y);
+    expect(g.interact()).toBe(false);
+    g.state.toggles.station = true;
+    place(g, sign.spot.x, sign.spot.y);
+    expect(g.interact()).toBe(true);
+    expect(g.state.toggles.oldSign).toBe(true);
+    // Optional: the delivery never waits for the finds.
+    expect(L4.delivery!.requires).not.toContain('riverStone');
+    expect(L4.delivery!.requires).not.toContain('oldSign');
   });
 });
 

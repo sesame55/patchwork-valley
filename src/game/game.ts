@@ -467,7 +467,8 @@ export class Game {
         label: t.label,
         ready,
         reason: receive && !s.delivered ? this.deliveryReason() : (t.missing ?? ''),
-        distance: Math.abs(p.x - t.spot.x),
+        // A ✦ find that can't be taken yet never takes F from a mechanism in reach.
+        distance: Math.abs(p.x - t.spot.x) + (t.curio && !ready ? 1 : 0),
       });
     }
     return out.sort((a, b) => a.distance - b.distance);
