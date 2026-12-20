@@ -295,7 +295,7 @@ export function reelPull(g: Game, delta: number): boolean {
   if (!settled(g)) return false; // a tooth is still moving: ignore repeats
   const snag = lineSnag(g);
   if (snag) {
-    g.say(`線擦到${snag.name}（紅點處），拉不動。${R.post ? '到缸左側的導柱旁按 F 繞線。' : '換個位置再拉。'}`);
+    g.say(`線擦到${snag.name}（紅點處），拉不動。${snagAdvice(g)}`);
     return false;
   }
   const T = R.texts;
@@ -327,6 +327,21 @@ export function reelPull(g: Game, delta: number): boolean {
   if (T) g.say(T.back[s.reel.teeth] ?? '');
   else g.say(s.reel.teeth === 0 ? '退回一格，渡筏回到對岸。' : '退回一格，渡筏停在河中央。');
   return true;
+}
+
+/**
+ * What to do about a snagged line. The guide post may still be hidden (level 6: behind the baffle,
+ * pulled from the right platform), so only point at the post once it can be seen. guide.ts uses the
+ * same text, so the E message and the goal panel always agree.
+ */
+export function snagAdvice(g: Game): string {
+  const P = g.level.reel?.post;
+  if (!P) return '換個位置再拉。';
+  if (P.needs && !g.state.toggles[P.needs]) {
+    const t = g.toggle(P.needs);
+    return `缸邊的導柱被${t?.name ?? '擋板'}遮住了：先按 X 收回身線，搭橋到右高台${t?.label ?? '拉下拉桿'}。`;
+  }
+  return '到缸左側的導柱旁按 F 繞線。';
 }
 
 /** X with the line hooked: wind it back. Unlatched mechanisms return to tooth 0. */

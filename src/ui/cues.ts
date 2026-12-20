@@ -114,6 +114,7 @@ TARGETS['bellows-dyehouse'] = {
   下到低台掛線: reelPoint('handle'),
   掛上身線: reelPoint('handle'),
   線擦到缸沿: postSpot,
+  缸沿擋住了身線: spot('baffle'),
   把身線繞上導柱: postSpot,
   站上白針腳墊: padCentre,
   扣住止回扣: reelPoint('check'),

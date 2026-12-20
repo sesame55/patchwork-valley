@@ -86,7 +86,7 @@ describe('風箱染坊 · guide post and line blocks', () => {
     expect(g.state.reel.wrapped).toBe(false);
   });
 
-  it('a straight line scrapes the vat rim: E is refused on the pad', () => {
+  it('before the baffle: the scrape points at the baffle lever, not the hidden post', () => {
     const g = new Game(L);
     walkTo(g, R.handle.x);
     g.interact();
@@ -95,7 +95,30 @@ describe('風箱染坊 · guide post and line blocks', () => {
     expect(lineSnag(g)?.name).toBe('缸沿');
     expect(g.adjustTension(0.2)).toBe(false);
     expect(g.state.reel.teeth).toBe(0);
-    expect(guidance(g).title).toBe('線擦到缸沿');
+    // The E message and the goal panel give the same advice: wind back, bridge over, pull the lever.
+    expect(g.state.notice).toContain('擋板');
+    expect(g.state.notice).not.toContain('導柱旁按 F');
+    const gd = guidance(g);
+    expect(gd.title).toBe('缸沿擋住了身線');
+    expect(gd.text).toContain('按 X 收回身線');
+    // Off the rim but still hooked: still asked to wind the line back first.
+    expect(walkUntil(g, -1, () => onLow(g), 6)).toBe(true);
+    expect(guidance(g).title).toBe('先收回身線');
+  });
+
+  it('after the baffle: the scrape points at the guide post', () => {
+    const g = new Game(L);
+    bridgeAndBaffle(g);
+    walkTo(g, R.handle.x);
+    g.interact();
+    climbLedge(g);
+    walkTo(g, padX);
+    expect(lineSnag(g)?.name).toBe('缸沿');
+    expect(g.adjustTension(0.2)).toBe(false);
+    expect(g.state.notice).toContain('導柱旁按 F');
+    const gd = guidance(g);
+    expect(gd.title).toBe('線擦到缸沿');
+    expect(gd.text).toContain('導柱旁按 F');
   });
 
   it('wrapped over the post the line runs clear and stays under 3.6 on the pad', () => {

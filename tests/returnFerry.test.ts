@@ -20,6 +20,10 @@ function walkUntil(g: Game, move: number, done: () => boolean, max = 12) {
   return done();
 }
 const p = (g: Game) => g.state.player;
+/** Put the actor at a spot (tests only); the caller ticks. */
+function place(g: Game, x: number, y: number, grounded: boolean) {
+  Object.assign(g.state.player, { x, y, vx: 0, vy: 0, grounded, onCloth: false });
+}
 const R = L.reel!;
 const F = L.ferry!;
 
@@ -116,12 +120,28 @@ describe('回線渡口 · body line and reel', () => {
     expect(raftDocked(h, 'far')).toBe(true);
   });
 
-  it('the line stops you walking further away, and a ladder climb winds it back', () => {
+  // Split per H01 §15.10: walking off the raft edge, the line is already 3.613 long before the
+  // splash (over 3.6), so that path is the in-air case. Both tests place the actor directly so the
+  // result doesn't hang on walking speed or the fall arc.
+  it('in the air past 3.6 the line winds itself back (latched raft stays)', () => {
     const g = new Game(L);
     dockAndLatch(g);
-    // Hooked: walk onto the raft and off its far edge into the river.
-    expect(walkUntil(g, 1, () => p(g).grounded && p(g).y < 0.1, 8)).toBe(true);
+    // Above the river near the far bank: waist (1.55, 1.02) → 3.72 from the handle.
+    place(g, 1.55, 0.6, false);
+    tick(g, 0.05);
+    expect(g.state.reel.hooked).toBe(false);
+    expect(g.state.notice).toContain('自動收回');
+    expect(g.state.reel.latched).toBe(true);
+    expect(raftDocked(g, 'near')).toBe(true);
+  });
+
+  it('landed under 3.6: walking away is stopped, the line holds, the ladder winds it back', () => {
+    const g = new Game(L);
+    dockAndLatch(g);
+    // In the river, clear of the docked raft (its edge is at X 0): waist (0.3, 0.42) → 2.97.
+    place(g, 0.3, 0, true);
     expect(g.state.reel.hooked).toBe(true);
+    expect(lineLength(g)).toBeLessThan(R.maxLength);
     tick(g, 2, { move: 1, jump: false });
     expect(g.state.reel.hooked).toBe(true);
     expect(lineLength(g)).toBeLessThanOrEqual(R.maxLength + 0.05);

@@ -1,7 +1,7 @@
 import { STIFF } from './cloth';
 import type { LevelData } from '../level/types';
 import type { Game } from './game';
-import { lineSnag, onPad, raftDocked, settled } from './reel';
+import { lineSnag, onPad, raftDocked, settled, snagAdvice } from './reel';
 
 export interface Guidance {
   step: number; // 1..5 for the progress strip
@@ -513,6 +513,12 @@ function dyeGuidance(game: Game): Guidance {
     return g(5, '把布籃送下坡', '走到坡頂的布籃旁，按 F 把它送下去。');
   }
   if (!baffle) {
+    // Hooked and up on the rim before the baffle is down: the line scrapes, and the post is hidden.
+    if (r.hooked && onLedge && lineSnag(game))
+      return g(2, '缸沿擋住了身線', `直線會擦到缸沿（紅點處），拉不動。${snagAdvice(game)}`);
+    // Hooked anywhere else: E pulls the line (not the bridge) and the line won't reach the far side.
+    if (r.hooked)
+      return g(2, '先收回身線', `擋板還沒拉下，導柱看不到，身線現在用不上。${snagAdvice(game)}`);
     const b = bridge(1);
     if (b) return b;
     if (onLow) return g(1, '爬上缸沿台', '往右走到缸沿牆邊的梯子，會自動爬上去。');
@@ -525,7 +531,7 @@ function dyeGuidance(game: Game): Guidance {
         : g(3, '掛上身線', '走到風箱拉柄旁按 F，從腰間挑出紅線掛上去。');
     if (!r.wrapped) {
       if (onLedge && lineSnag(game))
-        return g(3, '線擦到缸沿', '直線會擦到缸沿（紅點處），拉不動。回低台，到導柱旁按 F 把線繞上去。');
+        return g(3, '線擦到缸沿', `直線會擦到缸沿（紅點處），拉不動。${snagAdvice(game)}回低台就看得到導柱。`);
       return g(3, '把身線繞上導柱', '往右走到缸沿牆邊的導柱旁，按 F 把紅線掛進柱頂的槽。');
     }
     if (onLow) return g(3, '爬上缸沿台', '往右走進梯子爬上缸沿台，身線會跟著。');
