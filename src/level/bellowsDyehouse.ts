@@ -104,6 +104,7 @@ export const bellowsDyehouse: LevelData = {
       fallBack: '風箱洩氣，對岸的兩層布落回去黏在一起。',
       retractBack: '沒扣住，風箱洩氣，兩層布又黏回去了。',
       retractKeep: '風箱仍扣著，兩層布撐開。',
+      wrap: '把紅線掛進導柱頂的槽裡。線從缸沿上方繞過去了，再爬上腳墊。',
     },
   },
   dye: {

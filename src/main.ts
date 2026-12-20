@@ -11,6 +11,12 @@ import { Hud } from './ui/hud';
 const STEP = 1 / 120;
 
 async function start() {
+  // index.html adds ?fresh= when it reloaded past a stale cached page; keep the address clean.
+  const url = new URL(location.href);
+  if (url.searchParams.has('fresh')) {
+    url.searchParams.delete('fresh');
+    history.replaceState(null, '', url.href);
+  }
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   const level = levelFromUrl(location.search);
   const game = new Game(level);
@@ -23,30 +29,6 @@ async function start() {
     `　機關：${assets.status.props}` +
     (level.critter ? `　線團鼠：${assets.status.companion}` : '') +
     `　布料材質：${assets.status.clothTexture}`;
-
-  let view: GameView;
-  try {
-    view = new GameView(canvas, level, assets);
-  } catch (e) {
-    document.getElementById('error')!.hidden = false;
-    console.error(e);
-    return;
-  }
-  view.closeup = new URLSearchParams(location.search).has('closeup');
-  const hud = new Hud(game, view);
-  const book = new Book(level);
-  const city = new CityMap(level);
-  /** Book and map are modal: the game does not step while either is open. */
-  const modalOpen = () => book.open || city.open;
-  /** Focus before a modal opened, given back when it closes. */
-  let focusBack: HTMLElement | null = null;
-
-  const resize = () => {
-    const r = canvas.getBoundingClientRect();
-    view.resize(r.width, r.height);
-  };
-  new ResizeObserver(resize).observe(canvas);
-  resize();
 
   // ---------- level navigation ----------
   // One compact select instead of a row of links, so the header stays on one line (✓ done, ✦ finds).
@@ -70,6 +52,34 @@ async function start() {
   document.body.classList.toggle('debug-assets', new URLSearchParams(location.search).has('debug'));
   document.body.classList.toggle('no-bridge', !!level.noBridge);
   picker.addEventListener('change', () => location.assign(picker.value));
+
+  const book = new Book(level);
+  const city = new CityMap(level);
+  let view: GameView;
+  try {
+    view = new GameView(canvas, level, assets);
+  } catch (e) {
+    document.getElementById('error')!.hidden = false;
+    console.error(e);
+    // No 3D: the level picker above still switches levels; keep the map and book usable too.
+    document.getElementById('map-toggle')!.addEventListener('click', () => (book.toggle(false), city.toggle()));
+    document.getElementById('book-toggle')!.addEventListener('click', () => (city.toggle(false), book.toggle()));
+    return;
+  }
+  view.closeup = new URLSearchParams(location.search).has('closeup');
+  const hud = new Hud(game, view);
+  /** Book and map are modal: the game does not step while either is open. */
+  const modalOpen = () => book.open || city.open;
+  /** Focus before a modal opened, given back when it closes. */
+  let focusBack: HTMLElement | null = null;
+
+  const resize = () => {
+    const r = canvas.getBoundingClientRect();
+    view.resize(r.width, r.height);
+  };
+  new ResizeObserver(resize).observe(canvas);
+  resize();
+
   const next = nextLevel(level);
   const nextButton = document.getElementById('next-level') as HTMLButtonElement;
   if (next) {
@@ -229,7 +239,8 @@ async function start() {
     const px = e.clientX - r.left;
     const py = e.clientY - r.top;
     const hit = view.pick(px, py);
-    if (hit) {
+    // The eyelet the cloth is already on: a click there (often the floor around it) walks instead.
+    if (hit && hit !== game.state.anchor) {
       act(hit === 'upper' ? 'thread-upper' : 'thread-lower');
       return;
     }

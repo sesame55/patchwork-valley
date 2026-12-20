@@ -59,6 +59,7 @@ function hookAndWrap(g: Game) {
   walkTo(g, R.post!.spot.x);
   expect(g.interact()).toBe(true);
   expect(g.state.reel.wrapped).toBe(true);
+  expect(g.state.notice).toContain('缸沿');
 }
 
 /** Wrapped line → ledge → two teeth from the pad → latched. */

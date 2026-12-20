@@ -5,6 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>世界從接縫打開｜舊被單谷</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect x=%224%22 y=%223%22 width=%228%22 height=%2210%22 rx=%221%22 fill=%22%238b3b2b%22/%3E%3Crect x=%222%22 y=%222%22 width=%2212%22 height=%222%22 fill=%22%23d0a26a%22/%3E%3Crect x=%222%22 y=%2212%22 width=%2212%22 height=%222%22 fill=%22%23d0a26a%22/%3E%3C/svg%3E" />
+    <script>
+      // Right after a deploy a cached page can point at old asset files that are gone. Reload once,
+      // bypassing that cached page (the "fresh" query stops a loop; main.ts removes it again).
+      addEventListener('error', function (e) {
+        var t = e.target, url = t && (t.src || t.href);
+        if (!url || !/\/assets\//.test(url) || /[?&]fresh=/.test(location.search)) return;
+        var u = new URL(location.href);
+        u.searchParams.set('fresh', Date.now());
+        location.replace(u.href);
+      }, true);
+    </script>
     <link rel="stylesheet" href="/src/style.css" />
     <link rel="stylesheet" href="/src/quilt.css" />
   </head>

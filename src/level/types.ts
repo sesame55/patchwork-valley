@@ -212,6 +212,9 @@ export interface LevelData {
       /** X with the mechanism unlatched but moved / latched. */
       retractBack: string;
       retractKeep: string;
+      /** F at the post (繞柱): wrapped, and unwrapped again. Generic text when omitted. */
+      wrap?: string;
+      unwrap?: string;
       /** Two-sided reels (padBack): after pulling to −teeth / +teeth, and after easing back to 0. */
       sides?: { back: string; front: string; middle: string; switchFirst: string };
     };

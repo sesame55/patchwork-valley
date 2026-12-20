@@ -264,8 +264,8 @@ export function reelAct(g: Game, it: Interaction): boolean {
       s.reel.wrapped = !s.reel.wrapped;
       g.say(
         s.reel.wrapped
-          ? '把紅線掛進導柱頂的槽裡。線從缸沿上方繞過去了，再爬上腳墊。'
-          : '從導柱解開紅線，線直直拉回拉柄。',
+          ? g.reelDef!.texts?.wrap ?? '把紅線掛進導柱頂的槽裡，線從上方繞過去了。'
+          : g.reelDef!.texts?.unwrap ?? '從導柱解開紅線，線直直拉回拉柄。',
       );
       return true;
     case 'reelCheck':

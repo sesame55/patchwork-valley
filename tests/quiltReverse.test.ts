@@ -144,6 +144,9 @@ describe('被單的另一面 · stage 1: right half-window over the post', () =>
     place(g, S1.post!.spot.x, TOP);
     expect(g.interact()).toBe(true);
     expect(g.state.reel.wrapped).toBe(true);
+    // Its own words, not the dyehouse's vat rim.
+    expect(g.state.notice).toContain('岸邊');
+    expect(g.state.notice).not.toContain('缸沿');
     place(g, mid(S1.pad), FLOOR);
     expect(lineSnag(g)).toBe(null);
   });
