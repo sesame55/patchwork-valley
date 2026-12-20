@@ -19,7 +19,9 @@ const FOLLOW_SPEED = 2.6;
 const yarnScale = (n: number) => 0.8 + 0.1 * n;
 /** Body line drawing in to the waist after X (the rewind clip is 1 s; the line goes first). */
 const REWIND_SECONDS = 0.5;
-const LOOK_AT = new THREE.Vector3(0, 1.75, 0);
+// Play camera centre. 2.3 (was 1.75): less empty cloth under the floors (lowest play height is the
+// river at 0 / level 8's half-window at −0.2), more room for roofs and the HUD on top.
+const LOOK_AT = new THREE.Vector3(0, 2.3, 0);
 const TILT = 0.24;
 const OBLIQUE_YAW = -0.42;
 const CLOSEUP_ZOOM = 5.5;
