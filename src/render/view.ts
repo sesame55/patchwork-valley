@@ -67,6 +67,10 @@ export class GameView {
   /** Levels 2–4: Codex's mechanism models following the placeholder parts. */
   private propsRoot?: THREE.Object3D;
   private patcherMixer?: THREE.AnimationMixer;
+  /** Levels 5–6 props: handle_tug (0.45 s, reel_handle only) played once per tooth pulled (H01 §15.11 I). */
+  private propsMixer?: THREE.AnimationMixer;
+  private handleTug?: THREE.AnimationAction;
+  private tugTeeth = 0;
   private patcherActions = new Map<string, THREE.AnimationAction>();
   /** Exploration critter model (threadtail): its own mixer, clips idle / hop / happy on its children. */
   private critterMixer?: THREE.AnimationMixer;
@@ -158,6 +162,13 @@ export class GameView {
           this.patcherActions.set(clip.name, this.patcherMixer.clipAction(clip));
         }
       }
+      const tug = assets.props.animations.find((c) => c.name === 'handle_tug');
+      if (tug && props.getObjectByName('reel_handle')) {
+        // Its own mixer on the props root, so it never touches reel_wheel / reel_pawl (bound below).
+        this.propsMixer = new THREE.AnimationMixer(props);
+        this.handleTug = this.propsMixer.clipAction(tug);
+        this.handleTug.setLoop(THREE.LoopOnce, 1);
+      }
       const rim = props.getObjectByName('eyelet_lower')?.children[0];
       if (rim instanceof THREE.Mesh && rim.material instanceof THREE.MeshStandardMaterial) {
         this.lowRim = rim.material.clone();
@@ -180,6 +191,18 @@ export class GameView {
         const node = props.getObjectByName(`curio_${id}`);
         if (!node) continue;
         props.updateWorldMatrix(true, true);
+        // Level 6's tag: a given spot on a given face (H01 §15.11 I), in that face's own frame.
+        const on = level.toggles?.find((t) => t.id === id)?.look?.labelOn;
+        const face = on && node.getObjectByName(on.node);
+        if (on && face) {
+          const fs = face.getWorldScale(new THREE.Vector3());
+          face.add(label);
+          label.position.set(...on.at);
+          label.rotation.set(0, 0, 0);
+          label.scale.set(1 / (fs.x || 1), 1 / (fs.y || 1), 1 / (fs.z || 1));
+          label.layers.set(0);
+          continue;
+        }
         const box = new THREE.Box3().setFromObject(node);
         const size = box.getSize(new THREE.Vector3());
         const at = new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y + size.y * 0.7, box.max.z + 0.01);
@@ -364,6 +387,7 @@ export class GameView {
     this.animateReel(game, k);
     this.animateCritter(game, dt);
     this.animatePatcher(game, dt);
+    this.updateHandleTug(game, dt);
 
     const R = L.rack;
     if (R && sc.rack && sc.pulley && sc.rackRope) {
@@ -843,6 +867,15 @@ export class GameView {
       this.endT = this.endingSeconds;
       this.endingSkipped = true;
     }
+  }
+
+  /** Levels 5–6 handle model: one tug each time a tooth is pulled or eased with the line hooked. */
+  private updateHandleTug(game: Game, dt: number): void {
+    if (!this.propsMixer || !this.handleTug) return;
+    const r = game.state.reel;
+    if (r.hooked && r.teeth !== this.tugTeeth) this.handleTug.reset().play();
+    this.tugTeeth = r.teeth;
+    this.propsMixer.update(dt);
   }
 
   /** 補丁匠 walks to the rack and leaves a spool; the station sign shows found patches; the trial cart. */

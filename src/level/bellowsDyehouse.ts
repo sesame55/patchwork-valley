@@ -159,7 +159,15 @@ export const bellowsDyehouse: LevelData = {
       curio: true,
       collect: 'dye-laundry-tag',
       visual: 'curio',
-      look: { shape: 'card', color: '#efe6d2', z: -0.5, appears: true },
+      // 「三號」 on the tag's face, right of the wooden clip (H01 §15.11 I).
+      look: {
+        shape: 'card',
+        color: '#efe6d2',
+        z: -0.5,
+        appears: true,
+        label: '三號',
+        labelOn: { node: 'tag_face', at: [0.018, 0, 0.009], width: 0.1 },
+      },
     },
     {
       // 探索: on the vat floor under the bridge/ramp; only lit (and seen) once the lining is flipped open.
@@ -175,7 +183,8 @@ export const bellowsDyehouse: LevelData = {
       curio: true,
       collect: 'dye-postage',
       visual: 'curio',
-      look: { shape: 'card', color: '#a8752a', z: -0.3 },
+      // Not there until the lining is flipped (H01 §15.11 I): seen-but-not-takeable read as a bug.
+      look: { shape: 'card', color: '#a8752a', z: -0.3, appears: true },
     },
   ],
   decor: [

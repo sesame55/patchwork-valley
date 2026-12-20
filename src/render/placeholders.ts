@@ -1218,7 +1218,7 @@ function buildToggles(
       main.add(glint);
       if (look.label) {
         // Lettering the model leaves out (view.ts moves it onto the model's node when there is one).
-        const label = textLabel(look.label, 0.24);
+        const label = textLabel(look.label, look.labelOn?.width ?? 0.24);
         label.position.set(0, 0.15, 0.012);
         label.userData.curioLabel = t.id;
         main.add(label);

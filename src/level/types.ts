@@ -405,6 +405,11 @@ export interface Toggle {
     glintZ?: number;
     /** Text drawn on the find's face (the model carries no lettering), e.g. a sign's words. */
     label?: string;
+    /**
+     * Where the label goes on the model (H01 §15.11 I): a child node of `curio_<id>`, the plate's
+     * centre in that node's local space and its width. Without it the label sits above the find's middle.
+     */
+    labelOn?: { node: string; at: [number, number, number]; width: number };
   };
   /** Doing this wins the level (level 6: sending the basket down the ramp). */
   wins?: boolean;
