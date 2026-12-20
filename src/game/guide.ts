@@ -229,7 +229,7 @@ function laundryLaneGuidance(game: Game): Guidance {
       title: '走出了雙層曬布巷',
       text:
         `按 R 重新開始。布夾修補：${seat ? '已完成' : template ? '撿到樣板，空夾座還沒補' : '未完成'}` +
-        (s.toggles.dyeThread && s.toggles.parcel ? '' : '　巷子裡還藏著別的東西（✦ 探索）。'),
+        (s.toggles.dyeThread && s.toggles.parcel && s.critter.found ? '' : '　巷子裡還藏著別的東西（✦ 探索）。'),
       hint: '',
       done,
     };

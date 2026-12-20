@@ -79,6 +79,26 @@ export const laundryLane: LevelData = {
     threadLower: '布改接到送布口的低扣眼，從中央架斜斜搭成一道坡。',
     win: '走出送布口。床單夾回高處，布橋墊鋪在護欄上，兩戶又能互送布了。',
   },
+  // 線團鼠 (H01 §15.5, piece 3): waits on the rack, slips down the stairs into the pit, then a gust
+  // blows it up onto the high drying deck (left of the sheet clip, right of the upper eyelet).
+  critter: {
+    id: 'lane-mouse',
+    name: '線團鼠',
+    label: '摸摸線團鼠',
+    spots: [
+      { x: -3.4, y: RACK_TOP },
+      { x: -0.1, y: PIT_TOP },
+      { x: 2.4, y: HIGH_TOP },
+    ],
+    trigger: 1.0,
+    z: -0.3,
+    flee: [
+      '線團鼠已經在中央架上等你了。一看到你，牠就順著台階溜進下方調整區。',
+      '一陣風吹過，線團鼠抓著紅線，被吹上了右上的曬布架。',
+    ],
+    doneText: '線團鼠在曬布架上扯著一段線，線上沾著鄰居家花布的顏色。你把它捲回牠背上的線團。',
+    yarn: { part: 3, line: '線被風吹上曬布架，染上了鄰居家的花色。' },
+  },
   toggles: [
     {
       id: 'sheet',

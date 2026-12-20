@@ -118,7 +118,7 @@ describe('雙層曬布巷 · exploration', () => {
   const parcel = L3.toggles!.find((t) => t.id === 'parcel')!;
 
   it('lists the dyed thread and the parcel as the level’s ✦ finds', () => {
-    expect(exploreItems(L3).map((i) => i.id)).toEqual(['lane-dye-thread', 'lane-parcel']);
+    expect(exploreItems(L3).map((i) => i.id)).toEqual(['lane-mouse', 'lane-dye-thread', 'lane-parcel']);
   });
 
   it('the dyed thread in the stair gap shows once the cloth is lifted off the stairs', () => {
