@@ -23,6 +23,8 @@ function sourceOf(id: string): { level: LevelData; text: string } | undefined {
     if (L.critter?.id === id) return { level: L, text: L.critter.doneText };
     const t = L.toggles?.find((t) => t.collect === id);
     if (t) return { level: L, text: t.doneText };
+    // Level 7's postmark comes from the sorting disc's upper loop, not a toggle.
+    if (L.sorter?.collect === id) return { level: L, text: '在倒掛郵局把布籃送上上層出口，繞一圈回來時籃邊多了一枚郵戳。' };
     // Level 2's sample is not a toggle (it hangs under the slack bridge).
     if (id === 'shop-sample' && L.sample) return { level: L, text: '在補丁工坊鬆垂的布橋凹處，取下一塊補丁樣片。' };
   }

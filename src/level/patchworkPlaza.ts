@@ -115,7 +115,7 @@ export const patchworkPlaza: LevelData = {
       label: '放倒承托板',
       spot: { x: 2.5, y: LOW_TOP, radius: 0.45 },
       adds: { minX: TRENCH.minX, maxX: TRENCH.maxX, top: LOW_TOP, bottom: 0.3, region: 'low', style: 'floor' },
-      doneText: '承托板倒下來，剛好卡進溝槽，軌道連成一線。',
+      doneText: '承托板倒下來，剛好卡進溝槽，軌道連成一線。板子原本靠著的溝壁露出一道縫，透出藍綠色的光。',
       badge: true,
       visual: 'board',
       art: { minX: TRENCH.minX, maxX: TRENCH.maxX, top: LOW_TOP + 1.2, bottom: LOW_TOP, z: -0.25 },
@@ -162,7 +162,8 @@ export const patchworkPlaza: LevelData = {
       curio: true,
       collect: 'plaza-river-stone',
       visual: 'curio',
-      look: { shape: 'bead', color: '#3f6f86', z: -0.3, appears: true },
+      // Partly behind the red cloth edge and the ring (H05 §11.4): the glint sits higher and further front.
+      look: { shape: 'bead', color: '#3f6f86', z: -0.3, appears: true, glintY: 0.55, glintZ: 0.3 },
     },
     {
       // 探索: the dock lamp lights up the hut door, where a corner of an old sign leans. Must be taken
@@ -179,7 +180,8 @@ export const patchworkPlaza: LevelData = {
       curio: true,
       collect: 'plaza-old-sign',
       visual: 'curio',
-      look: { shape: 'card', color: '#d9c7a3', z: -0.75 },
+      // The model has no lettering (H05 §11.4): the words are drawn by the program above the arrow.
+      look: { shape: 'card', color: '#d9c7a3', z: -0.75, label: '往襯裡．渡口' },
     },
   ],
   patcher: {

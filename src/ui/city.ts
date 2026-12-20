@@ -10,7 +10,7 @@ import type { LevelData } from '../level/types';
  * Completed segments are solid red, the rest beige dashes. A segment counts as done when the
  * level it leaves is finished. Reading only: opening the map never records progress, so picking
  * a level directly does not tick off the ones before it.
- * Stations 07 and 08 are named but not clickable until those levels exist.
+ * Stations whose levels don't exist yet are named (FUTURE, by station index) but not clickable.
  * Opened from the header button or M (mutually exclusive with the book; main.ts pauses the game).
  */
 
@@ -26,7 +26,7 @@ const LABEL_UP = 36;
 /** 04→05 turns along the right edge instead of crossing the boat. */
 const RIVER_X = 1490;
 /** Names of stations whose levels are not built yet (H01 §15.1). */
-const FUTURE = ['倒掛郵局', '被單的另一面'];
+const FUTURE: Record<number, string> = { 6: '倒掛郵局', 7: '被單的另一面' };
 
 const SVG = 'http://www.w3.org/2000/svg';
 const svg = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) => {
@@ -125,7 +125,7 @@ export class CityMap {
     el.style.left = `${(x / W) * 100}%`;
     el.style.top = `${((y - LABEL_UP) / H) * 100}%`;
     const name = document.createElement('b');
-    name.textContent = `${num} ${L ? L.name : FUTURE[i - LEVEL_ORDER.length] ?? ''}`;
+    name.textContent = `${num} ${L ? L.name : FUTURE[i] ?? ''}`;
     el.append(name);
     if (!L) {
       el.disabled = true;

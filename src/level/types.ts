@@ -156,6 +156,12 @@ export interface LevelData {
     handleAt: Vec2;
     /** Foot pad (白針腳墊): E/Q only work standing on it. */
     pad: Range & { y: number };
+    /**
+     * Level 7: a second pad that pulls the other way. Teeth then run from −teeth (this pad) to
+     * +teeth (`pad`); E on a pad pulls toward its side, Q always eases one tooth back toward 0, and
+     * switching sides needs the middle first. The check latches at either end.
+     */
+    padBack?: Range & { y: number };
     check: Spot;
     teeth: number;
     /** Line length from handle to waist (side-view XY, H01 §10: 3.6). */
@@ -185,6 +191,32 @@ export interface LevelData {
       /** X with the mechanism unlatched but moved / latched. */
       retractBack: string;
       retractKeep: string;
+      /** Two-sided reels (padBack): after pulling to −teeth / +teeth, and after easing back to 0. */
+      sides?: { back: string; front: string; middle: string; switchFirst: string };
+    };
+  };
+  /**
+   * Level 7 sorting disc (分揀盤). The basket waits on the tray; F there sends it once the rack is
+   * latched (bridge) and the reel is latched at an end. −teeth (padBack side) = upper outlet: the
+   * basket loops back to the tray and the first loop gives `collect`. +teeth = lower outlet: the basket
+   * goes through the exit door, which opens (unlocked). After that the basket can't be sent again.
+   */
+  sorter?: {
+    tray: Spot;
+    /** Visual: the disc behind the play plane, the tray's basket, the lower door the basket enters. */
+    disc: { x: number; y: number; z: number };
+    door: Vec2;
+    loopSeconds: number;
+    dropSeconds: number;
+    collect: string;
+    texts: {
+      place: string;
+      loopBack: string;
+      loopAgain: string;
+      delivered: string;
+      notLatched: string;
+      notSorted: string;
+      busy: string;
     };
   };
   /**
@@ -304,7 +336,18 @@ export interface Toggle {
    * 'curio' visual: a small find with a glint that shows once it can be taken.
    * `appears`: the find itself is not there until it can be taken (e.g. a parcel left later).
    */
-  look?: { shape: 'thimble' | 'box' | 'card' | 'button' | 'bead'; color: string; z: number; appears?: boolean };
+  look?: {
+    shape: 'thimble' | 'box' | 'card' | 'button' | 'bead';
+    color: string;
+    z: number;
+    appears?: boolean;
+    /** Glint height above the spot (default 0.28): raise it where cloth or props cover the find. */
+    glintY?: number;
+    /** Glint depth (default look.z + 0.1): bring it in front of whatever covers the find. */
+    glintZ?: number;
+    /** Text drawn on the find's face (the model carries no lettering), e.g. a sign's words. */
+    label?: string;
+  };
   /** Doing this wins the level (level 6: sending the basket down the ramp). */
   wins?: boolean;
   /** Ground added once done (e.g. a board laid over a trench). */

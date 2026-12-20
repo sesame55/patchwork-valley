@@ -128,6 +128,20 @@ TARGETS['bellows-dyehouse'] = {
   把布籃送下坡: spot('send'),
 };
 
+TARGETS['inverted-post'] = {
+  把布接到上扣眼: (L) => L.eyelets.upper,
+  扣住接籃架: check,
+  過橋扣住接籃架: check,
+  下到下層: at(-1.6, 0.42),
+  掛上身線: reelPoint('handle'),
+  選一個出口: (L) => L.reel && { x: (L.reel.pad.minX + L.reel.pad.maxX) / 2, y: L.reel.pad.y },
+  扣住分揀盤: reelPoint('check'),
+  改選下層: reelPoint('check'),
+  回到右平台: (L) => L.sorter?.tray,
+  放籃分揀: (L) => L.sorter?.tray,
+  走出歪窗門: exit,
+};
+
 const BUTTONS: Record<string, string> = {
   '1': 'btn-upper',
   '2': 'btn-lower',

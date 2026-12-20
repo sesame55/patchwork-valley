@@ -90,6 +90,11 @@ export interface GameState {
     gate: number;
     bellRung: number;
   };
+  /**
+   * Level 7 sorting disc: where the basket is ('tray', looping over the upper outlet, dropping through
+   * the lower one, or delivered), its route progress 0..1, loops made, and the postmark (first loop).
+   */
+  sorter: { basket: 'tray' | 'loop' | 'down' | 'delivered'; t: number; loops: number; postmark: boolean };
   /** Scripted climb up a return ladder (no collision while it runs). */
   climb: { t: number; from: Vec2; to: Vec2 } | null;
   /** Exploration critter: current spot, the spot it ran from, run progress 0..1, befriended. */
@@ -103,7 +108,8 @@ export interface GameState {
   player: Player;
 }
 
-export type InteractionId = 'cover' | 'check' | 'doorBar' | 'sample' | 'toggle' | 'hook' | 'reelCheck' | 'winder' | 'bell' | 'post' | 'critter';
+export type InteractionId =
+  | 'cover' | 'check' | 'doorBar' | 'sample' | 'toggle' | 'hook' | 'reelCheck' | 'winder' | 'bell' | 'post' | 'critter' | 'place';
 
 export interface Interaction {
   id: InteractionId;
@@ -119,6 +125,13 @@ export interface Interaction {
 
 const near = (p: Player, spot: Spot) =>
   p.grounded && !p.onCloth && Math.abs(p.y - spot.y) < 0.1 && Math.abs(p.x - spot.x) <= spot.radius;
+/**
+ * ✦ finds are small things picked up by hand: also from the cloth lying just over them (level 3's
+ * ramp sags onto the stair that holds the dyed thread), so the height check is looser.
+ */
+const CURIO_REACH_Y = 0.45;
+const nearCurio = (p: Player, spot: Spot) =>
+  p.grounded && Math.abs(p.y - spot.y) < CURIO_REACH_Y && Math.abs(p.x - spot.x) <= spot.radius;
 
 export class Game {
   state!: GameState;
@@ -162,6 +175,7 @@ export class Game {
         gate: 0,
         bellRung: -10,
       },
+      sorter: { basket: 'tray', t: 0, loops: 0, postmark: false },
       climb: null,
       critter: { at: 0, from: 0, t: 1, found: false },
       fails: 0,
@@ -457,8 +471,19 @@ export class Game {
         out.push({ id: 'critter', label: C.label, ready: true, reason: '', distance: Math.abs(p.x - c.x) });
     }
     out.push(...reelInteractions(this));
+    const SO = L.sorter;
+    if (SO && s.sorter.basket !== 'delivered' && near(p, SO.tray)) {
+      const sorted = s.reel.latched && Math.abs(s.reel.teeth) >= (L.reel?.teeth ?? 1);
+      out.push({
+        id: 'place',
+        label: '把布籃放上接籃架',
+        ready: s.sorter.basket === 'tray' && s.latched && sorted,
+        reason: s.sorter.basket !== 'tray' ? SO.texts.busy : !s.latched ? SO.texts.notLatched : SO.texts.notSorted,
+        distance: Math.abs(p.x - SO.tray.x),
+      });
+    }
     for (const t of L.toggles ?? []) {
-      if (s.toggles[t.id] || !near(p, t.spot)) continue;
+      if (s.toggles[t.id] || !(t.curio ? nearCurio(p, t.spot) : near(p, t.spot))) continue;
       const receive = L.delivery?.receive === t.id;
       const ready = (!t.needs || s.toggles[t.needs]) && (!receive || s.delivered) && toggleReady(this, t);
       out.push({
@@ -515,6 +540,11 @@ export class Game {
         s.critter.found = true;
         this.say(this.level.critter!.doneText);
         return true;
+      case 'place':
+        s.sorter.basket = s.reel.teeth < 0 ? 'loop' : 'down';
+        s.sorter.t = 0;
+        this.say(this.level.sorter!.texts.place);
+        return true;
       default:
         return reelAct(this, it);
     }
@@ -526,6 +556,29 @@ export class Game {
     if (s.cartStarted) return '布籃還在路上，等它升到收件台。';
     const miss = this.deliveryMissing();
     return `收件台還是空的。小車停在左站：${miss.join('、')}。`;
+  }
+
+  /** Level 7: the basket rides the sorting disc's route; the upper loop returns it, the lower opens the door. */
+  private sorterStep(dt: number): void {
+    const SO = this.level.sorter;
+    const so = this.state.sorter;
+    if (!SO || (so.basket !== 'loop' && so.basket !== 'down')) return;
+    so.t = Math.min(1, so.t + dt / (so.basket === 'loop' ? SO.loopSeconds : SO.dropSeconds));
+    if (so.t < 1) return;
+    so.t = 0;
+    if (so.basket === 'loop') {
+      so.basket = 'tray';
+      so.loops++;
+      // A wrong route twice never gives a second postmark.
+      if (!so.postmark) {
+        so.postmark = true;
+        this.say(SO.texts.loopBack);
+      } else this.say(SO.texts.loopAgain);
+    } else {
+      so.basket = 'delivered';
+      this.state.unlocked = true;
+      this.say(SO.texts.delivered);
+    }
   }
 
   /** The critter scurries one spot ahead whenever the player gets close (until its last spot). */
@@ -706,6 +759,7 @@ export class Game {
 
     // Level 5: teeth and raft move first, carrying whoever stands on the raft.
     reelStep(this, dt);
+    this.sorterStep(dt);
 
     // Horizontal motion.
     const move = s.won ? 0 : Math.sign(input.move);

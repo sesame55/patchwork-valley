@@ -139,7 +139,8 @@ export const laundryLane: LevelData = {
       curio: true,
       collect: 'lane-dye-thread',
       visual: 'curio',
-      look: { shape: 'bead', color: '#7a3b5a', z: 0.25 },
+      // The ramp sags over this stair: the glint floats above the cloth, in front of it (H04 §11.4).
+      look: { shape: 'bead', color: '#7a3b5a', z: 0.25, glintY: 0.75, glintZ: 0.75 },
     },
     {
       // 探索: once both gates are cleared the neighbour leaves a parcel at their door on the low path.

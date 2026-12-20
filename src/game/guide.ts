@@ -19,6 +19,7 @@ const LANE_STEPS = ['上中央架', '夾起床單', '鋪布橋墊', '走出送�
 const PLAZA_STEPS = ['抬架扣架', '翻開掛布', '補上軌道', '啟動收件台', '領收布籃'];
 const FERRY_STEPS = ['掛上身線', '拉筏靠岸', '扣住送籃', '乘筏過河', '交給染坊'];
 const DYE_STEPS = ['搭橋過缸', '翻下擋板', '繞柱拉風箱', '翻內襯接坡', '送籃下坡'];
+const POST_STEPS = ['抬架扣架', '牽線選出口', '扣住分揀盤', '放籃分揀', '走出歪窗門'];
 
 export function stepsFor(level: LevelData): string[] {
   switch (level.id) {
@@ -32,6 +33,8 @@ export function stepsFor(level: LevelData): string[] {
       return FERRY_STEPS;
     case 'bellows-dyehouse':
       return DYE_STEPS;
+    case 'inverted-post':
+      return POST_STEPS;
     default:
       return STEPS;
   }
@@ -49,6 +52,8 @@ export function guidance(game: Game): Guidance {
       return ferryGuidance(game);
     case 'bellows-dyehouse':
       return dyeGuidance(game);
+    case 'inverted-post':
+      return postGuidance(game);
     default:
       return oldSheetGuidance(game);
   }
@@ -64,6 +69,11 @@ function interactionHint(game: Game): string {
   if (it.id === 'reelCheck') return game.level.reel?.texts?.notReady ?? '渡筏還沒靠岸';
   if (it.id === 'post') return game.state.reel.hooked ? '直線會穿過缸沿' : '先掛上身線';
   if (it.id === 'cover') return '兩層布還黏著';
+  if (it.id === 'place') {
+    const s = game.state;
+    if (s.sorter.basket !== 'tray') return '布籃還在分揀盤上';
+    return s.latched ? '分揀盤還沒扣住' : '接籃架還沒扣住';
+  }
   if (it.id === 'winder') return '先按 X 收回身線';
   if (it.id === 'bell') return game.state.reel.hooked ? '先按 X 收回身線' : '';
   if (it.id === 'toggle') {
@@ -285,7 +295,14 @@ function plazaGuidance(game: Game): Guidance {
   const board = !!s.toggles.board;
   const station = !!s.toggles.station;
   const done = [s.latched, s.flipped, board, station, s.won];
-  const hint = interactionHint(game) || (p.onCloth && game.slack ? '布太鬆了，按 E 收線' : '');
+  // ✦ The river stone sits partly behind the cloth edge: once the board is down, point at the crack
+  // from anywhere in the yard, not only within pick-up reach (H05 §11.4).
+  const stone = game.toggle('riverStone');
+  const stoneNote =
+    stone && board && !s.toggles.riverStone && game.region() === 'yard' && Math.abs(p.x - stone.spot.x) < 1.6
+      ? '溝壁的縫在發光'
+      : '';
+  const hint = interactionHint(game) || (p.onCloth && game.slack ? '布太鬆了，按 E 收線' : stoneNote);
   const g = (step: number, title: string, text: string): Guidance => ({ step, title, text, hint, done });
   const top = region === 'safe' || region === 'dock' || (region === 'air' && p.y > 2.95 && p.x > 0.6);
   const yard = region === 'yard' || (region === 'cloth' && s.anchor === 'lower' && p.x > 0.8);
@@ -451,6 +468,85 @@ function ferryGuidance(game: Game): Guidance {
     `站穩，按 E 把渡筏拉近一格（${r.teeth}/${R.teeth}）。` +
       (ripple && r.teeth === 1 ? '渡筏停在河中央時，腳墊旁伸出一塊拓印板，可以按 F 拓下波紋。' : ''),
   );
+}
+
+/**
+ * Level 7: lift and latch the basket rack with the bridge, turn the sorting disc with the body line on
+ * the lower floor (left pad = upper outlet, right pad = lower outlet) and latch it, send the basket from
+ * the tray. The upper loop brings it back with a postmark; the lower outlet opens the crooked-window door.
+ * Either order works: the rack first or the disc first.
+ */
+function postGuidance(game: Game): Guidance {
+  const s = game.state;
+  const p = s.player;
+  const r = s.reel;
+  const so = s.sorter;
+  const region = game.region();
+  const lowerSet = r.latched && r.teeth > 0;
+  const done = [s.latched, r.teeth > 0 || lowerSet, lowerSet, so.basket === 'delivered', s.won];
+  const hint = interactionHint(game) || (p.onCloth && game.slack ? '布太鬆了，按 E 收線' : '');
+  const g = (step: number, title: string, text: string): Guidance => ({ step, title, text, hint, done });
+  const signNote = game.toggle('sign') && !s.toggles.sign ? '不確定走哪邊，可以先翻看左岸的路牌。' : '';
+  const below = region === 'valley' || (region === 'air' && p.y < 1.9);
+  const onTop = region === 'right' || (region === 'cloth' && s.anchor === 'upper');
+
+  if (s.won)
+    return {
+      step: 6,
+      title: '走出了倒掛郵局',
+      text:
+        `按 R 重新開始。繞圈郵戳：${so.postmark ? '已取得' : '未取得（把布籃送上上層出口試試看）'}` +
+        (s.toggles.chuteLetter && s.toggles.homeLetter ? '' : '　郵局還藏著別的東西（✦ 探索）。'),
+      hint: '',
+    };
+  if (so.basket === 'delivered')
+    return below
+      ? g(5, '走出歪窗門', '歪窗小門打開了。往右走出郵局。')
+      : g(5, '下到下層', '布籃已經送進歪窗小門。從右平台左緣跳下下層，往右走出郵局。');
+  if (so.basket === 'loop') return g(4, '布籃繞上層', '布籃正從上層出口繞過空郵袋回收架，等它回到托盤。');
+  if (so.basket === 'down') return g(4, '布籃送往下層', '布籃正從下層出口滑向歪窗小門。');
+
+  // The body line comes first whenever it is hooked: it can only be used on the lower floor.
+  if (r.hooked) {
+    if (r.latched)
+      return g(
+        3,
+        '收回身線',
+        s.latched
+          ? '分揀盤扣住了。按 X 收回身線，爬郵袋堆回左岸，過橋到右平台的托盤放籃。'
+          : '分揀盤扣住了。按 X 收回身線，再用布橋把接籃架抬到頂扣住。',
+      );
+    if (r.teeth > 0) return g(3, '扣住分揀盤', '窗口露出歪窗，盤子轉向下層了。到拉柄右邊的止回扣按 F 扣住。');
+    if (r.teeth < 0)
+      return g(
+        3,
+        '分揀盤轉向上層',
+        `窗口露出空郵袋：這是上層回收架。要送回家，按 Q 退回中間，到右邊腳墊再拉；想先試試上層，也可以直接扣住。${signNote}`,
+      );
+    return g(2, '選一個出口', `站上右邊腳墊按 E，盤子轉向下層（歪窗）；左邊腳墊轉向上層（空郵袋回收架）。${signNote}`);
+  }
+
+  if (!s.latched) {
+    if (s.anchor !== 'upper') return g(1, '把布接到上扣眼', '按 1，布會從左岸跨到右平台。收緊後，滑輪會把接籃架抬起來。');
+    if (game.slack || s.tension < STIFF)
+      return g(1, '收緊布橋', '按 E 收線到 60% 以上，滑輪會把接籃架拉到頂。');
+    return onTop
+      ? g(1, '扣住接籃架', '到右平台接籃架左邊的止回扣按 F。扣住後拆線，架子也會留在高處。')
+      : g(1, '過橋扣住接籃架', '走過布橋到右平台，在接籃架左邊的止回扣按 F。');
+  }
+
+  if (!r.latched) {
+    if (below) return g(2, '掛上身線', `到分揀盤正下方的拉柄按 F，掛上身線。${signNote}`);
+    return g(2, '下到下層', '分揀盤在下層。從左岸邊緣跳下去，或按 2 接成坡道走下去；回來時爬郵袋堆。');
+  }
+
+  if (r.teeth < 0 && so.postmark)
+    return g(3, '改選下層', '上層只會繞回托盤。到下層的止回扣按 F 解扣，再掛身線改拉右邊腳墊。');
+  if (!onTop) {
+    const bridge = s.anchor === 'upper' && !game.slack ? '走過布橋' : '按 1 搭橋、按 E 收緊，再走過去';
+    return g(4, '回到右平台', region === 'left' ? `${bridge}，到右平台的托盤。` : `爬郵袋堆回左岸，${bridge}，到右平台的托盤。`);
+  }
+  return g(4, '放籃分揀', '接籃架和分揀盤都扣住了。到托盤旁按 F 把布籃放上接籃架。');
 }
 
 /**

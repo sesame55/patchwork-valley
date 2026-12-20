@@ -103,7 +103,7 @@ export class Hud {
         exitBadge.before(span);
         return b;
       };
-      this.reelBadges = { line: make('身線'), raft: make(L.ferry ? '渡筏' : '風箱') };
+      this.reelBadges = { line: make('身線'), raft: make(L.ferry ? '渡筏' : L.sorter ? '分揀盤' : '風箱') };
     }
     if (L.noBridge) {
       // H01 §10: this level has no cloth bridge — the line is the body line instead.
@@ -176,6 +176,7 @@ export class Hud {
       g.level.reel?.blocks && s.reel.hooked ? !!lineSnag(g) : false,
       g.level.reel && s.reel.hooked ? Math.round(lineLength(g) * 10) : 0,
       g.level.ferry ? Math.round(s.ferry.raftX * 4) : 0,
+      s.sorter.basket, s.sorter.loops,
     ].join('|');
     if (key === this.key) return;
     this.key = key;
@@ -306,6 +307,7 @@ export class Hud {
         (g.toggle('ticket') ? `　舊布票：${s.toggles.ticket ? '已翻看' : '未翻看'}` : '') +
         (g.toggle('ripple') ? `　波紋拓印：${s.toggles.ripple ? '已拓下' : '未拓下'}` : '') +
         (g.toggle('stamp') ? `　回郵章拓印：${s.toggles.stamp ? '已拓下' : '未拓下'}` : '') +
+        (g.level.sorter ? `　繞圈郵戳：${s.sorter.postmark || loadProgress().found.includes(g.level.sorter.collect) ? '已取得' : '未取得'}` : '') +
         this.exploreLine();
     }
     const board = $('patch-board');
@@ -383,6 +385,16 @@ export class Hud {
       line.textContent = '未牽線';
       line.className = 'dim';
     }
+    if (g.level.sorter) {
+      // Level 7: which outlet the disc points at, then where the basket is.
+      const way = s.reel.teeth < 0 ? '上層' : s.reel.teeth > 0 ? '下層' : '中間';
+      raft.textContent = s.reel.latched ? `${way}・已扣住` : way;
+      raft.className = s.reel.latched ? '' : s.reel.teeth ? 'dim' : 'warn';
+      const b = s.sorter.basket;
+      exit.textContent = b === 'delivered' ? '已送往歪窗' : b === 'tray' ? '在托盤' : '分揀中';
+      exit.className = b === 'tray' ? 'warn' : '';
+      return;
+    }
     if (!g.level.ferry) {
       raft.textContent = s.reel.latched ? '已扣住' : `${s.reel.teeth}/${R.teeth} 齒`;
       raft.className = s.reel.latched ? '' : s.reel.teeth ? 'dim' : 'warn';
@@ -427,6 +439,7 @@ export class Hud {
     if (s.sample) record('found', 'shop-sample');
     for (const t of g.level.toggles ?? []) if (t.collect && s.toggles[t.id]) record('found', t.collect);
     if (g.level.critter && s.critter.found) record('found', g.level.critter.id);
+    if (g.level.sorter && s.sorter.postmark) record('found', g.level.sorter.collect);
   }
 
   /** Plaza ending: one cell per collectible from the whole chapter, found or missing. */

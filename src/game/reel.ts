@@ -80,11 +80,20 @@ export function lineSnag(g: Game, wrapped = g.state.reel.wrapped): (Vec2 & { nam
   return null;
 }
 
-export function onPad(g: Game): boolean {
+/** Which pad the player stands on: 1 = `pad`, −1 = `padBack` (level 7), 0 = neither. */
+export function padSide(g: Game): 1 | -1 | 0 {
   const R = g.level.reel;
   const p = g.state.player;
-  if (!R || !p.grounded || p.onCloth) return false;
-  return Math.abs(p.y - R.pad.y) < 0.05 && p.x >= R.pad.minX && p.x <= R.pad.maxX;
+  if (!R || !p.grounded || p.onCloth) return 0;
+  const on = (pad: { minX: number; maxX: number; y: number }) =>
+    Math.abs(p.y - pad.y) < 0.05 && p.x >= pad.minX && p.x <= pad.maxX;
+  if (on(R.pad)) return 1;
+  if (R.padBack && on(R.padBack)) return -1;
+  return 0;
+}
+
+export function onPad(g: Game): boolean {
+  return padSide(g) !== 0;
 }
 
 /** The reel has reached its target tooth (no tooth in progress). */
@@ -169,12 +178,18 @@ export function reelInteractions(g: Game): Interaction[] {
   }
   if (near(R.check.x, R.check.y, R.check.radius)) {
     const latched = s.reel.latched;
-    const ready = latched ? !s.ferry.riding : s.reel.teeth >= R.teeth && settled(g);
+    // Level 7: never let go of the disc while the basket is on its way.
+    const moving = s.sorter.basket === 'loop' || s.sorter.basket === 'down';
+    const ready = latched ? !s.ferry.riding && !moving : Math.abs(s.reel.teeth) >= R.teeth && settled(g);
     out.push({
       id: 'reelCheck',
       label: latched ? '解開止回扣' : '扣住止回扣',
       ready,
-      reason: `${R.texts?.notReady ?? '渡筏還沒靠岸'}（${s.reel.teeth}/${R.teeth} 齒）。站上白針腳墊按 E 再拉。`,
+      reason: latched
+        ? '布籃還在分揀盤上，等它停下來再解扣。'
+        : R.padBack
+          ? `${R.texts?.notReady ?? '分揀盤還在中間'}。站上左右任一塊腳墊按 E。`
+          : `${R.texts?.notReady ?? '渡筏還沒靠岸'}（${s.reel.teeth}/${R.teeth} 齒）。站上白針腳墊按 E 再拉。`,
       // H01 §10: the current task's latch wins over the handle when both are in reach.
       distance: Math.abs(p.x - R.check.x) - 0.05,
     });
@@ -301,8 +316,18 @@ export function reelPull(g: Game, delta: number): boolean {
   if (!onPad(g)) {
     const p = s.player;
     const bridgeNote = g.level.noBridge ? '' : '要收放布橋，先按 X 收回身線。';
-    g.say((p.x > R.pad.maxX ? '往左退到白針腳墊上，才拉得動。' : '站回白針腳墊上，才拉得動。') + bridgeNote);
-    return false;
+    if (R.padBack && delta < 0 && s.reel.teeth !== 0 && !s.reel.latched) {
+      // Easing back toward the middle works from anywhere, like letting go of the line a little.
+    } else {
+      g.say(
+        (R.padBack
+          ? '站上分揀盤左邊或右邊的腳墊，才拉得動：左邊轉向上層，右邊轉向下層。'
+          : p.x > R.pad.maxX
+            ? '往左退到白針腳墊上，才拉得動。'
+            : '站回白針腳墊上，才拉得動。') + bridgeNote,
+      );
+      return false;
+    }
   }
   if (!settled(g)) return false; // a tooth is still moving: ignore repeats
   const snag = lineSnag(g);
@@ -310,6 +335,7 @@ export function reelPull(g: Game, delta: number): boolean {
     g.say(`線擦到${snag.name}（紅點處），拉不動。${snagAdvice(g)}`);
     return false;
   }
+  if (R.padBack) return reelPullTwoSided(g, delta);
   const T = R.texts;
   if (delta > 0) {
     if (s.reel.teeth >= R.teeth) {
@@ -338,6 +364,39 @@ export function reelPull(g: Game, delta: number): boolean {
   s.reel.teeth--;
   if (T) g.say(T.back[s.reel.teeth] ?? '');
   else g.say(s.reel.teeth === 0 ? '退回一格，渡筏回到對岸。' : '退回一格，渡筏停在河中央。');
+  return true;
+}
+
+/** Level 7: E pulls toward the pad's own side, Q eases one tooth back toward the middle. */
+function reelPullTwoSided(g: Game, delta: number): boolean {
+  const s = g.state;
+  const R = g.level.reel!;
+  const S = R.texts?.sides;
+  if (s.reel.latched) {
+    g.say('分揀盤扣住了，拉不動。要換邊，先在止回扣按 F 解扣。');
+    return false;
+  }
+  if (delta > 0) {
+    const side = padSide(g);
+    if (s.reel.teeth * side < 0) {
+      g.say(S?.switchFirst ?? '盤子轉向另一邊了。先按 Q 退回中間，再換這邊拉。');
+      return false;
+    }
+    if (Math.abs(s.reel.teeth) >= R.teeth) {
+      g.say(R.texts?.full ?? '拉到底了。到止回扣按 F 扣住。');
+      return false;
+    }
+    s.reel.teeth += side;
+    s.player.lean = 1;
+    g.say((side < 0 ? S?.back : S?.front) ?? '');
+    return true;
+  }
+  if (s.reel.teeth === 0) {
+    g.say('分揀盤已經在中間了。');
+    return false;
+  }
+  s.reel.teeth -= Math.sign(s.reel.teeth);
+  g.say(s.reel.teeth === 0 ? (S?.middle ?? '退回中間。') : '');
   return true;
 }
 

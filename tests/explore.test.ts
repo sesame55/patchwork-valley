@@ -133,6 +133,20 @@ describe('雙層曬布巷 · exploration', () => {
     expect(g.state.toggles.dyeThread).toBe(true);
   });
 
+  it('the dyed thread can be picked up standing on the ramp that sags over the stair', () => {
+    const g = new Game(L3);
+    g.thread('lower');
+    tick(g, 1.5);
+    // On the cloth just above the stair (H04 §11.4: the ramp covers it).
+    Object.assign(g.state.player, { x: thread.spot.x, y: thread.spot.y + 0.3, vx: 0, vy: 0, grounded: true, onCloth: true });
+    expect(g.interactions().some((i) => i.toggle === 'dyeThread' && i.ready)).toBe(true);
+    // Still not while the cloth hangs over the stairs.
+    g.cut();
+    tick(g, 1.5);
+    Object.assign(g.state.player, { x: thread.spot.x, y: thread.spot.y, vx: 0, vy: 0, grounded: true, onCloth: false });
+    expect(g.interactions().find((i) => i.toggle === 'dyeThread')?.ready).toBe(false);
+  });
+
   it('the neighbour’s parcel is there only after the way is open', () => {
     const g = new Game(L3);
     place(g, parcel.spot.x, parcel.spot.y);

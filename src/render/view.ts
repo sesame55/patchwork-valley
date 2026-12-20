@@ -133,6 +133,21 @@ export class GameView {
         return !props.getObjectByName('station_sign');
       });
       hidePlaceholders(this.scenery, keep);
+      // Lettering for ✦ finds whose model has none (level 4's old sign): ride on the model's node,
+      // above its middle and just in front of its face, so it follows the tilt and hides with it.
+      for (const [id, label] of Object.entries(this.scenery.curioLabels)) {
+        const node = props.getObjectByName(`curio_${id}`);
+        if (!node) continue;
+        props.updateWorldMatrix(true, true);
+        const box = new THREE.Box3().setFromObject(node);
+        const size = box.getSize(new THREE.Vector3());
+        const at = new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y + size.y * 0.7, box.max.z + 0.01);
+        const scale = node.getWorldScale(new THREE.Vector3());
+        node.add(label);
+        label.position.copy(node.worldToLocal(at));
+        label.scale.set(1 / (scale.x || 1), 1 / (scale.y || 1), 1 / (scale.z || 1));
+        label.layers.set(0);
+      }
       // The critter model replaces the whole placeholder mouse, its white tail line included
       // (hidePlaceholders keeps lines inside props for the shared pull cords).
       const critter = props.getObjectByName('critter');
@@ -148,7 +163,8 @@ export class GameView {
       }
       for (const gltf of [assets.scene, assets.props])
         gltf.scene.traverse((o) => {
-          if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
+          // Text plates are see-through: no square shadow.
+          if ((o as THREE.Mesh).isMesh && !o.userData.curioLabel) o.castShadow = o.receiveShadow = true;
         });
       this.scene.add(assets.scene.scene, assets.props.scene);
       this.binding = new ModelBinding(assets.props.scene, this.scenery, level);
@@ -454,6 +470,38 @@ export class GameView {
     // Baffle lies back into the depth (not sideways over the player); visual only, no collision.
     if (sc.dyeBaffle) sc.dyeBaffle.rotation.x = (-Math.PI / 2) * (s.toggleAnim.baffle ?? 0);
 
+    // Level 7: the pointer swings up-left (upper outlet) or down-right (lower); the window shows where.
+    const SO = L.sorter;
+    if (SO) {
+      const a = s.reel.anim;
+      if (sc.sorterPointer) sc.sorterPointer.rotation.z = a < 0 ? (-a * Math.PI) / 4 : (-a * 3 * Math.PI) / 4;
+      if (sc.sorterIcons) {
+        sc.sorterIcons.bag.visible = a < -0.5;
+        sc.sorterIcons.window.visible = a > 0.5;
+      }
+      const b = sc.sorterBasket;
+      if (b) {
+        const so = s.sorter;
+        const d = SO.disc;
+        const tray = new THREE.Vector3(SO.tray.x, SO.tray.y + 0.05, -0.55);
+        const inlet = new THREE.Vector3((R.pad.maxX + SO.tray.x) / 2, SO.tray.y + 1.1, -0.7);
+        const hub = new THREE.Vector3(d.x, d.y, d.z + 0.3);
+        const route =
+          so.basket === 'loop'
+            ? [tray, inlet, hub, new THREE.Vector3(d.x - 1.5, d.y + 1.2, d.z), new THREE.Vector3(d.x, d.y + 2.4, d.z), tray]
+            : [tray, inlet, hub, new THREE.Vector3(SO.door.x - 0.4, SO.door.y + 0.35, d.z + 0.3), new THREE.Vector3(SO.door.x, SO.door.y + 0.2, -0.3)];
+        b.visible = so.basket !== 'delivered';
+        if (so.basket === 'loop' || so.basket === 'down') {
+          // Even speed along the polyline.
+          const lens = route.slice(1).map((p, i) => p.distanceTo(route[i]));
+          let left = so.t * lens.reduce((x, y) => x + y, 0);
+          let i = 0;
+          while (i < lens.length - 1 && left > lens[i]) left -= lens[i++];
+          b.position.lerpVectors(route[i], route[i + 1], Math.min(1, left / (lens[i] || 1)));
+        } else b.position.copy(tray);
+      }
+    }
+
     const F = L.ferry;
     if (!F) return;
     const f = s.ferry;
@@ -624,7 +672,7 @@ export class GameView {
           if (extra) {
             extra.visible = ready;
             extra.rotation.y = s.time * 3;
-            extra.position.y = 0.28 + Math.sin(s.time * 3) * 0.03;
+            extra.position.y = (t.look?.glintY ?? 0.28) + Math.sin(s.time * 3) * 0.03;
           }
           break;
         }

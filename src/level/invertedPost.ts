@@ -1,0 +1,171 @@
+import type { LevelData } from './types';
+
+/**
+ * Level 7 · 倒掛郵局 (H01 §11), greybox. The post office hangs under the patch shop's floor, so its
+ * layout mirrors level 2: a left bank and a thin right platform at Y 2.5, and one lower floor at
+ * Y 0.42 that runs under the platform to the crooked-window door (exit).
+ *
+ *  - The bridge (1) lifts the 接籃架 through a pulley; F at its check latches it (cut the line and it
+ *    stays up). The basket waits on the tray beside it.
+ *  - On the lower floor the body line turns the 分揀盤: the left pad pulls it to the upper outlet
+ *    (empty mailbag rack), the right pad to the lower outlet (the crooked window). One tooth each way,
+ *    Q eases back to the middle, F at the check latches it.
+ *  - With both latched, F at the tray sends the basket. Upper: it loops back to the tray with a
+ *    postmark (first time only); unlatch and choose again. Lower: it goes through the door, which opens.
+ *  - The mailbags by the left wall are a return ladder from the lower floor up to the left bank.
+ *  - Optional: the route sign on the left bank shows which outlet has the crooked window.
+ */
+
+const TOP = 2.5;
+const FLOOR = 0.42;
+const PLATFORM_BOTTOM = 2.2;
+
+export const invertedPost: LevelData = {
+  id: 'inverted-post',
+  name: '倒掛郵局',
+  kicker: '第二章 · 第七段 · 倒掛郵局（灰盒）',
+  usesAssetManifest: false,
+  solids: [
+    { minX: -6.4, maxX: -2.05, top: TOP, bottom: -1.2, region: 'left', style: 'bank' },
+    { minX: 2.05, maxX: 5.8, top: TOP, bottom: PLATFORM_BOTTOM, region: 'right', style: 'platform' },
+    { minX: -2.05, maxX: 5.8, top: FLOOR, bottom: -1.2, region: 'valley', style: 'floor' },
+    { minX: 5.8, maxX: 6.4, top: 3.9, bottom: -1.2, style: 'wall' },
+  ],
+  bounds: { minX: -5.6, maxX: 5.62 },
+  depth: { back: -1.4, front: 0.7 },
+  spawn: { x: -4.8, y: TOP },
+  cloth: {
+    root: { x: -2.06, y: TOP },
+    hangEnd: { x: -1.72, y: 0.78 },
+    width: 0.9,
+    thickness: 0.05,
+  },
+  eyelets: {
+    upper: { x: 2.06, y: TOP },
+    lower: { x: 1.99, y: 0.5 },
+  },
+  exit: {
+    x: 5.3,
+    y: FLOOR,
+    region: 'valley',
+    halfWidth: 0.35,
+    // The crooked-window door under the platform; opens when the basket goes through it.
+    gate: { minX: 4.2, maxX: 4.8, top: PLATFORM_BOTTOM, bottom: FLOOR, style: 'wall' },
+  },
+  lines: {
+    winTitle: '布籃送往歪窗',
+    winLine: '分揀盤轉向下層，布籃鑽進畫著歪窗的小門。下一站是被單的另一面。',
+    anchors: ['右平台上扣眼（布橋）', '下層低扣眼（坡道）', '只縫左岸（垂下）'],
+    threadLower: '布接到下層的低扣眼，從左岸斜斜搭成一道坡，可以走下去。',
+    win: '穿過歪窗小門。布籃已經先一步往谷底支線去了。',
+  },
+  ladders: [
+    // 郵袋堆: mailbags piled against the left wall, climbed back up to the left bank.
+    { x: -2.05, y: FLOOR, reach: 0.4, dir: -1, top: { x: -2.5, y: TOP } },
+  ],
+  rack: {
+    name: '接籃架',
+    check: { x: 2.75, y: TOP, radius: 0.4 },
+    minX: 2.45,
+    maxX: 3.35,
+    restY: TOP,
+    lift: 1.0,
+    z: -0.55,
+    pulley: { x: 2.25, y: 4.0, z: -0.55 },
+  },
+  reel: {
+    handle: { x: 0.6, y: FLOOR, radius: 0.35 },
+    handleAt: { x: 0.6, y: FLOOR + 0.42 },
+    // Right pad: lower outlet (toward the crooked window). Left pad: upper outlet (mailbag rack).
+    pad: { minX: 2.3, maxX: 2.9, y: FLOOR },
+    // Kept clear of the mailbag ladder trigger (−2.05…−1.65).
+    padBack: { minX: -1.5, maxX: -0.9, y: FLOOR },
+    check: { x: 1.4, y: FLOOR, radius: 0.2 },
+    teeth: 1,
+    maxLength: 3.6,
+    toothSeconds: 0.4,
+    texts: {
+      hook: '從腹側挑出紅線頭，掛上分揀盤的拉柄。左邊腳墊把盤子轉向上層，右邊腳墊轉向下層。',
+      teeth: [],
+      back: [],
+      notReady: '分揀盤還停在中間',
+      full: '盤子轉到底了。到拉柄右邊的止回扣按 F 扣住。',
+      latch: '喀！分揀盤扣住了。按 X 收回身線，回右平台把布籃放上接籃架。',
+      fallBack: '分揀盤轉回中間，窗口又空白了。',
+      retractBack: '沒扣住，分揀盤轉回中間。',
+      retractKeep: '分揀盤仍扣在原位。',
+      sides: {
+        back: '喀，分揀盤轉向上層。窗口露出空郵袋的圖案。',
+        front: '喀，分揀盤轉向下層。窗口露出一扇歪窗。',
+        middle: '退回一格，分揀盤回到中間，窗口空白。',
+        switchFirst: '盤子轉向另一邊了。先按 Q 退回中間，再到這邊拉。',
+      },
+    },
+  },
+  sorter: {
+    tray: { x: 3.9, y: TOP, radius: 0.35 },
+    disc: { x: 0.6, y: 1.55, z: -0.9 },
+    door: { x: 4.5, y: FLOOR },
+    loopSeconds: 3.2,
+    dropSeconds: 2.4,
+    collect: 'postmark-loop',
+    texts: {
+      place: '把布籃推上接籃架。布籃沿滑槽滑進分揀盤……',
+      loopBack:
+        '布籃從上層出口繞過空郵袋回收架，又回到托盤，籃邊多了一枚繞圈的郵戳（收進布冊背面）。這不是回家的路：解開分揀盤，改拉右邊。',
+      loopAgain: '布籃又繞了一圈回到托盤。上層只通往空郵袋回收架：解開分揀盤，改拉右邊。',
+      delivered: '布籃從下層出口滑出，鑽進畫著歪窗的小門，門慢慢打開了。下到下層，往右走出郵局。',
+      notLatched: '接籃架還在低處，布籃對不上分揀盤的入口。用布橋把接籃架抬到頂，再扣住止回扣。',
+      notSorted: '分揀盤還沒扣在任何出口上。到下層牽身線，選一邊拉到底再扣住。',
+      busy: '布籃正在分揀盤上，等它停下來。',
+    },
+  },
+  toggles: [
+    {
+      // Optional reading: which outlet has the crooked window (the basket's corner shows the same window).
+      id: 'sign',
+      name: '路牌',
+      label: '翻看路牌背面',
+      spot: { x: -3.6, y: TOP, radius: 0.35 },
+      doneText: '路牌背面畫著兩個出口：上層是空郵袋回收架，下層畫著一扇歪窗，和布籃窗角上的一模一樣。',
+      optional: true,
+      visual: 'ticket',
+      art: { minX: -3.85, maxX: -3.35, top: 3.25, bottom: 2.75, z: -0.6 },
+    },
+    {
+      // 探索: an envelope that fell down the patch shop's mail chute (level 2, overhead).
+      id: 'chuteLetter',
+      name: '滑道口掉下的信封',
+      label: '撿起掉下來的信封',
+      spot: { x: 5.3, y: TOP, radius: 0.3 },
+      doneText: '天花板的滑道口掉下一封信，信封上蓋著補丁工坊的章。原來頭頂上就是工坊的地板。',
+      optional: true,
+      curio: true,
+      collect: 'post-chute-letter',
+      visual: 'curio',
+      look: { shape: 'card', color: '#efe6d2', z: -0.5 },
+    },
+    {
+      // 探索: once the crooked-window door opens, a letter shows in the mailbags behind it.
+      id: 'homeLetter',
+      name: '寫給歪窗的信',
+      label: '撿起門後的信',
+      spot: { x: 3.9, y: FLOOR, radius: 0.3 },
+      needsState: 'unlocked',
+      waitHint: '門還關著',
+      missing: '歪窗小門還關著，門縫裡好像夾著什麼。',
+      doneText: '門後的郵袋堆裡有一封信，收件人寫著「舊被單谷．歪窗那戶」。字跡和布籃窗角上的針腳很像。',
+      optional: true,
+      curio: true,
+      collect: 'post-home-letter',
+      visual: 'curio',
+      look: { shape: 'card', color: '#c35b3c', z: -0.4, appears: true },
+    },
+  ],
+  decor: [
+    // Upside-down post office: the shop floor overhead with its chute, sorting windows on the back wall.
+    { kind: 'window', x: -0.6, y: 3.4, w: 0.7, h: 0.55, z: -1.3 },
+    { kind: 'window', x: 1.8, y: 3.4, w: 0.7, h: 0.55, z: -1.3 },
+    { kind: 'track', x: 1.9, y: FLOOR, w: 4.6, h: 0, z: -0.35 },
+  ],
+};

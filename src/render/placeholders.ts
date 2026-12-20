@@ -9,6 +9,26 @@ import { PALETTE, brass, clothMaterial, patchworkTexture, plain, quiltTexture, r
  * (see public/assets/README.md); gameplay never reads positions from here.
  */
 
+/** A flat text plate (canvas texture, transparent background), `width` wide in world units. */
+export function textLabel(text: string, width: number, color = '#3a2a1c'): THREE.Mesh {
+  const canvas = document.createElement('canvas');
+  const h = 64;
+  const ctx = canvas.getContext('2d')!;
+  const font = `bold ${h * 0.62}px 'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', sans-serif`;
+  ctx.font = font;
+  canvas.width = Math.ceil(ctx.measureText(text).width + h * 0.4);
+  canvas.height = h;
+  ctx.font = font; // resizing the canvas resets the context
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, canvas.width / 2, h / 2 + 2);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
+  return new THREE.Mesh(new THREE.PlaneGeometry(width, (width * h) / canvas.width), mat);
+}
+
 function box(w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   m.position.set(x, y, z);
@@ -88,12 +108,18 @@ export interface SceneryHandles {
   dyeBaffle?: THREE.Object3D;
   dyeOuter?: THREE.Object3D;
   dyeGap?: THREE.Object3D;
+  /** Level 7 sorting disc: pointer (turns with the reel), outlet icons in its window, the basket. */
+  sorterPointer?: THREE.Object3D;
+  sorterIcons?: { bag: THREE.Object3D; window: THREE.Object3D };
+  sorterBasket?: THREE.Object3D;
   /** Exploration critter (moved by view.ts along its spots). */
   critter?: THREE.Object3D;
   /** Placeholder parts no model replaces yet (patcher, sign, trial cart, rolled door): kept when models load. */
   extras: THREE.Object3D[];
   /** Level 3 on: per toggle, the moving part and an optional second part (see view.ts). */
   toggles: Record<string, { main: THREE.Object3D; extra?: THREE.Object3D }>;
+  /** Text labels drawn on ✦ finds (look.label), by toggle id. */
+  curioLabels: Record<string, THREE.Mesh>;
   /** Everything that is interactive or animated (kept when a scene GLB replaces the static set). */
   props: THREE.Object3D[];
 }
@@ -308,6 +334,7 @@ export function buildScenery(L: LevelData): SceneryHandles {
   const handles: SceneryHandles = {
     root, upperEyelet, lowerEyelet, flapPivot, coverCords, rootStitch, doorPanel, doorRoll, latchRing, props,
     toggles: {},
+    curioLabels: {},
     extras: doorRoll ? [doorRoll] : [],
   };
 
@@ -516,12 +543,14 @@ function buildReel(
   for (const dx of [-0.17, 0.17]) handle.add(box(0.05, 0.12, 0.06, honey, dx, R.handleAt.y - R.handle.y + 0.06, 0));
   handles.reelHandle = prop(handle);
 
-  // 白針腳墊: a cream mat with a white running stitch round its edge.
-  const pw = R.pad.maxX - R.pad.minX;
-  const pcx = (R.pad.minX + R.pad.maxX) / 2;
-  root.add(box(pw, 0.03, 0.9, clothMaterial({ base: '#efe6d2', accent: '#c9b893', cell: 4 }), pcx, R.pad.y + 0.015, 0.1));
-  for (const z of [-0.33, 0.53])
-    root.add(stitchLine(new THREE.Vector3(R.pad.minX + 0.06, R.pad.y + 0.04, z), new THREE.Vector3(R.pad.maxX - 0.06, R.pad.y + 0.04, z), 0.08, 0.05, '#ffffff'));
+  // 白針腳墊: a cream mat with a white running stitch round its edge (level 7: one on each side).
+  for (const pad of R.padBack ? [R.pad, R.padBack] : [R.pad]) {
+    const pw = pad.maxX - pad.minX;
+    const pcx = (pad.minX + pad.maxX) / 2;
+    root.add(box(pw, 0.03, 0.9, clothMaterial({ base: '#efe6d2', accent: '#c9b893', cell: 4 }), pcx, pad.y + 0.015, 0.1));
+    for (const z of [-0.33, 0.53])
+      root.add(stitchLine(new THREE.Vector3(pad.minX + 0.06, pad.y + 0.04, z), new THREE.Vector3(pad.maxX - 0.06, pad.y + 0.04, z), 0.08, 0.05, '#ffffff'));
+  }
 
   // 止回扣: a toothed wheel (turns with the reel) and a pawl that drops into it when latched.
   const check = new THREE.Group();
@@ -599,6 +628,67 @@ function buildReel(
     const gap = box(0.05, o.top - o.bottom - 0.1, 0.04, plain('#1d1430'), o.minX - 0.02, (o.top + o.bottom) / 2, o.z - 0.02);
     gap.visible = false;
     handles.dyeGap = prop(gap);
+  }
+
+  const SO = L.sorter;
+  if (SO) {
+    // 分揀盤: a big wheel on the back wall with a pointer; up-left chute to the empty-mailbag rack
+    // (upper outlet), down-right chute toward the crooked-window door (lower outlet).
+    const d = SO.disc;
+    const disc = new THREE.Group();
+    disc.position.set(d.x, d.y, d.z);
+    const face = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.08, 28), honey);
+    face.rotation.x = Math.PI / 2;
+    disc.add(face);
+    disc.add(box(0.12, 0.12, 0.1, wood, 0, 0, 0.06));
+    const pointer = new THREE.Group();
+    pointer.position.z = 0.08;
+    pointer.add(box(0.07, 0.45, 0.04, plain('#8e3423'), 0, 0.22, 0));
+    disc.add(pointer);
+    // Window above the disc: shows where the pointer leads (shape, not only colour).
+    disc.add(box(0.5, 0.36, 0.04, wood, 0, 0.82, 0));
+    const bag = new THREE.Group();
+    bag.add(box(0.22, 0.2, 0.03, plain('#c9a46a'), 0, 0.8, 0.03));
+    bag.add(box(0.08, 0.05, 0.03, plain('#7a4a1c'), 0, 0.93, 0.03));
+    const win = new THREE.Group();
+    for (const [w, h, x, y] of [[0.26, 0.04, 0, 0.94], [0.26, 0.04, 0, 0.66], [0.04, 0.28, -0.11, 0.8], [0.04, 0.28, 0.11, 0.8], [0.03, 0.26, 0, 0.8]])
+      win.add(box(w, h, 0.03, plain('#c35b3c'), x, y, 0.03));
+    win.rotation.z = 0.12; // crooked window
+    bag.visible = win.visible = false;
+    disc.add(bag, win);
+    prop(disc);
+    handles.sorterPointer = pointer;
+    handles.sorterIcons = { bag, window: win };
+
+    // Chutes (static): upper outlet to the mailbag rack, lower outlet toward the door.
+    const chute = (ax: number, ay: number, bx: number, by: number, z: number) => {
+      const len = Math.hypot(bx - ax, by - ay);
+      const c = box(len, 0.08, 0.3, wood, (ax + bx) / 2, (ay + by) / 2, z);
+      c.rotation.z = Math.atan2(by - ay, bx - ax);
+      root.add(c);
+    };
+    chute(d.x - 0.4, d.y + 0.35, d.x - 1.3, d.y + 1.0, d.z - 0.05);
+    chute(d.x + 0.4, d.y - 0.35, SO.door.x - 0.4, SO.door.y + 0.35, d.z + 0.2);
+    // Empty-mailbag rack at the end of the upper outlet.
+    const rack = new THREE.Group();
+    rack.position.set(d.x - 1.5, d.y + 1.0, d.z - 0.1);
+    rack.add(box(0.6, 0.05, 0.3, wood, 0, 0, 0));
+    for (const dx of [-0.18, 0.02, 0.2]) rack.add(box(0.16, 0.22, 0.14, plain('#c9a46a'), dx, 0.13, 0));
+    root.add(rack);
+
+    // Tray on the right platform, and the basket (window corner draped on its rim).
+    root.add(box(0.5, 0.05, 0.4, wood, SO.tray.x, SO.tray.y + 0.025, -0.55));
+    const basket = new THREE.Group();
+    basket.add(box(0.4, 0.24, 0.32, clothMaterial({ base: '#c9a46a', accent: '#7a4a1c', cell: 3 }), 0, 0.12, 0));
+    const corner = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.26, 0.2),
+      clothMaterial({ base: '#efe6d2', accent: '#5f6b33', cell: 4, border: '#8e3423' }, { side: THREE.DoubleSide }),
+    );
+    corner.position.set(0.12, 0.2, 0.17);
+    corner.rotation.z = -0.3;
+    basket.add(corner);
+    basket.position.set(SO.tray.x, SO.tray.y + 0.05, -0.55);
+    handles.sorterBasket = prop(basket);
   }
 
   const F = L.ferry;
@@ -1016,9 +1106,17 @@ function buildToggles(
         new THREE.OctahedronGeometry(0.05),
         new THREE.MeshStandardMaterial({ color: '#fff3c4', emissive: '#ffe08a', emissiveIntensity: 0.9 }),
       );
-      glint.position.set(0.1, 0.28, 0.1);
+      glint.position.set(0.1, look.glintY ?? 0.28, (look.glintZ ?? look.z + 0.1) - look.z);
       glint.visible = false;
       main.add(glint);
+      if (look.label) {
+        // Lettering the model leaves out (view.ts moves it onto the model's node when there is one).
+        const label = textLabel(look.label, 0.24);
+        label.position.set(0, 0.15, 0.012);
+        label.userData.curioLabel = t.id;
+        main.add(label);
+        handles.curioLabels[t.id] = label;
+      }
       main.userData.glbName = `curio_${t.id}`;
       handles.toggles[t.id] = { main: prop(main), extra: glint };
       handles.extras.push(main);
