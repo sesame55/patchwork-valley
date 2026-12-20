@@ -143,6 +143,39 @@ export const bellowsDyehouse: LevelData = {
       doneText: '布籃沿坡道滑進染坊下層。',
       visual: 'sendBasket',
     },
+    {
+      // 探索: the bellows' blast (latched open) blows a tag off the drying racks overhead onto the
+      // right high platform, past the baffle lever.
+      id: 'laundryTag',
+      name: '吹落的曬布標籤',
+      label: '撿起吹落的布標',
+      spot: { x: 4.6, y: TOP, radius: 0.3 },
+      needsState: 'reelLatched',
+      waitHint: '這裡什麼也沒有',
+      missing: '右高台的角落空空的，頭頂的曬布架偶爾晃一下。',
+      doneText: '風箱撐開的那一陣風，把頭頂曬布架上的一張布標吹了下來。上面寫著「雙層曬布巷．三號」，原來頭頂上就是曬布巷。',
+      optional: true,
+      curio: true,
+      collect: 'dye-laundry-tag',
+      visual: 'curio',
+      look: { shape: 'card', color: '#efe6d2', z: -0.5, appears: true },
+    },
+    {
+      // 探索: on the vat floor under the bridge/ramp; only lit (and seen) once the lining is flipped open.
+      id: 'postage',
+      name: '缸底的郵票',
+      label: '撈起缸底的郵票',
+      spot: { x: -0.6, y: VAT, radius: 0.3 },
+      needsState: 'flipped',
+      waitHint: '缸底太暗了',
+      missing: '缸底黑黑的，看不清楚有什麼。要是有光從對岸照進來就好了。',
+      doneText: '翻開內襯後，光從兩層布之間照進缸底。撈起一張泡過染液的郵票，上面的郵戳是倒著蓋的。',
+      optional: true,
+      curio: true,
+      collect: 'dye-postage',
+      visual: 'curio',
+      look: { shape: 'card', color: '#a8752a', z: -0.3 },
+    },
   ],
   decor: [
     // Drying racks of dyed cloth behind the vat, and the dyehouse's lower door at the vat bottom.

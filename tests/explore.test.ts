@@ -6,6 +6,7 @@ import { patchShop as L2 } from '../src/level/patchShop';
 import { laundryLane as L3 } from '../src/level/laundryLane';
 import { patchworkPlaza as L4 } from '../src/level/patchworkPlaza';
 import { returnFerry as L5 } from '../src/level/returnFerry';
+import { bellowsDyehouse as L6 } from '../src/level/bellowsDyehouse';
 
 /*
  * ✦ Exploration finds (critters and hidden corners). Written without running: the user has
@@ -201,6 +202,36 @@ describe('回線渡口 · exploration', () => {
     expect(g.state.won).toBe(false);
     expect(g.interact()).toBe(true);
     expect(g.state.toggles.dyeStrip).toBe(true);
+    expect(g.state.won).toBe(false);
+  });
+});
+
+describe('風箱染坊 · exploration', () => {
+  const tag = L6.toggles!.find((t) => t.id === 'laundryTag')!;
+  const stamp = L6.toggles!.find((t) => t.id === 'postage')!;
+
+  it('lists the laundry tag and the postage stamp as the level’s ✦ finds', () => {
+    expect(exploreItems(L6).map((i) => i.id)).toEqual(['dye-laundry-tag', 'dye-postage']);
+  });
+
+  it('the tag is blown down only once the bellows are latched open', () => {
+    const g = new Game(L6);
+    place(g, tag.spot.x, tag.spot.y);
+    expect(g.interact()).toBe(false);
+    g.state.reel.latched = true;
+    place(g, tag.spot.x, tag.spot.y);
+    expect(g.interact()).toBe(true);
+    expect(g.state.toggles.laundryTag).toBe(true);
+  });
+
+  it('the stamp on the vat floor can be seen once the lining is flipped', () => {
+    const g = new Game(L6);
+    place(g, stamp.spot.x, stamp.spot.y);
+    expect(g.interact()).toBe(false);
+    g.state.flipped = true;
+    place(g, stamp.spot.x, stamp.spot.y);
+    expect(g.interact()).toBe(true);
+    expect(g.state.toggles.postage).toBe(true);
     expect(g.state.won).toBe(false);
   });
 });

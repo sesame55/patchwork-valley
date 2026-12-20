@@ -484,7 +484,9 @@ function dyeGuidance(game: Game): Guidance {
     return {
       step: 6,
       title: '布籃送進了染坊',
-      text: `按 R 重新開始。回郵章拓印：${s.toggles.stamp ? '已拓下' : '未拓下（風箱停在第一齒時，腳墊旁的板子會伸出來）'}`,
+      text:
+        `按 R 重新開始。回郵章拓印：${s.toggles.stamp ? '已拓下' : '未拓下（風箱停在第一齒時，腳墊旁的板子會伸出來）'}` +
+        (s.toggles.laundryTag && s.toggles.postage ? '' : '　染坊還藏著別的東西（✦ 探索）。'),
       hint: '',
       done,
     };

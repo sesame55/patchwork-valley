@@ -294,9 +294,10 @@ export interface Toggle {
   /**
    * Only operable while this level state holds (exploration finds revealed by a mechanism):
    * 'rackUp' rack raised to the top, 'latched' rack check latched, 'flipped' cover open,
-   * 'unlocked' exit opened, 'lifted' cloth stitched to an eyelet and settled (not hanging).
+   * 'unlocked' exit opened, 'lifted' cloth stitched to an eyelet and settled (not hanging),
+   * 'reelLatched' body-line reel held by its check (level 6: bellows latched open).
    */
-  needsState?: 'rackUp' | 'latched' | 'flipped' | 'unlocked' | 'lifted';
+  needsState?: 'rackUp' | 'latched' | 'flipped' | 'unlocked' | 'lifted' | 'reelLatched';
   /** Short HUD hint while not operable (e.g. 架子還壓著). */
   waitHint?: string;
   /**
