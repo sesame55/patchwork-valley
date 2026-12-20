@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PATCH_BOARD } from '../game/progress';
 import type { LevelData } from '../level/types';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { PALETTE, brass, clothMaterial, patchworkTexture, plain, quiltTexture, ropeTexture } from './fabric';
@@ -63,6 +64,12 @@ export interface SceneryHandles {
   /** Level 4: delivery cart and basket on the rear lane. */
   cart?: THREE.Object3D;
   basket?: THREE.Object3D;
+  /** Level 2: the cart that tries a few steps when the back door opens. */
+  trialCart?: THREE.Object3D;
+  /** 補丁匠, the spool they put on the rack (level 2), the station sign's cells (level 4). */
+  patcher?: THREE.Object3D;
+  patcherSpool?: THREE.Object3D;
+  signCells?: { id: string; mesh: THREE.Mesh }[];
   /** Level 3 on: per toggle, the moving part and an optional second part (see view.ts). */
   toggles: Record<string, { main: THREE.Object3D; extra?: THREE.Object3D }>;
   /** Everything that is interactive or animated (kept when a scene GLB replaces the static set). */
@@ -348,6 +355,7 @@ export function buildScenery(L: LevelData): SceneryHandles {
 
   buildDecor(L, root, honey, wood);
   buildDelivery(L, handles, prop, root, honey, wood);
+  buildPatcher(L, handles, prop, honey, wood);
   buildToggles(L, handles, prop, honey, wood);
   return handles;
 }
@@ -415,6 +423,91 @@ function buildDecor(L: LevelData, root: THREE.Group, honey: THREE.Material, wood
   }
 }
 
+/** 木製送布自動機: a wooden box on four wheels with a cam on top (levels 2 and 4). */
+function makeCart(honey: THREE.Material, wood: THREE.Material): THREE.Group {
+  const cart = new THREE.Group();
+  cart.add(box(0.62, 0.26, 0.42, honey, 0, 0.21, 0));
+  for (const dx of [-0.2, 0.2])
+    for (const dz of [-0.2, 0.2]) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.04, 14), wood);
+      wheel.rotation.x = Math.PI / 2;
+      wheel.position.set(dx, 0.08, dz);
+      cart.add(wheel);
+    }
+  const cam = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.05, 10), brass());
+  cam.rotation.x = Math.PI / 2;
+  cam.position.set(-0.22, 0.4, 0.22);
+  cart.add(cam);
+  return cart;
+}
+
+/** 補丁匠: dark red cotton smock, burlap head, a brass thimble cap, a tape measure over the shoulder. */
+function makePatcher(): THREE.Group {
+  const g = new THREE.Group();
+  const smock = clothMaterial({ base: '#a8453a', accent: '#5a1f18', cell: 5 });
+  const burlap = clothMaterial({ base: '#d2b383', accent: '#8a6a3e', cell: 4 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.24, 0.55, 16), smock);
+  body.position.y = 0.3;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), burlap);
+  head.position.y = 0.72;
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.12, 14), brass());
+  cap.position.y = 0.9;
+  const tape = box(0.04, 0.5, 0.02, plain('#e7c66b'), 0.12, 0.42, 0.17);
+  tape.rotation.z = 0.5;
+  for (const x of [-0.05, 0.05]) {
+    const eye = box(0.02, 0.05, 0.01, plain('#3a1c10'), x, 0.74, 0.155);
+    g.add(eye);
+  }
+  for (const m of [body, head, cap]) m.castShadow = true;
+  g.add(body, head, cap, tape);
+  return g;
+}
+
+/** Level 2 & 4: the patcher, the spool for the rack, the new station sign. */
+function buildPatcher(
+  L: LevelData,
+  handles: SceneryHandles,
+  prop: <T extends THREE.Object3D>(o: T) => T,
+  honey: THREE.Material,
+  wood: THREE.Material,
+): void {
+  const P = L.patcher;
+  if (P) {
+    const patcher = makePatcher();
+    patcher.position.set(P.at.x, P.at.y, P.at.z);
+    handles.patcher = prop(patcher);
+    if (P.placesSpool && handles.rack) {
+      const spool = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.16, 12), plain('#f6e3b8'));
+      spool.position.set(0.3, 0.37, 0.05);
+      spool.visible = false;
+      handles.rack.add(spool);
+      handles.patcherSpool = spool;
+    }
+    const S = P.sign;
+    if (S) {
+      // Two posts, a board, one cell per collectible (grey until found).
+      for (const dx of [-0.55, 0.55]) prop(box(0.07, 1.25, 0.07, wood, S.x + dx, S.y + 0.62, S.z));
+      prop(box(1.3, 0.55, 0.06, honey, S.x, S.y + 1.05, S.z - 0.02));
+      handles.signCells = PATCH_BOARD.map((c, i) => {
+        const mesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.34, 0.36),
+          new THREE.MeshStandardMaterial({ color: '#4a4660', roughness: 0.9 }),
+        );
+        mesh.position.set(S.x - 0.4 + i * 0.4, S.y + 1.05, S.z + 0.02);
+        mesh.userData.color = c.color;
+        prop(mesh);
+        return { id: c.id, mesh };
+      });
+    }
+  }
+  const C = L.cartTrial;
+  if (C) {
+    const cart = makeCart(honey, wood);
+    cart.position.set(C.x, C.y, C.z);
+    handles.trialCart = prop(cart);
+  }
+}
+
 /** Level 4: rear-lane track bed (with the trench gap), the cart, the basket and its lift. */
 function buildDelivery(
   L: LevelData,
@@ -443,20 +536,7 @@ function buildDelivery(
     for (let i = 0; i < n; i++) root.add(box(0.07, 0.02, 0.4, honey, a + (i + 0.5) * (w / n), T.y + 0.005, T.z));
   }
 
-  // Cart (木製送布自動機): a wooden box on four wheels with a cam on top.
-  const cart = new THREE.Group();
-  cart.add(box(0.62, 0.26, 0.42, honey, 0, 0.21, 0));
-  for (const dx of [-0.2, 0.2])
-    for (const dz of [-0.2, 0.2]) {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.04, 14), wood);
-      wheel.rotation.x = Math.PI / 2;
-      wheel.position.set(dx, 0.08, dz);
-      cart.add(wheel);
-    }
-  const cam = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.05, 10), brass());
-  cam.rotation.x = Math.PI / 2;
-  cam.position.set(-0.22, 0.4, 0.22);
-  cart.add(cam);
+  const cart = makeCart(honey, wood);
   cart.position.set(T.fromX, T.y, T.z);
   handles.cart = prop(cart);
 

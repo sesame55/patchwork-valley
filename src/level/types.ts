@@ -120,6 +120,21 @@ export interface LevelData {
     /** Anchor badge text: [upper, lower, hanging]. */
     anchors?: [string, string, string];
   };
+  /**
+   * 補丁匠 (H01 §02.1): a resident behind the play plane who says one line when the player is near.
+   * `after` replaces the line once `when` holds; with `moveTo` they walk there at that moment.
+   */
+  patcher?: {
+    at: { x: number; y: number; z: number };
+    line: string;
+    after?: { when: 'latched' | 'won'; line: string; moveTo?: number };
+    /** Level 2: an empty spool appears on the rack once latched. */
+    placesSpool?: boolean;
+    /** Level 4: the new station sign with one cell per collectible. */
+    sign?: { x: number; y: number; z: number };
+  };
+  /** Level 2: the delivery cart tries a few steps on the lower floor while the back door opens. */
+  cartTrial?: { x: number; y: number; z: number; distance: number };
   /** Background props drawn behind the play plane (greybox decor). */
   decor?: Decor[];
   /**

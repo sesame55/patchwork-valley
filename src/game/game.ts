@@ -77,6 +77,9 @@ export interface GameState {
   cart: number;
   basket: number;
   delivered: boolean;
+  /** Failed F presses in a row on the same thing (hint escalation, H01 §07). */
+  fails: number;
+  failKey: string;
   time: number;
   notice: string;
   noticeId: number;
@@ -133,6 +136,8 @@ export class Game {
       cart: 0,
       basket: 0,
       delivered: false,
+      fails: 0,
+      failKey: '',
       time: 0,
       notice: '',
       noticeId: 0,
@@ -205,6 +210,13 @@ export class Game {
             ? `${this.level.cover?.name ?? '遮布'}沒翻開`
             : `${this.toggle(r)?.name ?? r}還沒好`,
       );
+  }
+
+  /** 補丁匠 has moved on to their second line (rack latched / level won). */
+  get patcherAfter(): boolean {
+    const a = this.level.patcher?.after;
+    if (!a) return false;
+    return a.when === 'latched' ? this.state.latched : this.state.won;
   }
 
   /** Required toggles not done yet (exit.requires). */
@@ -415,9 +427,14 @@ export class Game {
       return false;
     }
     if (!it.ready) {
+      const key = it.id + (it.toggle ?? '');
+      s.fails = s.failKey === key ? s.fails + 1 : 1;
+      s.failKey = key;
       this.say(it.reason);
       return false;
     }
+    s.fails = 0;
+    s.failKey = '';
     switch (it.id) {
       case 'cover':
         return this.flip();

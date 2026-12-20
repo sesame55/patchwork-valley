@@ -146,7 +146,7 @@ export class Cues {
     const lit: HTMLElement[] = [];
     if (key && (key !== 'F' || ready)) lit.push(document.getElementById(BUTTONS[key])!);
 
-    const target = TARGETS[g.level.id]?.[guide.title]?.(g.level, g) ?? null;
+    const target = this.targetFor(guide);
     // Threading goals: the eyelet already has a label in the scene, so that label glows instead of an arrow.
     if (!target && (key === '1' || key === '2')) lit.push(document.getElementById(key === '1' ? 'pin-upper' : 'pin-lower')!);
     this.glow(lit);
@@ -160,6 +160,11 @@ export class Cues {
     this.root.hidden = false;
     this.root.style.left = `${pos.x}px`;
     this.root.style.top = `${pos.y}px`;
+  }
+
+  /** Where the current goal points in the scene (independent of the on/off switch). */
+  targetFor(guide: Guidance): Vec2 | null {
+    return TARGETS[this.game.level.id]?.[guide.title]?.(this.game.level, this.game) ?? null;
   }
 
   private glow(els: HTMLElement[]): void {

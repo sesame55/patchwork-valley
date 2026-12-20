@@ -1,6 +1,6 @@
 import { STIFF } from '../game/cloth';
 import type { Game } from '../game/game';
-import { guidance, stepsFor } from '../game/guide';
+import { type Guidance, guidance, stepsFor } from '../game/guide';
 import { PATCH_BOARD, loadProgress, record } from '../game/progress';
 import type { GameView } from '../render/view';
 import { Cues } from './cues';
@@ -48,6 +48,8 @@ export class Hud {
   private readonly steps: HTMLLIElement[];
   /** Goal arrow and button glow (toggle with the 提示 button or H). */
   readonly cues: Cues;
+  /** Hint escalation: where and since when the player has been standing on the same goal. */
+  private still = { title: '', x: 0, since: 0 };
   /** Level 3 on: one badge per toggle marked `badge`. */
   private readonly toggleBadges: { id: string; el: HTMLElement }[] = [];
 
@@ -110,8 +112,12 @@ export class Hud {
 
     const guide = guidance(g);
     this.cues.update(guide);
+    const nudge = this.nudge(guide);
+    // A failure nudge replaces the short “還缺…” hint; a stand-still nudge only fills an empty one.
+    const hintText = nudge.startsWith('缺的是') ? nudge : guide.hint || nudge;
+    this.placeSpeech(actor);
     const hint = $('hint');
-    if (guide.hint && !s.won) {
+    if (hintText && !s.won) {
       const at = this.view.project(p.x, p.y + 1.05, 0);
       const w = hint.offsetWidth;
       const h = hint.offsetHeight;
@@ -131,7 +137,7 @@ export class Hud {
       s.anchor, s.tension, s.flipped, s.unlocked, s.won, walkable, slack, g.settled, g.canFlip(),
       s.latched, g.rackAtTop, s.doorOpening, s.sample, g.interactions().map((i) => i.id + i.ready).join(','),
       Object.values(s.toggles).join(','), s.cartStarted, s.cart >= 1, s.delivered,
-      guide.title, guide.hint, s.noticeId, this.view.oblique,
+      guide.title, guide.hint, nudge, s.noticeId, this.view.oblique, this.view.endingDone,
     ].join('|');
     if (key === this.key) return;
     this.key = key;
@@ -226,11 +232,14 @@ export class Hud {
     $('goal').textContent = guide.title;
     $('guide').textContent = guide.text;
     $('note').textContent = s.notice;
-    hint.hidden = !guide.hint || s.won;
-    hint.textContent = guide.hint;
+    hint.hidden = !hintText || s.won;
+    hint.textContent = hintText;
+    hint.classList.toggle('nudge', !!nudge && hintText === nudge);
+    $('goal').classList.toggle('goal-nudge', !!nudge && this.cues.on);
 
     // Win card.
-    $('win').hidden = !s.won;
+    // Level 4 holds the card until the ending sweep finishes (any key skips it).
+    $('win').hidden = !s.won || !this.view.endingDone;
     if (s.won) {
       const t = Math.round(s.time);
       $('win-time').textContent =
@@ -242,6 +251,59 @@ export class Hud {
     const board = $('patch-board');
     board.hidden = !(s.won && g.level.delivery);
     if (!board.hidden) this.fillPatchBoard(board);
+  }
+
+  /**
+   * H01 §07 hint escalation: after ~8 s standing still on the same goal, or two failed F presses
+   * on the same thing, say in one line where to go (direction from the cue target) or what to press.
+   */
+  private nudge(guide: Guidance): string {
+    const g = this.game;
+    const s = g.state;
+    const p = s.player;
+    const now = performance.now() / 1000;
+    if (this.still.title !== guide.title || Math.abs(p.x - this.still.x) > 0.4 || s.won) {
+      this.still = { title: guide.title, x: p.x, since: now };
+    }
+    // Two failures on the thing still in reach: name what is missing.
+    const it = g.interactions()[0];
+    if (s.fails >= 2 && it && !it.ready && it.id + (it.toggle ?? '') === s.failKey)
+      return `缺的是：${it.reason.replace(/。.*$/, '')}`;
+    if (now - this.still.since < 8) return '';
+    const t = this.cues.targetFor(guide);
+    if (t) {
+      const dx = t.x - p.x;
+      const dy = t.y - p.y;
+      const h = dx > 0.3 ? '右' : dx < -0.3 ? '左' : '';
+      const v = dy > 0.6 ? '上' : dy < -0.6 ? '下' : '';
+      if (h || v) return `往${h}${v}走：${guide.title}`;
+    }
+    const key = /按 ?([12EQFX])/.exec(guide.text)?.[1];
+    return key ? `按 ${key}：${guide.title}` : guide.title;
+  }
+
+  /** 補丁匠's line while the player is near them (same layer, within ~1.6 units). */
+  private placeSpeech(actor: Rect): void {
+    const g = this.game;
+    const P = g.level.patcher;
+    const el = $('speech');
+    const p = g.state.player;
+    const at = this.view.patcherPosition();
+    const near = !!P && !!at && Math.abs(p.x - at.x) < 1.6 && Math.abs(p.y - at.y) < 0.6;
+    const ending = !!P && g.state.won && P.after?.when === 'won' && this.view.endingDone;
+    if (!P || !at || !(near || ending)) {
+      el.hidden = true;
+      return;
+    }
+    const line = g.patcherAfter && P.after ? P.after.line : P.line;
+    if (el.textContent !== line) el.textContent = line;
+    el.hidden = false;
+    const pos = this.view.project(at.x, at.y + 1.15, at.z);
+    el.style.left = `${pos.x}px`;
+    el.style.top = `${pos.y}px`;
+    // Keep clear of the actor: lift above them if the bubble would cover their head.
+    const r = { l: pos.x - el.offsetWidth / 2, r: pos.x + el.offsetWidth / 2, t: pos.y - el.offsetHeight, b: pos.y };
+    if (overlaps(r, actor)) el.style.top = `${actor.t - 10}px`;
   }
 
   /** Remember finished levels and found collectibles (H01 §07). */

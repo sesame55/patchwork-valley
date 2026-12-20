@@ -1,5 +1,6 @@
 import { Game } from './game/game';
 import { TENSION_STEP } from './game/game';
+import { loadProgress } from './game/progress';
 import { LEVEL_ORDER, levelFromUrl, levelUrl, nextLevel } from './level';
 import { loadAssets } from './render/assets';
 import { GameView } from './render/view';
@@ -45,11 +46,16 @@ async function start() {
 
   // ---------- level navigation ----------
   const nav = document.getElementById('levels')!;
+  const finished = new Set(loadProgress().levels);
   LEVEL_ORDER.forEach((l, i) => {
     const a = document.createElement('a');
     a.href = levelUrl(l, location.search);
     a.textContent = `${String(i + 1).padStart(2, '0')} ${l.name}`;
     if (l === level) a.setAttribute('aria-current', 'page');
+    if (finished.has(l.id)) {
+      a.classList.add('done');
+      a.title = '已完成';
+    }
     nav.append(a);
   });
   const next = nextLevel(level);
@@ -58,6 +64,12 @@ async function start() {
     nextButton.hidden = false;
     nextButton.textContent = `前往下一關：${next.name}`;
     nextButton.addEventListener('click', () => location.assign(levelUrl(next, location.search)));
+  } else {
+    // Last level: the chapter is done; offer the start again (the title bar picks any level).
+    const first = LEVEL_ORDER[0];
+    nextButton.hidden = false;
+    nextButton.textContent = `回到第一關：${first.name}`;
+    nextButton.addEventListener('click', () => location.assign(levelUrl(first, location.search)));
   }
 
   // ---------- input ----------
@@ -98,6 +110,12 @@ async function start() {
 
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // Any key skips the level-4 ending sweep straight to the win card.
+    if (game.state.won && !view.endingDone) {
+      e.preventDefault();
+      view.skipEnding();
+      return;
+    }
     const key = e.key.toLowerCase();
     const d = direction(key);
     if (d) {
@@ -145,6 +163,10 @@ async function start() {
       b.addEventListener(ev, () => touch.delete(d));
   });
   canvas.addEventListener('click', (e) => {
+    if (game.state.won && !view.endingDone) {
+      view.skipEnding();
+      return;
+    }
     const r = canvas.getBoundingClientRect();
     const px = e.clientX - r.left;
     const py = e.clientY - r.top;

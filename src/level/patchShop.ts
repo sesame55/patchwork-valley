@@ -77,4 +77,11 @@ export const patchShop: LevelData = {
     maxY: 1.8,
     at: { x: 0, y: 1.4, z: -0.6 },
   },
+  patcher: {
+    at: { x: 5.1, y: 2.5, z: -0.6 },
+    line: '工具架要拉到頂，止回扣才咬得住。布橋收得夠緊，滑輪自己會把它抬上來。',
+    after: { when: 'latched', line: '扣住了！空線軸我先擺上去。下層的門栓就交給你了。', moveTo: 3.75 },
+    placesSpool: true,
+  },
+  cartTrial: { x: 2.6, y: 0.42, z: -0.75, distance: 0.9 },
 };

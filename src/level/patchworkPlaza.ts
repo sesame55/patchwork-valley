@@ -149,6 +149,12 @@ export const patchworkPlaza: LevelData = {
       art: { minX: 5.35, maxX: 5.8, top: 1.55, bottom: 1.0, z: -0.6 },
     },
   ],
+  patcher: {
+    at: { x: -4.7, y: 2.3, z: -0.55 },
+    line: '舊路圖上畫著缺的那塊承托板。小車只認接好的軌道，收件台也得有人點燈。',
+    after: { when: 'won', line: '送到了。找回來的補丁，我一塊塊縫上新站牌。' },
+    sign: { x: -3.9, y: 2.3, z: -0.75 },
+  },
   delivery: {
     requires: ['latched', 'flipped', 'board', 'station'],
     receive: 'receive',

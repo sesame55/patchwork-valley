@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { lerp } from '../game/cloth';
 import type { Game } from '../game/game';
+import { loadProgress } from '../game/progress';
 import type { LevelData } from '../level/types';
 import { type LoadedAssets, fitToHeight } from './assets';
 import { ClothMesh } from './clothMesh';
@@ -11,6 +12,9 @@ const LOOK_AT = new THREE.Vector3(0, 1.75, 0);
 const TILT = 0.24;
 const OBLIQUE_YAW = -0.42;
 const CLOSEUP_ZOOM = 5.5;
+/** Level 4 ending: the camera sweeps along the finished route before the win card (any key skips). */
+const ENDING_SECONDS = 3.2;
+const ENDING_ZOOM = 1.45;
 
 export class GameView {
   readonly renderer: THREE.WebGLRenderer;
@@ -33,6 +37,10 @@ export class GameView {
   closeup = false;
   private readonly lookAt = LOOK_AT.clone();
   private zoom = 1;
+  /** Seconds since the level-4 ending began (−1: not running). */
+  private endT = -1;
+  private signFilled = false;
+  private signFilledAfterWin = false;
   private width = 1;
   private height = 1;
 
@@ -148,9 +156,22 @@ export class GameView {
 
     this.yaw = lerp(this.yaw, this.oblique ? OBLIQUE_YAW : 0, k(6));
     // Close-up art check (?closeup): follow the actor at high zoom.
-    const target = this.closeup ? new THREE.Vector3(p.x, p.y + 0.45, 0) : LOOK_AT;
-    this.lookAt.lerp(target, dt ? k(8) : 1);
-    this.zoom = lerp(this.zoom, this.closeup ? CLOSEUP_ZOOM : 1, dt ? k(6) : 1);
+    let target = this.closeup ? new THREE.Vector3(p.x, p.y + 0.45, 0) : LOOK_AT;
+    let zoom = this.closeup ? CLOSEUP_ZOOM : 1;
+    // Level 4 ending: sweep from the station along the track to the dock, then settle back.
+    const D = L.delivery;
+    if (D && s.won) {
+      if (this.endT < 0) this.endT = 0;
+      this.endT += dt;
+      if (!this.endingDone) {
+        const u = Math.min(1, this.endT / ENDING_SECONDS);
+        const e = u * u * (3 - 2 * u);
+        target = new THREE.Vector3(lerp(D.track.fromX, D.track.toX, e), lerp(1.2, 2.4, e), 0);
+        zoom = ENDING_ZOOM;
+      }
+    } else this.endT = -1;
+    this.lookAt.lerp(target, dt ? k(this.endT >= 0 && !this.endingDone ? 3 : 8) : 1);
+    this.zoom = lerp(this.zoom, zoom, dt ? k(4) : 1);
     this.placeCamera();
 
     this.cloth.update(game.shape, game.passable);
@@ -180,6 +201,7 @@ export class GameView {
     }
     this.animateToggles(game);
     this.animateDelivery(game);
+    this.animatePatcher(game, dt);
     const R = L.rack;
     if (R && sc.rack && sc.pulley && sc.rackRope) {
       const y = R.restY + R.lift * s.rack;
@@ -235,6 +257,62 @@ export class GameView {
     }
 
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** The ending sweep has finished (always true outside level 4). */
+  get endingDone(): boolean {
+    return !this.level.delivery || this.endT >= ENDING_SECONDS;
+  }
+
+  /** 補丁匠's current world position (they walk), or null. */
+  patcherPosition(): { x: number; y: number; z: number } | null {
+    const o = this.scenery.patcher;
+    return o ? { x: o.position.x, y: this.level.patcher!.at.y, z: o.position.z } : null;
+  }
+
+  /** Skip the ending sweep (any key or click). */
+  skipEnding(): void {
+    if (this.endT >= 0) this.endT = ENDING_SECONDS;
+  }
+
+  /** 補丁匠 walks to the rack and leaves a spool; the station sign shows found patches; the trial cart. */
+  private animatePatcher(game: Game, dt: number): void {
+    const s = game.state;
+    const sc = this.scenery;
+    const P = this.level.patcher;
+    if (P && sc.patcher) {
+      const after = game.patcherAfter;
+      const goal = after && P.after?.moveTo !== undefined ? P.after.moveTo : P.at.x;
+      const x = sc.patcher.position.x;
+      const step = Math.sign(goal - x) * Math.min(Math.abs(goal - x), dt * 1.2);
+      sc.patcher.position.x = x + step;
+      sc.patcher.rotation.y = step ? (step > 0 ? 0.9 : -0.9) : 0.25;
+      sc.patcher.position.y = P.at.y + (step ? Math.abs(Math.sin(s.time * 9)) * 0.03 : 0);
+      if (sc.patcherSpool) sc.patcherSpool.visible = after && Math.abs(goal - sc.patcher.position.x) < 0.05;
+    }
+    if (sc.signCells && !this.signFilled) this.fillSign();
+    // Progress is written by the HUD after this frame: refill a moment into the ending.
+    if (sc.signCells && s.won && !this.signFilledAfterWin && this.endT > 0.3) {
+      this.signFilledAfterWin = true;
+      this.fillSign();
+    }
+    if (!s.won) this.signFilledAfterWin = false;
+    const C = this.level.cartTrial;
+    if (C && sc.trialCart) {
+      const e = s.door * s.door * (3 - 2 * s.door);
+      sc.trialCart.position.x = C.x + C.distance * e;
+      sc.trialCart.rotation.z = s.door > 0 && s.door < 1 ? Math.sin(s.time * 14) * 0.02 : 0;
+    }
+  }
+
+
+  /** Colour each sign cell found in saved progress. */
+  private fillSign(): void {
+    const found = new Set(loadProgress().found);
+    for (const { id, mesh } of this.scenery.signCells ?? []) {
+      (mesh.material as THREE.MeshStandardMaterial).color.set(found.has(id) ? mesh.userData.color : '#4a4660');
+    }
+    this.signFilled = true;
   }
 
   /** Level 4: the cart rolls along the rear lane once; then the basket rises to the dock. */
