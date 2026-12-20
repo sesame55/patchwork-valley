@@ -294,13 +294,16 @@ export interface Toggle {
   /**
    * Only operable while this level state holds (exploration finds revealed by a mechanism):
    * 'rackUp' rack raised to the top, 'latched' rack check latched, 'flipped' cover open,
-   * 'unlocked' exit opened.
+   * 'unlocked' exit opened, 'lifted' cloth stitched to an eyelet and settled (not hanging).
    */
-  needsState?: 'rackUp' | 'latched' | 'flipped' | 'unlocked';
+  needsState?: 'rackUp' | 'latched' | 'flipped' | 'unlocked' | 'lifted';
   /** Short HUD hint while not operable (e.g. 架子還壓著). */
   waitHint?: string;
-  /** 'curio' visual: a small find with a glint that shows once it can be taken. */
-  look?: { shape: 'thimble' | 'box' | 'card' | 'button' | 'bead'; color: string; z: number };
+  /**
+   * 'curio' visual: a small find with a glint that shows once it can be taken.
+   * `appears`: the find itself is not there until it can be taken (e.g. a parcel left later).
+   */
+  look?: { shape: 'thimble' | 'box' | 'card' | 'button' | 'bead'; color: string; z: number; appears?: boolean };
   /** Doing this wins the level (level 6: sending the basket down the ramp). */
   wins?: boolean;
   /** Ground added once done (e.g. a board laid over a trench). */

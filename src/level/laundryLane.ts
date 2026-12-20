@@ -125,6 +125,38 @@ export const laundryLane: LevelData = {
       visual: 'seat',
       art: { minX: 2.6, maxX: 5.8, top: 5.1, bottom: 3.7, z: -1.1 },
     },
+    {
+      // 探索: in the gap of the second stair, covered while the cloth hangs down over the stairs.
+      id: 'dyeThread',
+      name: '台階縫的染色線頭',
+      label: '拉出台階縫裡的線頭',
+      spot: { x: STAIR_LEFT + 1.5 * STAIR_W, y: stairs[1].top, radius: 0.15 },
+      needsState: 'lifted',
+      waitHint: '布蓋著台階',
+      missing: '垂下來的布蓋住了這一階，縫裡好像卡著什麼。把布接到扣眼上，台階就露出來了。',
+      doneText: '台階縫裡卡著一截紫紅色的線頭，摸起來還溫溫的，像剛從染缸撈起來。曬布巷底下，好像還有一層。',
+      optional: true,
+      curio: true,
+      collect: 'lane-dye-thread',
+      visual: 'curio',
+      look: { shape: 'bead', color: '#7a3b5a', z: 0.25 },
+    },
+    {
+      // 探索: once both gates are cleared the neighbour leaves a parcel at their door on the low path.
+      id: 'parcel',
+      name: '鄰居回送的布包',
+      label: '收下門口的布包',
+      spot: { x: 2.25, y: LOW_TOP, radius: 0.35 },
+      needsState: 'unlocked',
+      waitHint: '門口還空著',
+      missing: '門口空空的。住在這裡的人，在等對面把布送過來。',
+      doneText: '鄰居在門口留了一個布包，裡面是一小捲補好的窗花布和一張紙條：「謝謝你把路接通。」',
+      optional: true,
+      curio: true,
+      collect: 'lane-parcel',
+      visual: 'curio',
+      look: { shape: 'box', color: '#c9a46a', z: -0.6, appears: true },
+    },
   ],
   decor: [
     // 高處曬布線 (behind the high deck) and the alley's line.

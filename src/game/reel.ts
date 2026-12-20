@@ -217,7 +217,7 @@ export function toggleReady(
     readyAtTooth?: number;
     handover?: boolean;
     needsAnchor?: 'upper' | 'lower' | 'hang';
-    needsState?: 'rackUp' | 'latched' | 'flipped' | 'unlocked';
+    needsState?: 'rackUp' | 'latched' | 'flipped' | 'unlocked' | 'lifted';
   },
 ): boolean {
   const s = g.state;
@@ -226,6 +226,7 @@ export function toggleReady(
   if (t.needsState === 'latched' && !s.latched) return false;
   if (t.needsState === 'flipped' && !s.flipped) return false;
   if (t.needsState === 'unlocked' && !s.unlocked) return false;
+  if (t.needsState === 'lifted' && !(s.anchor !== 'hang' && g.settled)) return false;
   // Level 6: the basket goes down only on a finished ramp (settled, not slack).
   if (t.needsAnchor && !(s.anchor === t.needsAnchor && g.settled && !g.slack)) return false;
   if (t.readyAtTooth !== undefined && !(s.reel.teeth === t.readyAtTooth && settled(g) && !s.ferry.riding)) return false;

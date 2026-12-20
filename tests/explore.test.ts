@@ -3,6 +3,7 @@ import { Game, type Input, TENSION_STEP } from '../src/game/game';
 import { exploreItems } from '../src/game/progress';
 import { oldSheetValley as L1 } from '../src/level/oldSheetValley';
 import { patchShop as L2 } from '../src/level/patchShop';
+import { laundryLane as L3 } from '../src/level/laundryLane';
 
 /*
  * ✦ Exploration finds (critters and hidden corners). Written without running: the user has
@@ -108,3 +109,37 @@ describe('補丁工坊 · exploration', () => {
     expect(L2.exit.requires ?? []).not.toContain('sewingBox');
   });
 });
+
+describe('雙層曬布巷 · exploration', () => {
+  const thread = L3.toggles!.find((t) => t.id === 'dyeThread')!;
+  const parcel = L3.toggles!.find((t) => t.id === 'parcel')!;
+
+  it('lists the dyed thread and the parcel as the level’s ✦ finds', () => {
+    expect(exploreItems(L3).map((i) => i.id)).toEqual(['lane-dye-thread', 'lane-parcel']);
+  });
+
+  it('the dyed thread in the stair gap shows once the cloth is lifted off the stairs', () => {
+    const g = new Game(L3);
+    expect(g.state.anchor).toBe('hang');
+    place(g, thread.spot.x, thread.spot.y);
+    expect(g.interact()).toBe(false);
+    g.thread('lower');
+    tick(g, 1.5);
+    place(g, thread.spot.x, thread.spot.y);
+    expect(g.interact()).toBe(true);
+    expect(g.state.toggles.dyeThread).toBe(true);
+  });
+
+  it('the neighbour’s parcel is there only after the way is open', () => {
+    const g = new Game(L3);
+    place(g, parcel.spot.x, parcel.spot.y);
+    expect(g.interact()).toBe(false);
+    g.state.unlocked = true;
+    place(g, parcel.spot.x, parcel.spot.y);
+    expect(g.interact()).toBe(true);
+    expect(g.state.toggles.parcel).toBe(true);
+    // Optional: the exit still asks only for the sheet and the pad.
+    expect(L3.exit.requires).toEqual(['sheet', 'pad']);
+  });
+});
+

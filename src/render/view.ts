@@ -619,9 +619,10 @@ export class GameView {
           break;
         case 'curio': {
           // 探索 find: gone once taken; the glint shows only while it can be taken.
-          main.visible = !s.toggles[t.id];
+          const ready = (!t.needs || !!s.toggles[t.needs]) && toggleReady(game, t);
+          main.visible = !s.toggles[t.id] && (ready || !t.look?.appears);
           if (extra) {
-            extra.visible = (!t.needs || !!s.toggles[t.needs]) && toggleReady(game, t);
+            extra.visible = ready;
             extra.rotation.y = s.time * 3;
             extra.position.y = 0.28 + Math.sin(s.time * 3) * 0.03;
           }
