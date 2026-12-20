@@ -2,6 +2,7 @@
   "character": "models/spool-worker.glb",
   "scene": "models/old-sheet-valley.glb",
   "clothTexture": "textures/bridge-cloth.png",
+  "companion": "models/threadtail.glb",
   "levels": {
     "old-sheet-valley": { "props": "models/valley_props.glb" },
     "patch-shop": { "static": "models/shop_static.glb", "props": "models/shop_props.glb" },

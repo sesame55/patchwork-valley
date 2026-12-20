@@ -13,6 +13,11 @@ export interface AssetManifest {
   clothTexture: string | null;
   /** Per level: static scene and mechanism models, by level id. */
   levels?: Record<string, { static?: string | null; props?: string | null }>;
+  /**
+   * 線團鼠 shared by levels whose props have no `critter` node (H03 §04.13: threadtail.glb, root node
+   * `critter`, clips idle / hop / happy). Not loaded where the props already carry one (level 1).
+   */
+  companion?: string | null;
 }
 
 export interface LoadedAssets {
@@ -20,21 +25,27 @@ export interface LoadedAssets {
   scene: GLTF | null;
   /** Mechanism models: one node per moving part, named as in the level handoff (H02/H04/H05 §07). */
   props: GLTF | null;
+  /** Shared 線團鼠 model (manifest `companion`), only when the level needs it. */
+  companion: GLTF | null;
   clothTexture: THREE.Texture | null;
   /** Human-readable status per slot, shown in the debug line. */
-  status: Record<'character' | 'scene' | 'props' | 'clothTexture', string>;
+  status: Record<'character' | 'scene' | 'props' | 'companion' | 'clothTexture', string>;
 }
 
 const BASE = `${import.meta.env.BASE_URL}assets/`;
 
-/** Load the shared character and cloth texture, plus the scene (and props) of one level. */
-export async function loadAssets(levelId: string, levelOneScene: boolean): Promise<LoadedAssets> {
+/**
+ * Load the shared character and cloth texture, plus the scene (and props) of one level, and the
+ * shared 線團鼠 when the level has one (`wantsCompanion`) that its props don't carry.
+ */
+export async function loadAssets(levelId: string, levelOneScene: boolean, wantsCompanion = false): Promise<LoadedAssets> {
   const result: LoadedAssets = {
     character: null,
     scene: null,
     props: null,
+    companion: null,
     clothTexture: null,
-    status: { character: '暫代', scene: '灰盒', props: '灰盒', clothTexture: '暫代' },
+    status: { character: '暫代', scene: '灰盒', props: '灰盒', companion: '暫代', clothTexture: '暫代' },
   };
   let manifest: AssetManifest;
   try {
@@ -49,8 +60,9 @@ export async function loadAssets(levelId: string, levelOneScene: boolean): Promi
     character: manifest.character,
     scene: levelOneScene ? manifest.scene : (level?.static ?? null),
     props: level?.props ?? null,
+    companion: manifest.companion ?? null,
   };
-  const tryGLB = async (slot: 'character' | 'scene' | 'props') => {
+  const tryGLB = async (slot: 'character' | 'scene' | 'props' | 'companion') => {
     const path = paths[slot];
     if (!path) return;
     try {
@@ -72,6 +84,8 @@ export async function loadAssets(levelId: string, levelOneScene: boolean): Promi
     }
   };
   await Promise.all([tryGLB('character'), tryGLB('scene'), tryGLB('props'), tryTexture()]);
+  if (wantsCompanion && !result.props?.scene.getObjectByName('critter')) await tryGLB('companion');
+  else if (result.props?.scene.getObjectByName('critter')) result.status.companion = '機關包內';
   return result;
 }
 

@@ -79,7 +79,7 @@ describe('補丁工坊 · exploration', () => {
   const box = L2.toggles!.find((t) => t.id === 'sewingBox')!;
 
   it('lists the thimble and the sewing box as the level’s ✦ finds', () => {
-    expect(exploreItems(L2).map((i) => i.id)).toEqual(['shop-thimble', 'shop-sewing-box']);
+    expect(exploreItems(L2).map((i) => i.id)).toEqual(['shop-mouse', 'shop-thimble', 'shop-sewing-box']);
   });
 
   it('the thimble under the rack comes free only while the rack is up', () => {

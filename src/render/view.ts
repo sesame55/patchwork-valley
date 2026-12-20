@@ -118,6 +118,8 @@ export class GameView {
   private endT = -1;
   /** The ending was skipped (level 8: no map loop afterwards). */
   endingSkipped = false;
+  /** Shared 線團鼠 model placed by hand each frame (levels whose props have no critter). */
+  private companionRoot?: THREE.Object3D;
   /** Level 8 ending: toggle parts hidden while the front side shows (restored afterwards). */
   private flipHidden: (THREE.Object3D | null)[] = [];
   /** Level 8 ending overlay for the HUD: cloth veil opacity and the caption line. */
@@ -231,21 +233,7 @@ export class GameView {
       // The critter model replaces the whole placeholder mouse, its white tail line included
       // (hidePlaceholders keeps lines inside props for the shared pull cords).
       const critter = props.getObjectByName('critter');
-      if (critter && this.scenery.critter) {
-        this.scenery.critter.traverse((o) => o.layers.set(HIDDEN_LAYER));
-        // Only clips that animate nodes inside the critter (other levels' props may carry patcher clips).
-        const mixer = new THREE.AnimationMixer(critter);
-        for (const clip of assets.props.animations) {
-          const inside = clip.tracks.every((t) => !!critter.getObjectByName(t.name.split('.')[0]));
-          if (inside && ['idle', 'hop', 'happy'].includes(clip.name)) this.critterActions.set(clip.name, mixer.clipAction(clip));
-        }
-        if (this.critterActions.size) this.critterMixer = mixer;
-        const pack = critter.getObjectByName('yarn_pack');
-        if (pack) {
-          this.yarnPack = pack;
-          this.yarnBase.copy(pack.scale);
-        }
-      }
+      if (critter && this.scenery.critter) this.setupCritterModel(critter, assets.props.animations);
       for (const gltf of [assets.scene, assets.props])
         gltf.scene.traverse((o) => {
           // Text plates are see-through: no square shadow.
@@ -295,6 +283,17 @@ export class GameView {
     );
     this.snagMark.visible = false;
     this.scene.add(this.bodyLine, this.bodyRing, this.snagMark);
+    // Levels 2–8: the shared 線團鼠 (manifest `companion`) when the props carry none. It follows the
+    // placeholder's position and turn each frame (animateCritter), not through the props binding.
+    if (assets.companion && this.scenery.critter && !this.critterMixer) {
+      const model = assets.companion.scene;
+      model.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
+      });
+      this.scene.add(model);
+      this.companionRoot = model;
+      this.setupCritterModel(model.getObjectByName('critter') ?? model, assets.companion.animations);
+    }
     if (level.critter) {
       // Visited spots + the critter; dashed and darker than the body line so the two never read alike.
       const n = level.critter.spots.length + 1;
@@ -725,8 +724,32 @@ export class GameView {
       m.position.y = lerp(m.position.y, f.y, Math.min(1, dt * 12)) + (moving ? Math.abs(Math.sin(time * 9)) * 0.08 : 0);
       m.rotation.y = f.facing > 0 ? 0 : Math.PI;
     }
+    if (this.companionRoot) {
+      this.companionRoot.position.copy(m.position);
+      this.companionRoot.rotation.y = m.rotation.y;
+    }
     this.animateCritterTrail(game, m);
     this.animateYarn(game, dt);
+  }
+
+  /**
+   * The 線團鼠 model (props node or shared file) replaces the placeholder mouse, its tail line included:
+   * the placeholder stays as the hidden driver. Clips idle / hop / happy that animate only nodes inside
+   * it (other levels' props may carry patcher clips); its yarn_pack is scaled by animateYarn.
+   */
+  private setupCritterModel(critter: THREE.Object3D, clips: THREE.AnimationClip[]): void {
+    this.scenery.critter?.traverse((o) => o.layers.set(HIDDEN_LAYER));
+    const mixer = new THREE.AnimationMixer(critter);
+    for (const clip of clips) {
+      const inside = clip.tracks.every((t) => !!critter.getObjectByName(t.name.split('.')[0]));
+      if (inside && ['idle', 'hop', 'happy'].includes(clip.name)) this.critterActions.set(clip.name, mixer.clipAction(clip));
+    }
+    if (this.critterActions.size) this.critterMixer = mixer;
+    const pack = critter.getObjectByName('yarn_pack');
+    if (pack) {
+      this.yarnPack = pack;
+      this.yarnBase.copy(pack.scale);
+    }
   }
 
   /**

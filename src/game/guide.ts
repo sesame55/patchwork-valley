@@ -120,7 +120,7 @@ function patchShopGuidance(game: Game): Guidance {
       title: '走出了補丁工坊',
       text:
         `按 R 重新開始。補丁樣片：${s.sample ? '已找到' : '未找到（放鬆布橋試試看）'}` +
-        (s.toggles.thimble && s.toggles.sewingBox ? '' : '　工坊裡還藏著別的東西（✦ 探索）。'),
+        (s.toggles.thimble && s.toggles.sewingBox && s.critter.found ? '' : '　工坊裡還藏著別的東西（✦ 探索）。'),
       hint: '',
     };
 

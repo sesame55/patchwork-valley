@@ -17,10 +17,11 @@ async function start() {
   document.title = `世界從接縫打開｜${level.name}`;
   document.querySelector('header .kicker')!.textContent = level.kicker;
   // Character and cloth texture are shared; each level has its own scene (levels 2–4 also a props file).
-  const assets = await loadAssets(level.id, level.usesAssetManifest);
+  const assets = await loadAssets(level.id, level.usesAssetManifest, !!level.critter);
   document.getElementById('assets')!.textContent =
     `資產｜角色：${assets.status.character}　場景：${assets.status.scene}` +
     `　機關：${assets.status.props}` +
+    (level.critter ? `　線團鼠：${assets.status.companion}` : '') +
     `　布料材質：${assets.status.clothTexture}`;
 
   let view: GameView;

@@ -85,6 +85,26 @@ export const patchShop: LevelData = {
     placesSpool: true,
   },
   cartTrial: { x: 2.6, y: 0.42, z: -0.75, distance: 0.9 },
+  // 線團鼠 (H01 §15.5, piece 2): got here first; runs down to the lower floor, then up to the patcher's
+  // pin cushion on the right platform. Its last spot sits between the cover cord and the sewing box.
+  critter: {
+    id: 'shop-mouse',
+    name: '線團鼠',
+    label: '摸摸線團鼠',
+    spots: [
+      { x: -2.7, y: TOP },
+      { x: -0.6, y: FLOOR },
+      { x: 4.55, y: TOP },
+    ],
+    trigger: 1.0,
+    z: -0.3,
+    flee: [
+      '線團鼠比你先到了工坊。一看到你，牠又拖著紅線鑽下下層去了。',
+      '線團鼠從下層的木箱跳上右平台，往補丁匠的針插那邊跑去了。',
+    ],
+    doneText: '線團鼠蹲在補丁匠的針插旁，嘴裡叼著一段剛拆下來的線。你把它捲回牠背上的線團。',
+    yarn: { part: 2, line: '工坊的針插上還留著師傅試縫的針腳，這段線就是從那裡拆下來的。' },
+  },
   toggles: [
     {
       // 探索: pinned under the rack's bottom rail; free only while the bridge holds the rack up.

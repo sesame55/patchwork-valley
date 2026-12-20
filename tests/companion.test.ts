@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { YARN_PARTS, yarnPieces } from '../src/game/progress';
 import { LEVEL_ORDER } from '../src/level';
+import { Game } from '../src/game/game';
 import { oldSheetValley } from '../src/level/oldSheetValley';
+import { patchShop } from '../src/level/patchShop';
 
 /*
  * 線團鼠 (H01 §15.5): the cross-level companion's pieces of thread. Written without running: the
@@ -36,3 +38,42 @@ describe('線團鼠 · pieces of thread', () => {
     expect(all.map((x) => x.part)).toEqual([...parts].sort((a, b) => a - b));
   });
 });
+
+describe('線團鼠 · level 2 (補丁工坊)', () => {
+  const C = patchShop.critter!;
+  /** Put the actor down at a spot (tests only) and let the critter react. */
+  function place(g: Game, x: number, y: number) {
+    Object.assign(g.state.player, { x, y, vx: 0, vy: 0, grounded: true, onCloth: false });
+    for (let i = 0; i < 120; i++) g.update(1 / 120, { move: 0, jump: false });
+  }
+
+  it('is piece 2, with its own save id', () => {
+    expect(C.id).toBe('shop-mouse');
+    expect(C.yarn?.part).toBe(2);
+  });
+
+  it('runs to the lower floor, then to the right platform, and is befriended there', () => {
+    const g = new Game(patchShop);
+    place(g, C.spots[0].x - 0.5, C.spots[0].y);
+    expect(g.state.critter.at).toBe(1);
+    place(g, C.spots[1].x + 0.5, C.spots[1].y);
+    expect(g.state.critter.at).toBe(2);
+    place(g, C.spots[2].x, C.spots[2].y);
+    expect(g.interactions()[0]?.id).toBe('critter');
+    expect(g.interact()).toBe(true);
+    expect(g.state.critter.found).toBe(true);
+  });
+
+  it('its last spot is clear of the cover cord and the sewing box', () => {
+    const g = new Game(patchShop);
+    const last = C.spots[2];
+    Object.assign(g.state.critter, { at: 2, from: 1, t: 1 });
+    place(g, last.x, last.y);
+    expect(g.interactions()[0]?.id).toBe('critter');
+  });
+
+  it('is not needed for the exit', () => {
+    expect(patchShop.exit.requires ?? []).not.toContain('shop-mouse');
+  });
+});
+
