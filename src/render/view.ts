@@ -4,7 +4,7 @@ import type { Game } from '../game/game';
 import { loadProgress, yarnPieces } from '../game/progress';
 import { WAIST, lineLength, linePoints, lineSnag, toggleReady } from '../game/reel';
 import type { LevelData } from '../level/types';
-import { type LoadedAssets, fitToHeight } from './assets';
+import { type LoadedAssets, fitToHeight, propsCritter } from './assets';
 import { ClothMesh } from './clothMesh';
 import { HIDDEN_LAYER, ModelBinding, hidePlaceholders } from './modelBinding';
 import { type ActorHandles, type SceneryHandles, buildActor, buildScenery } from './placeholders';
@@ -86,6 +86,8 @@ export class GameView {
   /** Model's yarn ball (scaled with the pieces found; placeholder: yarn_ball). */
   private yarnPack?: THREE.Object3D;
   private yarnBase = new THREE.Vector3(1, 1, 1);
+  /** Level 8: the ending mouse's yarn and its size as authored (sizeEndingYarn). */
+  private endingYarn?: { node: THREE.Object3D; base: THREE.Vector3 };
   private yarnScale = 0;
   private yarnTarget = 1;
   private yarnFoundSeen: boolean | null = null;
@@ -195,7 +197,8 @@ export class GameView {
       }
       const keep = this.scenery.extras.filter(part => {
         // Exploration critter / curio markers: kept until the props GLB has a node of that name.
-        if (part.userData.glbName) return !props.getObjectByName(part.userData.glbName);
+        if (part.userData.glbName)
+          return !(part.userData.glbName === 'critter' ? propsCritter(props) : props.getObjectByName(part.userData.glbName));
         if (part === this.scenery.doorRoll) return !props.getObjectByName('back_door_roll');
         if (part === this.scenery.trialCart) return !props.getObjectByName('trial_cart');
         if (part === this.scenery.patcherSpool) return !props.getObjectByName('rack_spool');
@@ -218,7 +221,7 @@ export class GameView {
           const fs = face.getWorldScale(new THREE.Vector3());
           face.add(label);
           label.position.set(...on.at);
-          label.rotation.set(0, 0, 0);
+          label.rotation.set(0, 'back' in on && on.back ? Math.PI : 0, 0);
           label.scale.set(1 / (fs.x || 1), 1 / (fs.y || 1), 1 / (fs.z || 1));
           label.layers.set(0);
           continue;
@@ -234,7 +237,7 @@ export class GameView {
       }
       // The critter model replaces the whole placeholder mouse, its white tail line included
       // (hidePlaceholders keeps lines inside props for the shared pull cords).
-      const critter = props.getObjectByName('critter');
+      const critter = propsCritter(props);
       if (critter && this.scenery.critter) this.setupCritterModel(critter, assets.props.animations);
       for (const gltf of [assets.scene, assets.props])
         gltf.scene.traverse((o) => {
@@ -718,6 +721,14 @@ export class GameView {
     const s = game.state;
     const c = s.critter;
     const p = s.player;
+    // Level 8: once the ending turns to the front, its own mouse (ending_yarn) takes over.
+    const away = !!this.scenery.flipEnding?.front.visible;
+    m.visible = !away;
+    if (this.companionRoot) this.companionRoot.visible = !away;
+    if (away) {
+      if (this.critterTrail) this.critterTrail.visible = false;
+      return;
+    }
     // 線團鼠 (H01 §15.5): after a moment of joy it follows the actor, a step behind, hopping.
     if (!c.found) this.followT = 0;
     else if (this.followT === 0) this.follow = { x: m.position.x, y: C.spots[c.at].y, facing: 1 };
@@ -815,6 +826,22 @@ export class GameView {
     }
     pos.needsUpdate = true;
     line.computeLineDistances();
+  }
+
+  /**
+   * Level 8's ending mouse carries the yarn the player really wound: saved pieces plus this level's if
+   * befriended, the same size as the following mouse (H01 §11 08). Set as the front comes up.
+   */
+  private sizeEndingYarn(game: Game): void {
+    const h = this.scenery.flipEnding;
+    if (!h) return;
+    const node = this.propsRoot?.getObjectByName('ending_yarn')?.getObjectByName('yarn_pack') ?? h.yarn.children[1];
+    if (!node) return;
+    if (!this.endingYarn || this.endingYarn.node !== node) this.endingYarn = { node, base: node.scale.clone() };
+    const ids = new Set(loadProgress().found);
+    const C = this.level.critter;
+    if (C && game.state.critter.found) ids.add(C.id);
+    node.scale.copy(this.endingYarn.base).multiplyScalar(yarnScale(yarnPieces(ids).length));
   }
 
   /** The yarn ball grows with every piece of thread found across the levels (H01 §15.5). */
@@ -1004,6 +1031,7 @@ export class GameView {
     for (const l of sc.ladders) l.visible = l.visible && under;
     // Toggle parts are not all reset every frame: hide the visible ones once, give them back after.
     if (front && !this.flipHidden.length) {
+      this.sizeEndingYarn(game);
       for (const part of Object.values(sc.toggles))
         for (const o of [part.main, part.extra]) if (o?.visible) this.flipHidden.push(o);
       this.flipHidden.push(null); // marks "stashed" even if none were visible

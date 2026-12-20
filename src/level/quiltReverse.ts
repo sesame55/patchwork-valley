@@ -168,6 +168,30 @@ export const quiltReverse: LevelData = {
       clip: '孩子把補好的窗角扣上橋欄。線團鼠也跳了上來，背上的紅線接上了白線。',
     },
   },
+  // 線團鼠 (H01 §15.5, piece 8): it runs ahead of you all the way to the far end of the right bank,
+  // under the crooked window. Befriended there, its yarn is the one the ending's mouse carries onto
+  // the rail; the ending plays the same with or without it.
+  critter: {
+    id: 'reverse-mouse',
+    name: '線團鼠',
+    label: '摸摸線團鼠',
+    spots: [
+      // Left bank, past the cloth end (−3.0): it runs as you come to turn the cloth end over.
+      { x: -3.9, y: TOP },
+      // Right bank, between the handle (3.0) and the child's sketch (4.3): a flee point only.
+      { x: 3.7, y: TOP },
+      // Far end of the right bank under the crooked window, clear of the sketch (…4.6).
+      { x: 5.1, y: TOP },
+    ],
+    trigger: 1.0,
+    z: -0.3,
+    flee: [
+      '線團鼠蹲在回程布頭後面，背上的線團鼓得滿滿的。一看到你，牠就從谷上一躍，跳到了右岸。',
+      '線團鼠沿著右岸一路跑到最裡面，停在歪窗底下，回頭等你。',
+    ],
+    doneText: '線團鼠在歪窗底下等你。牠背上的線團滿滿的，線頭朝著谷上那道白線。你摸摸牠，把最後一段線捲上去。',
+    yarn: { part: 8, line: '線團滿了。牠把最後一段接上居民縫好的白線：原來師傅散在城裡的線，連起來就是回家的路。' },
+  },
   toggles: [
     {
       // 回程布頭: the frayed end on the left bank; turned over, it shows the first handle.
@@ -178,6 +202,8 @@ export const quiltReverse: LevelData = {
       doneText: '翻開回程布頭，底下藏著一支梭柄。旁邊縫著一行小字：「從這裡回家」。',
       visual: 'ticket',
       art: { minX: -3.3, maxX: -2.75, top: 3.05, bottom: 2.6, z: -0.3 },
+      // H01 §15.11 K: 「從這裡回家」 on the cloth end's back, read once it is turned over.
+      lettering: { text: '從這裡回家', node: 'cloth_end', at: [0, 0, -0.02], width: 0.36, back: true },
     },
     {
       // The last page of the cloth book: the joined window, rubbed from the valley floor.

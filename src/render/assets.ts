@@ -84,9 +84,25 @@ export async function loadAssets(levelId: string, levelOneScene: boolean, wantsC
     }
   };
   await Promise.all([tryGLB('character'), tryGLB('scene'), tryGLB('props'), tryTexture()]);
-  if (wantsCompanion && !result.props?.scene.getObjectByName('critter')) await tryGLB('companion');
-  else if (result.props?.scene.getObjectByName('critter')) result.status.companion = '機關包內';
+  const own = result.props && propsCritter(result.props.scene);
+  if (wantsCompanion && !own) await tryGLB('companion');
+  else if (own) result.status.companion = '機關包內';
   return result;
+}
+
+/**
+ * The props' own 線團鼠 for play (level 1), or none. Level 8's props carry one too, but only for the
+ * ending (ending_front/ending_yarn/critter): that one never stands in for the playing companion.
+ */
+export function propsCritter(root: THREE.Object3D): THREE.Object3D | undefined {
+  let found: THREE.Object3D | undefined;
+  root.traverse((o) => {
+    if (found || o.name !== 'critter') return;
+    let a: THREE.Object3D | null = o;
+    while (a && a.name !== 'ending_front') a = a.parent;
+    if (!a) found = o;
+  });
+  return found;
 }
 
 /** Scale a model so its bounding box is `height` tall with its feet at the origin. */

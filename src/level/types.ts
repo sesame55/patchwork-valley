@@ -402,8 +402,9 @@ export interface Toggle {
   /**
    * 'ticket' visual: words on the sign's front (the model carries none), turning with it, so the back
    * keeps its picture. On the model it rides on `node` at `at` (that node's local frame), `width` wide.
+   * `back`: on the back face instead, read once the sign is turned over (level 8's cloth end).
    */
-  lettering?: { text: string; node: string; at: [number, number, number]; width: number };
+  lettering?: { text: string; node: string; at: [number, number, number]; width: number; back?: boolean };
   /**
    * 'curio' visual: a small find with a glint that shows once it can be taken.
    * `appears`: the find itself is not there until it can be taken (e.g. a parcel left later).

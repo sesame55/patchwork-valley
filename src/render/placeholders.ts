@@ -1132,7 +1132,8 @@ function buildToggles(
       if (t.lettering) {
         // Front-only (single-sided) lettering: it turns away with the sign (view.ts moves it onto the model).
         const label = textLabel(t.lettering.text, t.lettering.width);
-        label.position.z = 0.006;
+        label.position.z = t.lettering.back ? -0.016 : 0.006;
+        if (t.lettering.back) label.rotation.y = Math.PI;
         label.userData.curioLabel = t.id;
         main.add(label);
         handles.curioLabels[t.id] = label;

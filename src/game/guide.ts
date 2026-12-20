@@ -587,7 +587,7 @@ function quiltGuidance(game: Game): Guidance {
       title: '路接好了',
       text:
         `按 R 重新開始。家的窗格拓印：${s.toggles.windowRubbing ? '已拓下' : '未拓下（谷底右邊的拓印板已經伸出來了，可以在完成卡選「留下來逛逛」回去拓）'}` +
-        (s.toggles.oldButton && s.toggles.childSketch ? '' : '　被單底下還藏著別的東西（✦ 探索）。'),
+        (s.toggles.oldButton && s.toggles.childSketch && s.critter.found ? '' : '　被單底下還藏著別的東西（✦ 探索）。'),
       hint: '',
       done,
     };

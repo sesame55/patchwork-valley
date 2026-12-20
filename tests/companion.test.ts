@@ -9,6 +9,7 @@ import { patchworkPlaza } from '../src/level/patchworkPlaza';
 import { returnFerry } from '../src/level/returnFerry';
 import { bellowsDyehouse } from '../src/level/bellowsDyehouse';
 import { invertedPost } from '../src/level/invertedPost';
+import { quiltReverse } from '../src/level/quiltReverse';
 
 /*
  * 線團鼠 (H01 §15.5): the cross-level companion's pieces of thread. Written without running: the
@@ -41,6 +42,12 @@ describe('線團鼠 · pieces of thread', () => {
     }
     const all = yarnPieces(LEVEL_ORDER.flatMap((L) => (L.critter ? [L.critter.id] : [])));
     expect(all.map((x) => x.part)).toEqual([...parts].sort((a, b) => a - b));
+  });
+
+  it('all eight levels carry one piece each: the whole story, 1–8', () => {
+    const parts = LEVEL_ORDER.flatMap((L) => (L.critter?.yarn ? [L.critter.yarn.part] : []));
+    expect([...parts].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(yarnPieces(LEVEL_ORDER.map((L) => L.critter!.id))).toHaveLength(YARN_PARTS);
   });
 });
 
@@ -233,6 +240,43 @@ describe('線團鼠 · level 7 (倒掛郵局)', () => {
     place(g, C.spots[0].x - 0.5, C.spots[0].y);
     expect(g.state.critter.at).toBe(1);
     place(g, C.spots[1].x + 0.4, C.spots[1].y);
+    expect(g.state.critter.at).toBe(2);
+    place(g, C.spots[2].x, C.spots[2].y);
+    expect(g.interactions()[0]?.id).toBe('critter');
+    expect(g.interact()).toBe(true);
+    expect(g.state.critter.found).toBe(true);
+    expect(g.state.won).toBe(false);
+  });
+});
+
+describe('線團鼠 · level 8 (被單的另一面)', () => {
+  const C = quiltReverse.critter!;
+  function place(g: Game, x: number, y: number) {
+    Object.assign(g.state.player, { x, y, vx: 0, vy: 0, grounded: true, onCloth: false });
+    for (let i = 0; i < 120; i++) g.update(1 / 120, { move: 0, jump: false });
+  }
+
+  it('is piece 8 and the first of the level’s ✦ finds; not there at the spawn', () => {
+    expect(C.id).toBe('reverse-mouse');
+    expect(C.yarn?.part).toBe(8);
+    expect(exploreItems(quiltReverse).map((i) => i.id)).toEqual(['reverse-mouse', 'reverse-button', 'reverse-child-sketch']);
+    const g = new Game(quiltReverse);
+    for (let i = 0; i < 60; i++) g.update(1 / 120, { move: 0, jump: false });
+    expect(g.state.critter.at).toBe(0);
+  });
+
+  it('runs as you come to the cloth end', () => {
+    const g = new Game(quiltReverse);
+    const end = quiltReverse.toggles!.find((t) => t.id === 'clothEnd')!;
+    place(g, end.spot.x, end.spot.y);
+    expect(g.state.critter.at).toBe(1);
+  });
+
+  it('left bank → right bank → under the crooked window, befriended there, not won', () => {
+    const g = new Game(quiltReverse);
+    place(g, C.spots[0].x + 0.5, C.spots[0].y);
+    expect(g.state.critter.at).toBe(1);
+    place(g, C.spots[1].x - 0.4, C.spots[1].y);
     expect(g.state.critter.at).toBe(2);
     place(g, C.spots[2].x, C.spots[2].y);
     expect(g.interactions()[0]?.id).toBe('critter');
