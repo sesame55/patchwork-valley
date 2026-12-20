@@ -82,7 +82,7 @@ describe('補丁工坊 · door and exit', () => {
     expect(g.interact()).toBe(true);
     tick(g, L.doorBar!.openSeconds * 0.5);
     expect(g.state.unlocked).toBe(false); // still animating: gate still solid
-    walkUntil(g, 1, () => false, 1);
+    walkUntil(g, 1, () => false, 0.3); // shorter than the remaining opening time
     expect(p(g).x).toBeLessThan(L.exit.gate.minX);
     tick(g, L.doorBar!.openSeconds);
     expect(g.state.unlocked).toBe(true);
