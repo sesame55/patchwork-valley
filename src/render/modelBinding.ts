@@ -25,6 +25,11 @@ const toggleBy =
 
 /** Node name (H02/H04/H05 §07) → placeholder part and what to copy. Unlisted nodes stay static. */
 const BINDINGS: Record<string, [Pick, Modes]> = {
+  sorter_pointer: [(h) => h.sorterPointer, 'r'],
+  icon_bag: [(h) => h.sorterIcons?.bag, 'v'],
+  icon_window: [(h) => h.sorterIcons?.window, 'v'],
+  sort_basket: [(h) => h.sorterBasket, 'pv'],
+  sort_sign: [toggleBy('ticket', 'main'), 'r'],
   flap: [(h) => h.flapPivot, 'r'],
   latch_ring: [(h) => h.latchRing, 'pr'],
   door_panel: [(h) => h.doorPanel, 's'],

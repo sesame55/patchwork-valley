@@ -4,6 +4,7 @@
   "clothTexture": "textures/bridge-cloth.png",
   "companion": "models/threadtail.glb",
   "levels": {
+    "inverted-post": { "static": "models/post_static.glb", "props": "models/post_props.glb" },
     "old-sheet-valley": { "props": "models/valley_props.glb" },
     "patch-shop": { "static": "models/shop_static.glb", "props": "models/shop_props.glb" },
     "laundry-lane": { "static": "models/lane_static.glb", "props": "models/lane_props.glb" },
@@ -12,3 +13,4 @@
     "bellows-dyehouse": { "static": "models/dye_static.glb", "props": "models/dye_props.glb" }
   }
 }
+
