@@ -144,11 +144,13 @@ export class GameView {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    // 1.25 (was 1.05): the user found the scenes too dark (H01 §16 item 10).
+    this.renderer.toneMappingExposure = 1.25;
     this.scene.background = new THREE.Color('#1a2240');
 
     // Warm key light from the upper left, cool fill: soft handmade-diorama lighting.
-    this.scene.add(new THREE.HemisphereLight('#c9d4ff', '#937182', 1.55));
+    // Ground bounce warm beige (was a dusky purple #937182) so the shadows read warm, not mauve.
+    this.scene.add(new THREE.HemisphereLight('#c9d4ff', '#b89a7e', 1.55));
     const key = new THREE.DirectionalLight('#ffe6bf', 2.4);
     key.position.set(-5, 9, 7);
     key.castShadow = true;
