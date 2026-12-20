@@ -6,7 +6,7 @@ import { WAIST, lineLength, linePoints, lineSnag } from '../game/reel';
 import type { LevelData } from '../level/types';
 import { type LoadedAssets, fitToHeight } from './assets';
 import { ClothMesh } from './clothMesh';
-import { ModelBinding, hidePlaceholders } from './modelBinding';
+import { HIDDEN_LAYER, ModelBinding, hidePlaceholders } from './modelBinding';
 import { type ActorHandles, type SceneryHandles, buildActor, buildScenery } from './placeholders';
 
 const HALF_WIDTH = 6.7;
@@ -44,6 +44,10 @@ export class GameView {
   private propsRoot?: THREE.Object3D;
   private patcherMixer?: THREE.AnimationMixer;
   private patcherActions = new Map<string, THREE.AnimationAction>();
+  /** Exploration critter model (threadtail): its own mixer, clips idle / hop / happy on its children. */
+  private critterMixer?: THREE.AnimationMixer;
+  private critterActions = new Map<string, THREE.AnimationAction>();
+  private critterClip = '';
   private patcherMotion = '';
   private lowRim?: THREE.MeshStandardMaterial;
   private binding: ModelBinding | null = null;
@@ -129,6 +133,19 @@ export class GameView {
         return !props.getObjectByName('station_sign');
       });
       hidePlaceholders(this.scenery, keep);
+      // The critter model replaces the whole placeholder mouse, its white tail line included
+      // (hidePlaceholders keeps lines inside props for the shared pull cords).
+      const critter = props.getObjectByName('critter');
+      if (critter && this.scenery.critter) {
+        this.scenery.critter.traverse((o) => o.layers.set(HIDDEN_LAYER));
+        // Only clips that animate nodes inside the critter (other levels' props may carry patcher clips).
+        const mixer = new THREE.AnimationMixer(critter);
+        for (const clip of assets.props.animations) {
+          const inside = clip.tracks.every((t) => !!critter.getObjectByName(t.name.split('.')[0]));
+          if (inside && ['idle', 'hop', 'happy'].includes(clip.name)) this.critterActions.set(clip.name, mixer.clipAction(clip));
+        }
+        if (this.critterActions.size) this.critterMixer = mixer;
+      }
       for (const gltf of [assets.scene, assets.props])
         gltf.scene.traverse((o) => {
           if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
@@ -274,7 +291,7 @@ export class GameView {
     this.animateToggles(game);
     this.animateDelivery(game);
     this.animateReel(game, k);
-    this.animateCritter(game);
+    this.animateCritter(game, dt);
     this.animatePatcher(game, dt);
 
     const R = L.rack;
@@ -389,11 +406,22 @@ export class GameView {
   }
 
   /** Exploration critter: hops in an arc between spots, faces where it runs, twitches while waiting. */
-  private animateCritter(game: Game): void {
+  private animateCritter(game: Game, dt: number): void {
     const C = this.level.critter;
     const m = this.scenery.critter;
     if (!C || !m) return;
     const c = game.state.critter;
+    // Model clips (H03 §04.13): hop while running, happy once befriended, idle otherwise. The run
+    // arc, facing and happy bounce stay here (copied onto the model by the binding), not in the clips.
+    if (this.critterMixer) {
+      const want = c.t < 1 ? 'hop' : c.found ? 'happy' : 'idle';
+      if (want !== this.critterClip && this.critterActions.has(want)) {
+        this.critterActions.get(this.critterClip)?.fadeOut(0.15);
+        this.critterActions.get(want)!.reset().fadeIn(0.15).play();
+        this.critterClip = want;
+      }
+      this.critterMixer.update(dt);
+    }
     const a = C.spots[c.from];
     const b = C.spots[c.at];
     const t = c.t;

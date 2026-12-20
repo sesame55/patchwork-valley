@@ -56,6 +56,11 @@ const BINDINGS: Record<string, [Pick, Modes]> = {
   basket: [(h) => h.basket, 'pv'],
   old_ticket: [toggleBy('ticket', 'main'), 'r'],
   delivery_rack: [(h) => h.rack, 'p'],
+  // 舊被單谷 ✦ 探索 (H03 §04.13). Both rest where their placeholders start (critter at spots[0],
+  // pocket at the origin), so position deltas carry the run arc and the cloth-end follow as is.
+  critter: [(h) => h.critter, 'pr'],
+  curio_pocket: [toggleBy('pocket', 'main'), 'pv'],
+  glint: [toggleBy('pocket', 'extra'), 'r'],
 };
 
 interface Rest {

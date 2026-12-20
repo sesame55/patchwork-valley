@@ -378,3 +378,8 @@ Claude 先補 modelBinding.ts 的 critter 位移、朝向與 curio_pocket 位移
 2. src/render/view.ts 僅在 props 找到 critter 時，把原線鼠整棵子樹移至 HIDDEN_LAYER，包含原本白色尾線。共用的拉繩仍須顯示。找不到 GLB 時維持舊版互動。
 3. 用 critter 建立獨立 AnimationMixer，讀取 assets.props.animations。c.t < 1 時 hop（0.7 秒），否則 c.found 播 happy（0.55 秒），其餘 idle（1.6 秒）。僅換狀態時重設並淡入，逐幀 update(dt)。移動弧線、朝向及開心跳高沿用 animateCritter，避免做兩次。yarn_pack 可獨立縮放，本批不改跨關進度。
 4. 保留 valley-mouse、valley-pocket。預覽測試用指定玩家位置確認線鼠依次到 X −0.9、−5.5，按 F 切至 happy，掛布時口袋可見，接上扣眼會隱藏，R 後復原。正式接入後再用鍵盤及滑鼠從出生點完整追一次，確認重進保留收藏、重玩回初位、原主線可零探索通關。
+
+> **Claude 接入（未驗證）：** 已依 1–3 完成，manifest 的 levels.old-sheet-valley.props 同一提交改為 models/valley_props.glb；舊 props.glb 未刪除，是否移除由 Codex 決定。
+> - 接入前讀過 valley_props.glb 的節點：critter 靜止於 (−3.3, 2.5, −0.3)，與暫代線鼠起點相同；curio_pocket 靜止於原點，與暫代口袋相同；glint 是其子件 (0.12, 0, 0.125)。所以 BINDINGS 直接用 pr／pv／r 的差值，不另外換算。三段動畫 idle／hop／happy 只轉 Felt、Sniffer、yarn_pack，不碰 critter 本身，和綁定不衝突。
+> - view.ts：props 有 critter 時，把暫代線鼠整棵（含白色尾線）移到 HIDDEN_LAYER；其他關卡共用的拉繩不受影響。另建線鼠專用 AnimationMixer，只收「所有軌道都在 critter 底下」且名稱為 idle／hop／happy 的片段，狀態改變時才 reset＋淡入，每幀 update(dt)。移動弧線、朝向與開心跳高仍由 animateCritter 計算後經綁定套用。找不到 critter 節點時維持暫代線鼠。
+> - 待驗收：4 的全部項目；另確認線鼠模型面向跑的方向（rotation.y 0／π）、開心時不會和綁定的跳高疊成兩倍、口袋在布垂下時貼著布端、歪窗 window_half 沒有被當成互動件。
