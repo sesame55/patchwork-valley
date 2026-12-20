@@ -4,6 +4,7 @@
   "clothTexture": "textures/bridge-cloth.png",
   "companion": "models/threadtail.glb",
   "levels": {
+    "quilt-reverse": { "static": "models/quilt_static.glb", "props": "models/quilt_props.glb" },
     "inverted-post": { "static": "models/post_static.glb", "props": "models/post_props.glb" },
     "old-sheet-valley": { "props": "models/valley_props.glb" },
     "patch-shop": { "static": "models/shop_static.glb", "props": "models/shop_props.glb" },

@@ -448,7 +448,7 @@ export class GameView {
       ? 1 + Math.sin(s.time * 4) * 0.6
       : 0.3;
 
-    this.binding?.update();
+    if (!L.flipEnding) this.binding?.update();
     if (this.lowRim) this.lowRim.emissiveIntensity = game.lowerOpen ? 0.65 + 0.25 * Math.sin(s.time * 4) : 0;
 
     // Actor.
@@ -475,6 +475,45 @@ export class GameView {
       this.mixer.update(dt);
     }
     this.animateFlipEnding(game);
+    if (L.flipEnding && this.propsRoot) {
+      this.binding?.update();
+      const reverse = this.propsRoot.getObjectByName('reverse_set');
+      if (reverse) reverse.visible = !this.scenery.flipEnding?.front.visible;
+      const front = this.propsRoot.getObjectByName('ending_front');
+      if (front?.visible) {
+        const t = this.endT;
+        const stride = Math.sin(16 * (t - 5.9)) * (t > 5.9 && t < 8 ? 1 : 0);
+        const clip = smooth(8, 8.3, t) * (1 - smooth(8.38, 8.85, t));
+        for (const side of ['L', 'R']) {
+          const direction = side === 'L' ? -1 : 1;
+          const foot = front.getObjectByName('ending_child_foot_' + side);
+          const hand = front.getObjectByName('ending_child_arm_' + side);
+          if (foot) foot.rotation.x = direction * stride * 0.52;
+          if (hand) {
+            hand.rotation.x = -direction * stride * 0.42 + clip * 1.15;
+            hand.rotation.z = -direction * clip * 0.52;
+          }
+        }
+        for (const name of ['neighbour_0_arm_R', 'neighbour_2_arm_L']) {
+          const arm = front.getObjectByName(name);
+          if (arm) arm.rotation.z = (name.endsWith('R') ? 1 : -1) * (1.65 + 0.4 * Math.sin(8 * t));
+        }
+        const link = front.getObjectByName('mouse_join');
+        if (link) {
+          link.visible = t >= 9.8;
+          link.scale.setScalar(Math.max(0.001, smooth(9.8, 10.23, t)));
+        }
+        const mouse = front.getObjectByName('critter');
+        if (mouse) mouse.position.y = t > 8.6 && t < 9.4 ? 0.068 * Math.abs(Math.sin((t - 8.6) * Math.PI * 5)) : 0;
+      }
+      const crew = this.propsRoot.getObjectByName('sewers');
+      if (crew) {
+        crew.visible = s.stage >= 1 || s.won;
+        crew.children.forEach((o, i) => {
+          o.rotation.z = (i < 2 ? 1 : -1) * (0.08 + 0.06 * Math.sin(s.time * 6 + i)) * (s.won ? 0 : 1);
+        });
+      }
+    }
     // After the actor pose is final, so the body line leaves from this frame's socket.
     this.drawBodyLine(game, dt);
 
@@ -1201,3 +1240,4 @@ export class GameView {
     return hits[0].object === this.hitUpper ? 'upper' : 'lower';
   }
 }
+
