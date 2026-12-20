@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { lerp } from '../game/cloth';
+import { lerp, pointAt } from '../game/cloth';
 import type { Game } from '../game/game';
 import { loadProgress, yarnPieces } from '../game/progress';
 import { WAIST, lineLength, linePoints, lineSnag, toggleReady } from '../game/reel';
@@ -75,6 +75,18 @@ export class GameView {
     new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true, depthWrite: false }),
   );
   private tugHandle?: { node: THREE.Object3D; base: THREE.Vector3 };
+  /** 'reel': a tooth of the body line; 'cloth': E tightening the stitched cloth (bridge or ramp). */
+  private tugKind: 'reel' | 'cloth' = 'reel';
+  private tugTension = -1;
+  /**
+   * Cloth tightening: the stitching thread, shown only while E pulls it — from the actor's hand to
+   * the cloth root, along the cloth's edge to the eyelet — so the bridge rises on a visible thread.
+   */
+  private readonly tensionPos = new THREE.BufferAttribute(new Float32Array(24 * 3), 3);
+  private readonly tensionLine = new THREE.Line(
+    new THREE.BufferGeometry().setAttribute('position', this.tensionPos),
+    new THREE.LineBasicMaterial({ color: '#c0392b', transparent: true, depthWrite: false }),
+  );
   private readonly bodyRing: THREE.Mesh;
   /** Level 6: red dot where the line scrapes a block (缸沿). */
   private readonly snagMark: THREE.Mesh;
@@ -309,6 +321,9 @@ export class GameView {
     this.scene.add(this.bodyLine, this.bodyRing, this.snagMark);
     this.tugSpark.visible = false;
     this.scene.add(this.tugSpark);
+    this.tensionLine.visible = false;
+    this.tensionLine.frustumCulled = false;
+    this.scene.add(this.tensionLine);
     // Levels 2–8: the shared 線團鼠 (manifest `companion`) when the props carry none. It follows the
     // placeholder's position and turn each frame (animateCritter), not through the props binding.
     if (assets.companion && this.scenery.critter && !this.critterMixer) {
@@ -543,6 +558,7 @@ export class GameView {
     }
     // After the actor pose is final, so the body line leaves from this frame's socket.
     this.drawBodyLine(game, dt);
+    this.drawTensionLine(game);
 
     this.renderer.render(this.scene, this.camera);
   }
@@ -749,29 +765,43 @@ export class GameView {
     const r = s.reel;
     const mag = Math.abs(r.teeth);
     if (R && r.hooked && mag > this.tugMag && dt > 0) {
+      this.tugKind = 'reel';
       this.tugDur = Math.max(0.25, R.toothSeconds);
       this.tugT = this.tugDur;
     }
+    // E on a stitched cloth (no body line): the same pulse, pulling the stitching thread.
+    const tension = !r.hooked && s.anchor !== 'hang' ? s.tension : -1;
+    if (tension >= 0 && this.tugTension >= 0 && tension > this.tugTension + 1e-6 && dt > 0) {
+      this.tugKind = 'cloth';
+      this.tugDur = 0.35;
+      this.tugT = this.tugDur;
+    }
+    this.tugTension = tension;
     this.tugMag = r.hooked ? mag : 0;
-    this.tugT = r.hooked ? Math.max(0, this.tugT - dt) : 0;
+    const live = this.tugKind === 'cloth' ? tension >= 0 : r.hooked;
+    this.tugT = live ? Math.max(0, this.tugT - dt) : 0;
     const u = this.tugT > 0 ? 1 - this.tugT / this.tugDur : 1;
     this.tugE = this.tugT > 0 ? Math.sin(Math.PI * u) : 0;
     // Brace back a step, away from the line's last fixed point (handle or guide post).
-    const pts = R && r.hooked ? linePoints(game) : [];
-    const from = pts.length >= 2 ? pts[pts.length - 2] : null;
+    const cloth = this.tugKind === 'cloth';
+    const pts = !cloth && R && r.hooked ? linePoints(game) : [];
+    const from = cloth ? this.level.cloth.root : pts.length >= 2 ? pts[pts.length - 2] : null;
     const away = from ? (s.player.x >= from.x ? 1 : -1) : 0;
     this.tugBack = away * 0.1 * this.tugE;
     // "喀" at the handle: a ring that pops and fades over the first part of the tooth.
     const sp = this.tugSpark;
-    sp.visible = !!R && this.tugT > 0 && u < 0.7;
-    if (R && sp.visible) {
+    // At the handle, or for the cloth at the eyelet the thread runs through.
+    const at = cloth ? s.end : R?.handleAt;
+    sp.visible = !!at && this.tugT > 0 && u < 0.7;
+    if (at && sp.visible) {
       const k = u / 0.7;
-      sp.position.set(R.handleAt.x, R.handleAt.y, 0.2);
+      sp.position.set(at.x, at.y, 0.2);
       sp.scale.setScalar(1 + 1.6 * k);
       (sp.material as THREE.MeshBasicMaterial).opacity = 1 - k;
     }
     // The handle jerks toward the actor: the placeholder, or the model's own handle node where nothing
     // else drives its position (levels 2–4 have their handle_tug clip instead).
+    if (cloth) return;
     const stageNode = this.level.reelStages ? `reel_handle_${s.stage}` : this.handleTug ? '' : 'reel_handle';
     const node =
       (stageNode && this.propsRoot?.getObjectByName(stageNode)) ||
@@ -788,6 +818,32 @@ export class GameView {
       w.x += away * 0.05 * this.tugE;
       node.position.copy(node.parent.worldToLocal(w));
     }
+  }
+
+  /** Cloth tightening (E): hand → cloth root → along the cloth → eyelet, fading in and out. */
+  private drawTensionLine(game: Game): void {
+    const line = this.tensionLine;
+    line.visible = this.tugKind === 'cloth' && this.tugT > 0;
+    if (!line.visible) return;
+    const s = game.state;
+    const p = s.player;
+    let hand = { x: p.x + this.tugBack, y: p.y + WAIST, z: 0.12 };
+    const node = this.threadGrip ?? this.threadSocket;
+    if (node) {
+      const v = node.getWorldPosition(this.gripPos);
+      hand = { x: v.x, y: v.y, z: v.z };
+    }
+    const shape = game.shape;
+    const z = this.level.cloth.width / 2 + 0.02; // the cloth's front edge, in front of its face
+    const n = this.tensionPos.count;
+    this.tensionPos.setXYZ(0, hand.x, hand.y, hand.z);
+    for (let i = 1; i < n; i++) {
+      const q = pointAt(shape, (i - 1) / (n - 2));
+      this.tensionPos.setXYZ(i, q.x, q.y + 0.03, z);
+    }
+    this.tensionPos.needsUpdate = true;
+    const u = 1 - this.tugT / this.tugDur;
+    (line.material as THREE.LineBasicMaterial).opacity = Math.min(1, u * 5, (1 - u) * 4);
   }
 
   /** Exploration critter: hops in an arc between spots, faces where it runs, twitches while waiting. */
