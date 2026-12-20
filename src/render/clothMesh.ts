@@ -18,9 +18,13 @@ export class ClothMesh {
   readonly seam: THREE.Line;
   private readonly seamPos: Float32Array;
 
+  private binding?: THREE.InstancedMesh;
+  private readonly stitch = new THREE.Object3D();
+
   constructor(
     private readonly width: number,
     private readonly thickness: number,
+    tailored = false,
   ) {
     const cols = SEG_U + 1;
     const rows = SEG_V + 1;
@@ -79,6 +83,26 @@ export class ClothMesh {
       { side: THREE.DoubleSide },
     );
     this.mesh = new THREE.Mesh(this.geo, this.material);
+    if (tailored) {
+      // A pair of piped edges, with a contrasting overcast stitch at each sample.
+      const binding = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(1, 1, 1, 7),
+        new THREE.MeshStandardMaterial({ roughness: 0.88 }),
+        SEG_U * 3,
+      );
+      binding.frustumCulled = false;
+      binding.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      const edge = new THREE.Color('#367a73');
+      const back = new THREE.Color('#b87135');
+      const thread = new THREE.Color('#ffdb8f');
+      for (let i = 0; i < SEG_U; i++) {
+        binding.setColorAt(i, edge);
+        binding.setColorAt(i + SEG_U, back);
+        binding.setColorAt(i + SEG_U * 2, thread);
+      }
+      this.mesh.add(binding);
+      this.binding = binding;
+    }
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
@@ -128,6 +152,35 @@ export class ClothMesh {
       this.seamPos[i * 3] = p.x;
       this.seamPos[i * 3 + 1] = p.y + 0.004;
       this.seamPos[i * 3 + 2] = w / 2 - 0.06;
+    }
+    if (this.binding) {
+      const o = this.stitch;
+      const front = 2 * top;
+      for (let i = 0; i < SEG_U; i++) {
+        const a = (front + i) * 3;
+        const dx = this.pos[a + 3] - this.pos[a];
+        const dy = this.pos[a + 4] - this.pos[a + 1];
+        const length = Math.hypot(dx, dy);
+        const angle = Math.atan2(dy, dx);
+        const x = this.pos[a] + dx / 2;
+        const y = this.pos[a + 1] + dy / 2;
+        const bx = this.pos[a + cols * 3] - this.pos[a];
+        const by = this.pos[a + cols * 3 + 1] - this.pos[a + 1];
+        o.rotation.z = angle - Math.PI / 2;
+        o.scale.set(0.016, length + 0.005, 0.016);
+        o.position.set(x + bx * 0.35, y + by * 0.35, w / 2);
+        o.updateMatrix();
+        this.binding.setMatrixAt(i, o.matrix);
+        o.position.set(x, y, -w / 2);
+        o.updateMatrix();
+        this.binding.setMatrixAt(i + SEG_U, o.matrix);
+        o.position.set(x + bx * 0.45, y + by * 0.45, w / 2 + 0.016);
+        o.rotation.z = angle - 0.36;
+        o.scale.set(0.0065, th * 1.21, 0.0065);
+        o.updateMatrix();
+        this.binding.setMatrixAt(i + 2 * SEG_U, o.matrix);
+      }
+      this.binding.instanceMatrix.needsUpdate = true;
     }
     this.geo.attributes.position.needsUpdate = true;
     this.geo.computeVertexNormals();

@@ -263,7 +263,7 @@ export class GameView {
     }
     this.scene.add(this.actor.root);
 
-    this.cloth = new ClothMesh(level.cloth.width, level.cloth.thickness);
+    this.cloth = new ClothMesh(level.cloth.width, level.cloth.thickness, level.id === 'old-sheet-valley' || level.id === 'patch-shop');
     if (assets.clothTexture) this.cloth.setTexture(assets.clothTexture);
     if (!level.noBridge) this.scene.add(this.cloth.mesh, this.cloth.seam);
 
