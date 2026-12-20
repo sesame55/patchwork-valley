@@ -80,6 +80,7 @@ async function start() {
       case 'jump': jump = true; break;
       case 'oblique': view.oblique = !view.oblique; break;
       case 'closeup': view.closeup = !view.closeup; break;
+      case 'cues': hud.cues.set(!hud.cues.on); break;
       case 'reset':
         game.reset();
         held.clear();
@@ -90,7 +91,7 @@ async function start() {
   };
   const keyActions: Record<string, string> = {
     '1': 'thread-upper', '2': 'thread-lower', e: 'tighten', q: 'loosen',
-    f: 'flip', x: 'cut', r: 'reset', v: 'oblique', c: 'closeup',
+    f: 'flip', x: 'cut', r: 'reset', v: 'oblique', c: 'closeup', h: 'cues',
   };
   const direction = (key: string) =>
     key === 'arrowleft' || key === 'a' ? -1 : key === 'arrowright' || key === 'd' ? 1 : 0;

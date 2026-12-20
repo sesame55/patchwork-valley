@@ -179,6 +179,7 @@ export class GameView {
       sc.doorRoll.visible = door.scale.y < 0.95;
     }
     this.animateToggles(game);
+    this.animateDelivery(game);
     const R = L.rack;
     if (R && sc.rack && sc.pulley && sc.rackRope) {
       const y = R.restY + R.lift * s.rack;
@@ -189,8 +190,10 @@ export class GameView {
       const rx = (R.minX + R.maxX) / 2;
       const pts = sc.rackRope.geometry.attributes.position as THREE.BufferAttribute;
       pts.setXYZ(0, e.x + 0.06, e.y + 0.12, 0);
-      pts.setXYZ(1, P.x - 0.22, P.y, P.z + 0.05);
-      pts.setXYZ(2, P.x + 0.22, P.y, P.z + 0.05);
+      // Rope wraps the pulley from the eyelet's side to the rack's side.
+      const side = e.x >= P.x ? 0.22 : -0.22;
+      pts.setXYZ(1, P.x + side, P.y, P.z + 0.05);
+      pts.setXYZ(2, P.x - side, P.y, P.z + 0.05);
       pts.setXYZ(3, rx, y + 0.9, R.z);
       pts.needsUpdate = true;
     }
@@ -234,6 +237,26 @@ export class GameView {
     this.renderer.render(this.scene, this.camera);
   }
 
+  /** Level 4: the cart rolls along the rear lane once; then the basket rises to the dock. */
+  private animateDelivery(game: Game): void {
+    const D = this.level.delivery;
+    const { cart, basket } = this.scenery;
+    if (!D || !cart || !basket) return;
+    const s = game.state;
+    const T = D.track;
+    // Ease in and out so the run reads as a wind-up toy setting off and stopping.
+    const e = s.cart * s.cart * (3 - 2 * s.cart);
+    const x = lerp(T.fromX, T.toX, e);
+    // Before setting off: a small idle rock once the station lamp is lit (it is waiting).
+    const lamp = this.level.toggles?.find((t) => t.visual === 'lamp');
+    const waiting = !s.cartStarted && !!lamp && s.toggles[lamp.id];
+    cart.position.x = x;
+    cart.rotation.z = waiting ? Math.sin(s.time * 6) * 0.03 : 0;
+    basket.position.x = x;
+    basket.position.y = lerp(D.basket.fromY, D.basket.toY, s.basket * s.basket * (3 - 2 * s.basket));
+    basket.visible = !s.won;
+  }
+
   /** Level 3 on: sheet rolls up, guardrail and pad fold down, template is taken, the seat's cloth pulls flat. */
   private animateToggles(game: Game): void {
     const s = game.state;
@@ -256,6 +279,18 @@ export class GameView {
           main.visible = !s.toggles[t.id];
           main.position.y = t.spot.y + 0.12 + Math.sin(s.time * 3) * 0.03;
           main.rotation.y = s.time * 1.2;
+          break;
+        case 'board':
+          main.rotation.x = lerp(-0.08, Math.PI / 2, a);
+          if (extra) extra.visible = !s.toggles[t.id];
+          break;
+        case 'lamp': {
+          const m = (extra as THREE.Mesh).material as THREE.MeshStandardMaterial;
+          m.emissiveIntensity = s.toggles[t.id] ? 1.2 + Math.sin(s.time * 3) * 0.2 : 0.05;
+          break;
+        }
+        case 'ticket':
+          main.rotation.y = Math.PI * a;
           break;
         case 'seat': {
           // Drooping over the neighbour's window → pulled flat and slid along the line.

@@ -71,6 +71,13 @@ export const laundryLane: LevelData = {
     lower: { x: 1.6, y: LOW_TOP },
   },
   exit: { x: 5.6, y: LOW_TOP, region: 'low', halfWidth: 0.35, requires: ['sheet', 'pad'] },
+  lines: {
+    winTitle: '走出了雙層曬布巷',
+    winLine: '曬布重新掛起，兩戶又能互送布了。',
+    anchors: ['高處上扣眼', '送布口低扣眼', '只縫中央架（垂下）'],
+    threadLower: '布改接到送布口的低扣眼，從中央架斜斜搭成一道坡。',
+    win: '走出送布口。床單夾回高處，布橋墊鋪在護欄上，兩戶又能互送布了。',
+  },
   toggles: [
     {
       id: 'sheet',
@@ -114,6 +121,7 @@ export const laundryLane: LevelData = {
       missing: '空夾座少了一個夾子。下方調整區好像掉了一片布夾樣板。',
       doneText: '照樣板補上布夾。另一幅花布被拉平，看得見對面人家的窗和補丁。',
       optional: true,
+      collect: 'lane-seat',
       visual: 'seat',
       art: { minX: 2.6, maxX: 5.8, top: 5.1, bottom: 3.7, z: -1.1 },
     },

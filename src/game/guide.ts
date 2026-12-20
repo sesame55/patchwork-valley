@@ -15,9 +15,19 @@ export interface Guidance {
 export const STEPS = ['搭橋', '翻開掛布', '拆線下谷', '改接成坡', '開門離開'];
 const SHOP_STEPS = ['過橋抬架', '扣住工具架', '翻開覆布', '拆線改接', '開門離開'];
 const LANE_STEPS = ['上中央架', '夾起床單', '鋪布橋墊', '走出送布口'];
+const PLAZA_STEPS = ['抬架扣架', '翻開掛布', '補上軌道', '啟動收件台', '領收布籃'];
 
 export function stepsFor(level: LevelData): string[] {
-  return level.id === 'patch-shop' ? SHOP_STEPS : level.id === 'laundry-lane' ? LANE_STEPS : STEPS;
+  switch (level.id) {
+    case 'patch-shop':
+      return SHOP_STEPS;
+    case 'laundry-lane':
+      return LANE_STEPS;
+    case 'patchwork-plaza':
+      return PLAZA_STEPS;
+    default:
+      return STEPS;
+  }
 }
 
 export function guidance(game: Game): Guidance {
@@ -26,6 +36,8 @@ export function guidance(game: Game): Guidance {
       return patchShopGuidance(game);
     case 'laundry-lane':
       return laundryLaneGuidance(game);
+    case 'patchwork-plaza':
+      return plazaGuidance(game);
     default:
       return oldSheetGuidance(game);
   }
@@ -36,9 +48,10 @@ function interactionHint(game: Game): string {
   const it = game.interactions()[0];
   if (!it) return '';
   if (it.ready) return `按 F ${it.label}`;
-  if (it.id === 'check') return '工具架還沒升到頂';
+  if (it.id === 'check') return `${game.rackName}還沒升到頂`;
   if (it.id === 'doorBar') return game.state.latched ? '拉環還鬆著' : '工具架還沒扣住';
   if (it.id === 'toggle') {
+    if (game.level.delivery?.receive === it.toggle) return game.state.cartStarted ? '布籃還在路上' : '小車還沒出發';
     const needs = game.toggle(it.toggle!)?.needs;
     return needs ? `還缺${game.toggle(needs)?.name ?? '東西'}` : '';
   }
@@ -233,6 +246,104 @@ function laundryLaneGuidance(game: Game): Guidance {
   if (s.anchor !== 'lower')
     return g(pad ? 4 : 3, '改接低扣眼', '按 2 把布改接到送布口的低扣眼，搭成往下的坡道。');
   return g(pad ? 4 : 3, '沿坡道下到送布口', '往右走下坡道。');
+}
+
+/**
+ * Level 4: four conditions in any order (rack latched and cover flipped from the safe deck,
+ * board laid in the yard, station lit on the dock), then the cart runs once and the basket is received.
+ */
+function plazaGuidance(game: Game): Guidance {
+  const s = game.state;
+  const p = s.player;
+  const region = game.region();
+  const board = !!s.toggles.board;
+  const station = !!s.toggles.station;
+  const done = [s.latched, s.flipped, board, station, s.won];
+  const hint = interactionHint(game) || (p.onCloth && game.slack ? '布太鬆了，按 E 收線' : '');
+  const g = (step: number, title: string, text: string): Guidance => ({ step, title, text, hint, done });
+  const top = region === 'safe' || region === 'dock' || (region === 'air' && p.y > 2.95 && p.x > 0.6);
+  const yard = region === 'yard' || (region === 'cloth' && s.anchor === 'lower' && p.x > 0.8);
+  const onBridge = region === 'cloth' && s.anchor === 'upper';
+  const ramp = region === 'cloth' && s.anchor === 'lower';
+  const below = region === 'low' || region === 'stairs' || region === 'trench' || (region === 'air' && p.y < 2.0);
+  const taut = s.anchor === 'upper' && s.tension >= STIFF;
+  const ticketNote = s.toggles.ticket ? '' : '右邊牆上掛著一張舊布票，可以翻看。';
+
+  if (s.won) {
+    return {
+      step: 6,
+      title: '布籃送到了',
+      text: `按 R 重新開始，或從標題列選關。舊布票：${s.toggles.ticket ? '已翻看' : '未翻看'}`,
+      hint: '',
+      done,
+    };
+  }
+
+  if (s.delivered) {
+    if (top) return g(5, '領收布籃', '布籃升到收件台了。走到布籃旁按 F 領收。');
+    return g(5, '回上層領收布籃', '回左站按 1 接上扣眼、收緊過橋，再往右走到收件台的布籃旁。');
+  }
+  if (s.cartStarted) return g(5, '小車出發了', '送貨架抬起、軌道接上、收件台亮燈。看小車把布籃送到右邊，再升上收件台。');
+
+  /** Next upper-deck job, from the safe deck or the dock. */
+  const upperJob = (): Guidance | null => {
+    if (!s.latched)
+      return game.rackAtTop
+        ? g(1, '扣住送貨架', '送貨架升到頂了。走到橋頭的止回扣旁按 F 扣住。')
+        : g(1, '送貨架降下去了', '布橋沒有繃緊，送貨架升不到頂。從平臺左緣跳下，沿台階回左站，按 1 接上扣眼並收緊。');
+    if (!s.flipped) return g(2, '翻開廣場掛布', '往右走到平臺邊垂下的掛布上方，按 F 翻開。');
+    if (!station) return g(4, '啟動收件台', '往右走到收件台的燈旁按 F。');
+    return null;
+  };
+
+  if (top) {
+    const job = upperJob();
+    if (job) return job;
+    return g(
+      3,
+      '下去補上軌道',
+      '掛布背面的舊路圖少了一塊承托板。從平臺左緣跳下，沿台階回左站，按 2 改接低扣眼走到右下。',
+    );
+  }
+
+  if (onBridge) {
+    if (game.slack) return g(1, '收線，把布橋拉緊', '布太鬆，會滑到中間。按 E 收線到 60% 以上。');
+    return g(s.latched ? (s.flipped ? 4 : 2) : 1, '過橋到安全平臺', '往右上走到橋頭的安全平臺。');
+  }
+
+  if (yard || ramp) {
+    if (!board)
+      return g(3, '放倒承托板', `走到溝槽邊豎著的承托板旁，按 F 讓它倒下補上軌道。${ticketNote}`);
+    return g(
+      !s.latched ? 1 : !s.flipped ? 2 : 4,
+      '回到上層',
+      `軌道接好了。走過承托板，沿台階回左站，按 1 接上扣眼。${ticketNote}`,
+    );
+  }
+
+  if (below) {
+    if (region === 'trench') return g(3, '從溝槽爬出來', '溝槽右邊太高跳不上去。沿左邊的台階爬出來，再沿台階回左站。');
+    return g(!s.latched ? 1 : !s.flipped ? 2 : !board ? 3 : 4, '沿台階回左站', '往左沿台階走上左站。');
+  }
+
+  // On the left station (or in the air near it): pick the next path.
+  const needTop = !s.latched || !s.flipped || (board && !station);
+  if (needTop) {
+    const step = !s.latched ? 1 : !s.flipped ? 2 : 4;
+    if (s.anchor !== 'upper')
+      return g(
+        step,
+        '把布接到上扣眼',
+        s.latched ? '按 1 或點上扣眼，搭橋到安全平臺。' : '按 1 或點上扣眼。收線時，左站下方的送貨架會跟著抬起。',
+      );
+    if (!taut) return g(step, s.latched ? '收線，把布橋拉緊' : '收線，抬起送貨架', '按 E 收線到 60% 以上，布橋才走得過去。');
+    return g(step, '過橋到安全平臺', '布橋繃緊了。往右上走到安全平臺。');
+  }
+  if (!board) {
+    if (s.anchor !== 'lower') return g(3, '改接低扣眼', '按 2 或點低扣眼，布會越過溝槽搭到右下。');
+    return g(3, '沿坡道走到右下', '往右走下坡道，越過溝槽。');
+  }
+  return g(4, '把布接到上扣眼', '按 1 搭橋到安全平臺，再往右走到收件台。');
 }
 
 function oldSheetGuidance(game: Game): Guidance {

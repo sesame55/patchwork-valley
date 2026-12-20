@@ -16,6 +16,7 @@
         </div>
         <nav class="levels" id="levels" aria-label="選擇關卡"></nav>
         <div class="top">
+          <button id="cue-toggle" aria-pressed="true" title="目標位置的箭頭與按鈕閃爍">提示：開 <kbd>H</kbd></button>
           <button id="oblique" aria-pressed="false" title="稍微轉動鏡頭，看布的厚度與背面">斜側觀察 <kbd>V</kbd></button>
           <button data-action="reset">重來 <kbd>R</kbd></button>
         </div>
@@ -39,6 +40,7 @@
         <button class="pin low" id="pin-lower" data-action="thread-lower" aria-label="把布穿到背面低扣眼" hidden>背面扣眼 <kbd>2</kbd></button>
         <div class="hint" id="hint" hidden></div>
         <div class="walk-marker" id="walk-marker" hidden></div>
+        <div class="cue" id="cue" hidden aria-hidden="true"><span class="cue-arrow"></span><span class="cue-ring"></span></div>
 
         <div class="win" id="win" hidden>
           <div class="card">
@@ -46,6 +48,7 @@
             <h2 id="win-title">走通了舊被單谷</h2>
             <p id="win-line">同一片布，先搭成橋，再接成回家的坡。</p>
             <p class="time" id="win-time"></p>
+            <div class="patch-board" id="patch-board" hidden></div>
             <div class="win-buttons">
               <button data-action="reset">再玩一次 <kbd>R</kbd></button>
               <button id="next-level" class="primary" hidden>前往下一關</button>

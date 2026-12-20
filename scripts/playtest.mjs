@@ -192,7 +192,7 @@ try {
   await shot('07-win.png');
 
   // Retry.
-  await page.locator('#win button').click();
+  await page.locator('#win button[data-action=reset]').click();
   await page.waitForTimeout(300);
   s = await state();
   check(!s.won && s.anchor === 'hang' && s.x < -4, '完成畫面的「再玩一次」重置關卡');

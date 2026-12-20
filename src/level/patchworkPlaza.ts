@@ -1,0 +1,165 @@
+import type { LevelData, Solid } from './types';
+
+/**
+ * Level 4 · 百衲布廣場 (H01 §06), greybox.
+ *
+ * Side view, left to right:
+ *   左站 (station: spawn, cloth root; the cart and the 送貨架 wait below it on the rear lane)
+ *   → permanent stairs down to the 下層 (low) → a trench (軌道斷點) you can climb out of only to the left
+ *   → 右下 yard (承托板 leaning on the trench wall, 舊布票 at the far end).
+ *   Up top: 安全平臺 (safe: upper eyelet, check latch, 廣場掛布 hanging down over the yard)
+ *   → 收件台 (dock: lamp, basket).
+ *
+ * The cart rides a rear lane behind the play plane. It sets off once the 送貨架 is latched up,
+ * the 廣場掛布 is flipped, the 承托板 is laid and the 收件台 is lit, in any order, and only once.
+ * The basket then rises to the dock; F there receives it and ends the level.
+ */
+
+const STATION_TOP = 2.3;
+const LOW_TOP = 0.42;
+const TRENCH_TOP = -0.38;
+const UPPER_TOP = 3.2;
+
+const STAIR_LEFT = -2.6;
+const STAIR_W = 0.22;
+const STAIR_COUNT = 9;
+const STAIR_RISE = (STATION_TOP - LOW_TOP) / (STAIR_COUNT + 1);
+const stairs: Solid[] = Array.from({ length: STAIR_COUNT }, (_, k) => ({
+  minX: STAIR_LEFT + k * STAIR_W,
+  maxX: STAIR_LEFT + (k + 1) * STAIR_W,
+  top: Math.round((STATION_TOP - (k + 1) * STAIR_RISE) * 1000) / 1000,
+  bottom: -1.2,
+  region: 'stairs',
+  style: 'wood',
+}));
+
+/** Trench (軌道斷點): three steps down on its left side, a wall too high to jump on its right. */
+const TRENCH = { minX: 0.8, maxX: 2.0 };
+const trenchSteps: Solid[] = [0.22, 0.02, -0.18].map((top, k) => ({
+  minX: TRENCH.minX + k * 0.2,
+  maxX: TRENCH.minX + (k + 1) * 0.2,
+  top,
+  bottom: -1.2,
+  region: 'trench',
+  style: 'wood',
+}));
+
+export const patchworkPlaza: LevelData = {
+  id: 'patchwork-plaza',
+  name: '百衲布廣場',
+  kicker: '第四段 · 百衲布廣場（灰盒）',
+  usesAssetManifest: false,
+  solids: [
+    // 左站: thin deck; the cart lane and the 送貨架 sit below and behind it.
+    { minX: -6.4, maxX: STAIR_LEFT, top: STATION_TOP, bottom: 2.0, region: 'station', style: 'platform' },
+    ...stairs,
+    // 下層 (left of the trench).
+    { minX: -6.4, maxX: TRENCH.minX, top: LOW_TOP, bottom: -1.2, region: 'low', style: 'floor' },
+    ...trenchSteps,
+    { minX: TRENCH.minX + 0.6, maxX: TRENCH.maxX, top: TRENCH_TOP, bottom: -1.2, region: 'trench', style: 'floor' },
+    // 右下 yard: reached by the ramp (or over the laid board).
+    { minX: TRENCH.maxX, maxX: 6.4, top: LOW_TOP, bottom: -1.2, region: 'yard', style: 'floor' },
+    // 上層: 安全平臺 and 收件台; the left edge overhangs the low floor, so a drop never lands in the yard.
+    { minX: 0.6, maxX: 2.8, top: UPPER_TOP, bottom: 2.9, region: 'safe', style: 'platform' },
+    { minX: 2.8, maxX: 6.4, top: UPPER_TOP, bottom: 2.9, region: 'dock', style: 'platform' },
+  ],
+  bounds: { minX: -5.95, maxX: 5.95 },
+  depth: { back: -1.2, front: 0.7 },
+  spawn: { x: -5.3, y: STATION_TOP },
+  cloth: {
+    root: { x: STAIR_LEFT, y: STATION_TOP },
+    hangEnd: { x: -2.42, y: 1.05 },
+    width: 1.7,
+    thickness: 0.08,
+  },
+  eyelets: {
+    upper: { x: 0.6, y: UPPER_TOP },
+    lower: { x: TRENCH.maxX + 0.05, y: LOW_TOP },
+  },
+  // 廣場掛布: hangs from the safe deck over the yard, hiding the low eyelet; its back shows the old route map.
+  cover: {
+    name: '廣場掛布',
+    hingeY: 2.9,
+    minX: 1.95,
+    maxX: 2.75,
+    bottomY: 0.75,
+    z: 0.45,
+    openAngle: 2.45,
+    triggers: [{ minX: 1.9, maxX: 2.8, y: UPPER_TOP }],
+    handles: [{ x: 2.5, y: UPPER_TOP }],
+  },
+  // 送貨架: rests across the cart lane under the station; the bridge lifts it through a pulley.
+  rack: {
+    name: '送貨架',
+    check: { x: 1.1, y: UPPER_TOP, radius: 0.4 },
+    minX: -4.3,
+    maxX: -3.4,
+    restY: LOW_TOP,
+    lift: 0.65,
+    z: -1.45,
+    pulley: { x: -2.85, y: 1.75, z: -1.45 },
+  },
+  // Not reached by walking: the level ends when the basket is received (delivery.receive).
+  exit: { x: 4.75, y: UPPER_TOP, region: 'dock', halfWidth: 0.35 },
+  lines: {
+    winTitle: '布籃送到了百衲布廣場',
+    winLine: '小車跑過承托板，布籃升上收件台。第一章的補運線接成一條。',
+    anchors: ['安全平臺上扣眼', '右下低扣眼', '只縫左站（垂下）'],
+    threadLower: '布改接到右下的低扣眼，越過溝槽斜斜搭成一道坡。',
+    win: '領收布籃。小車把補丁送到了，四段路接成一條每天都能走的補運線。',
+  },
+  toggles: [
+    {
+      id: 'board',
+      name: '承托板',
+      label: '放倒承托板',
+      spot: { x: 2.5, y: LOW_TOP, radius: 0.45 },
+      adds: { minX: TRENCH.minX, maxX: TRENCH.maxX, top: LOW_TOP, bottom: 0.3, region: 'low', style: 'floor' },
+      doneText: '承托板倒下來，剛好卡進溝槽，軌道連成一線。',
+      badge: true,
+      visual: 'board',
+      art: { minX: TRENCH.minX, maxX: TRENCH.maxX, top: LOW_TOP + 1.2, bottom: LOW_TOP, z: -0.25 },
+    },
+    {
+      id: 'station',
+      name: '收件台',
+      label: '啟動收件台',
+      spot: { x: 4.0, y: UPPER_TOP, radius: 0.45 },
+      doneText: '收件台的燈亮了。',
+      badge: true,
+      visual: 'lamp',
+    },
+    {
+      id: 'receive',
+      name: '布籃',
+      label: '領收布籃',
+      spot: { x: 4.75, y: UPPER_TOP, radius: 0.4 },
+      doneText: '領收布籃。小車把補丁送到了，四段路接成一條每天都能走的補運線。',
+      visual: 'basket',
+    },
+    {
+      id: 'ticket',
+      name: '舊布票',
+      label: '翻看舊布票',
+      spot: { x: 5.55, y: LOW_TOP, radius: 0.4 },
+      doneText: '翻過舊布票。背面的縫樣，和舊被單谷右岸掛布的內側一模一樣。',
+      optional: true,
+      collect: 'plaza-ticket',
+      visual: 'ticket',
+      art: { minX: 5.35, maxX: 5.8, top: 1.55, bottom: 1.0, z: -0.6 },
+    },
+  ],
+  delivery: {
+    requires: ['latched', 'flipped', 'board', 'station'],
+    receive: 'receive',
+    cartSeconds: 4,
+    liftSeconds: 1.6,
+    track: { fromX: -5.2, toX: 4.75, y: LOW_TOP, z: -1.45, gap: TRENCH },
+    basket: { fromY: LOW_TOP + 0.3, toY: UPPER_TOP + 0.05 },
+  },
+  decor: [
+    { kind: 'drying-line', x: -4.6, y: 3.9, w: 2.4, h: 0, z: -1.0 },
+    // 收件台的小屋門框 on the dock.
+    { kind: 'doorframe', x: 5.5, y: UPPER_TOP, w: 0.7, h: 1.3, z: -0.9 },
+  ],
+};

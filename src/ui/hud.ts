@@ -1,7 +1,9 @@
 import { STIFF } from '../game/cloth';
 import type { Game } from '../game/game';
 import { guidance, stepsFor } from '../game/guide';
+import { PATCH_BOARD, loadProgress, record } from '../game/progress';
 import type { GameView } from '../render/view';
+import { Cues } from './cues';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -44,6 +46,8 @@ function placePin(el: HTMLElement, at: { x: number; y: number }, actor: Rect): R
 export class Hud {
   private key = '';
   private readonly steps: HTMLLIElement[];
+  /** Goal arrow and button glow (toggle with the 提示 button or H). */
+  readonly cues: Cues;
   /** Level 3 on: one badge per toggle marked `badge`. */
   private readonly toggleBadges: { id: string; el: HTMLElement }[] = [];
 
@@ -51,19 +55,22 @@ export class Hud {
     private readonly game: Game,
     private readonly view: GameView,
   ) {
+    this.cues = new Cues(game, view);
     const ol = $('steps');
     const L = game.level;
     // Level-specific labels.
     $('badge-rack').hidden = !L.rack;
+    if (L.rack?.name) $('badge-rack').firstChild!.textContent = `${L.rack.name} `;
+    if (L.delivery) $('b-exit').parentElement!.firstChild!.textContent = '小車 ';
     $('pin-lower').firstChild!.textContent = L.cover && !L.rack ? '背面扣眼 ' : '低扣眼 ';
     $('btn-flip').firstChild!.textContent = L.rack || L.toggles ? '操作 ' : '翻布 ';
     if (L.rack) {
       $('win-title').textContent = '走出了補丁工坊';
       $('win-line').textContent = '工具架扣在高處，送布小車試著往前走了幾步。';
     }
+    if (L.lines?.winTitle) $('win-title').textContent = L.lines.winTitle;
+    if (L.lines?.winLine) $('win-line').textContent = L.lines.winLine;
     if (L.toggles) {
-      $('win-title').textContent = '走出了雙層曬布巷';
-      $('win-line').textContent = '曬布重新掛起，兩戶又能互送布了。';
       const exitBadge = $('b-exit').parentElement!;
       for (const t of L.toggles.filter((t) => t.badge)) {
         const span = document.createElement('span');
@@ -102,6 +109,7 @@ export class Hud {
     ].filter((r): r is Rect => r !== null);
 
     const guide = guidance(g);
+    this.cues.update(guide);
     const hint = $('hint');
     if (guide.hint && !s.won) {
       const at = this.view.project(p.x, p.y + 1.05, 0);
@@ -122,19 +130,17 @@ export class Hud {
     const key = [
       s.anchor, s.tension, s.flipped, s.unlocked, s.won, walkable, slack, g.settled, g.canFlip(),
       s.latched, g.rackAtTop, s.doorOpening, s.sample, g.interactions().map((i) => i.id + i.ready).join(','),
-      Object.values(s.toggles).join(','),
+      Object.values(s.toggles).join(','), s.cartStarted, s.cart >= 1, s.delivered,
       guide.title, guide.hint, s.noticeId, this.view.oblique,
     ].join('|');
     if (key === this.key) return;
     this.key = key;
+    this.recordProgress();
 
     // Badges: where it's stitched, tension, passable, exit.
-    $('b-anchor').textContent = g.level.toggles
-      ? s.anchor === 'upper'
-        ? '高處上扣眼'
-        : s.anchor === 'lower'
-          ? '送布口低扣眼'
-          : '只縫中央架（垂下）'
+    const names = g.level.lines?.anchors;
+    $('b-anchor').textContent = names
+      ? names[s.anchor === 'upper' ? 0 : s.anchor === 'lower' ? 1 : 2]
       : s.anchor === 'upper'
         ? '右岸上扣眼'
         : s.anchor === 'lower'
@@ -178,6 +184,19 @@ export class Hud {
       el.className = s.toggles[id] ? '' : 'warn';
     }
     exit.className = s.unlocked ? '' : s.doorOpening ? 'dim' : 'warn';
+    if (g.level.delivery) {
+      const miss = g.deliveryMissing().length;
+      exit.textContent = s.won
+        ? '已領收'
+        : s.delivered
+          ? '布籃已送達'
+          : s.cartStarted
+            ? s.cart < 1
+              ? '運送中…'
+              : '布籃上升中…'
+            : `停站，還差 ${miss} 件`;
+      exit.className = s.delivered ? '' : s.cartStarted ? 'dim' : 'warn';
+    }
     if (g.level.rack) {
       const rack = $('b-rack');
       rack.textContent = s.latched ? '已扣住' : g.rackAtTop ? '升到頂，可扣' : s.rack > 0.05 || g.rackTarget() > 0 ? '抬起中' : '放下';
@@ -217,7 +236,39 @@ export class Hud {
       $('win-time').textContent =
         `用時 ${Math.floor(t / 60)} 分 ${t % 60} 秒` +
         (g.level.sample ? `　補丁樣片：${s.sample ? '已找到' : '未找到'}` : '') +
-        (g.toggle('seat') ? `　布夾修補：${s.toggles.seat ? '已完成' : '未完成'}` : '');
+        (g.toggle('seat') ? `　布夾修補：${s.toggles.seat ? '已完成' : '未完成'}` : '') +
+        (g.toggle('ticket') ? `　舊布票：${s.toggles.ticket ? '已翻看' : '未翻看'}` : '');
     }
+    const board = $('patch-board');
+    board.hidden = !(s.won && g.level.delivery);
+    if (!board.hidden) this.fillPatchBoard(board);
+  }
+
+  /** Remember finished levels and found collectibles (H01 §07). */
+  private recordProgress(): void {
+    const g = this.game;
+    const s = g.state;
+    if (s.won) record('levels', g.level.id);
+    if (s.sample) record('found', 'shop-sample');
+    for (const t of g.level.toggles ?? []) if (t.collect && s.toggles[t.id]) record('found', t.collect);
+  }
+
+  /** Plaza ending: one cell per collectible from the whole chapter, found or missing. */
+  private fillPatchBoard(board: HTMLElement): void {
+    const found = new Set(loadProgress().found);
+    board.replaceChildren(
+      ...PATCH_BOARD.map((c) => {
+        const cell = document.createElement('div');
+        const has = found.has(c.id);
+        cell.className = has ? 'cell found' : 'cell';
+        cell.textContent = c.name;
+        if (has) cell.style.background = c.color;
+        return cell;
+      }),
+    );
+    const all = PATCH_BOARD.every((c) => found.has(c.id));
+    $('win-line').textContent = all
+      ? '三塊補丁都找齊了。補丁匠把整塊補丁板縫上了新的站牌。'
+      : (this.game.level.lines?.winLine ?? '');
   }
 }

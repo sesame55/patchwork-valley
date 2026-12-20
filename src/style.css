@@ -85,6 +85,15 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 .win h2 { font-size: 24px; letter-spacing: 0.05em; }
 .win .time { color: var(--muted); font-size: 13px; }
 .win-buttons { display: flex; gap: 8px; justify-content: center; }
+.patch-board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.patch-board[hidden] { display: none; }
+.patch-board .cell {
+  display: grid; place-items: center; min-height: 54px; padding: 4px; border-radius: 6px;
+  border: 2px dashed #ffffff40; color: var(--muted); font-size: 12px;
+}
+.patch-board .cell.found { border: 2px solid #f6e3b8; color: #fff7e6; }
+.patch-board .cell::before { content: '缺'; font-size: 11px; opacity: 0.7; }
+.patch-board .cell.found::before { content: '✓'; opacity: 1; }
 .levels { display: flex; gap: 4px; margin-left: auto; margin-right: 8px; }
 .levels a {
   color: var(--muted); text-decoration: none; font-size: 13px; padding: 4px 9px;
@@ -111,3 +120,33 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 #guide { margin-top: 3px; }
 #note { min-height: 22px; color: var(--jade); font-size: 13px; margin-top: 5px; }
 .assets { color: #7f86a6; font-size: 12px; margin-top: 8px; }
+
+/* Goal cues (提示): bouncing arrow + pulsing ring at the target, glow on the asked-for control. */
+.cue { position: absolute; width: 0; height: 0; pointer-events: none; }
+.cue[hidden] { display: none; }
+.cue-ring {
+  position: absolute; left: -20px; top: -8px; width: 40px; height: 16px; border-radius: 50%;
+  border: 3px solid #ffe27a; box-shadow: 0 0 10px #ffd34d;
+  animation: cue-pulse 1.1s ease-out infinite;
+}
+.cue-arrow {
+  position: absolute; left: -13px; top: -96px; width: 0; height: 0;
+  border-left: 13px solid transparent; border-right: 13px solid transparent; border-top: 20px solid #ffe27a;
+  filter: drop-shadow(0 0 4px #ffd34d) drop-shadow(0 2px 2px #0008);
+  animation: cue-bounce 0.9s ease-in-out infinite;
+}
+.cue-arrow::before {
+  content: ''; position: absolute; left: -5px; top: -38px; width: 10px; height: 18px;
+  background: #ffe27a; border-radius: 3px 3px 0 0;
+}
+.cue-glow { animation: cue-glow 1s ease-in-out infinite; }
+@keyframes cue-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(12px); } }
+@keyframes cue-pulse { 0% { transform: scale(0.6); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes cue-glow {
+  0%, 100% { box-shadow: 0 0 0 0 #ffd34d00; outline: 2px solid #ffe27a00; }
+  50% { box-shadow: 0 0 14px 3px #ffd34dcc; outline: 2px solid #ffe27a; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cue-arrow, .cue-ring, .cue-glow { animation: none; }
+  .cue-glow { outline: 2px solid #ffe27a; }
+}

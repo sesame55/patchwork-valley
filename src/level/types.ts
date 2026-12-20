@@ -20,7 +20,13 @@ export type RegionTag =
   | 'stairs'
   | 'pit'
   | 'high'
-  | 'low';
+  | 'low'
+  // 百衲布廣場
+  | 'station'
+  | 'trench'
+  | 'yard'
+  | 'safe'
+  | 'dock';
 
 /**
  * Axis-aligned block in the play plane. Its top is a walkable surface, its sides are walls,
@@ -102,12 +108,40 @@ export interface LevelData {
   };
   /** Generic F mechanisms (level 3 on): each can remove a gate, give or need an item. */
   toggles?: Toggle[];
+  /** Level-specific messages (levels 1–2 keep their built-in text). */
+  lines?: {
+    /** After threading the low eyelet (without the “拆下…” prefix). */
+    threadLower?: string;
+    /** On reaching the exit. */
+    win?: string;
+    /** Win card title and line. */
+    winTitle?: string;
+    winLine?: string;
+    /** Anchor badge text: [upper, lower, hanging]. */
+    anchors?: [string, string, string];
+  };
   /** Background props drawn behind the play plane (greybox decor). */
   decor?: Decor[];
+  /**
+   * Level 4: the delivery cart. Starts once (never again until R) when every condition holds:
+   * 'latched' (rack check), 'flipped' (cover), or a toggle id. Then the basket rises;
+   * F on the `receive` toggle afterwards wins the level.
+   */
+  delivery?: {
+    requires: string[];
+    receive: string;
+    cartSeconds: number;
+    liftSeconds: number;
+    /** Rear lane behind the play plane. */
+    track: { fromX: number; toX: number; y: number; z: number; gap?: Range };
+    basket: { fromY: number; toY: number };
+  };
   /** Level 1: touching the ring on the valley floor opens the exit. */
   touchLatch?: Spot;
   /** Level 2: a tool rack lifted by bridge tension through a pulley, held by a check latch (F). */
   rack?: {
+    /** Display name (default 工具架; level 4 送貨架). */
+    name?: string;
     check: Spot;
     /** Rack visual: x range and resting height, behind the play plane. */
     minX: number;
@@ -140,6 +174,10 @@ export interface Toggle {
   spot: Spot;
   /** Wall removed once done. */
   gate?: Solid;
+  /** Ground added once done (e.g. a board laid over a trench). */
+  adds?: Solid;
+  /** Progress id recorded when done (patch board collectibles). */
+  collect?: string;
   /** Toggle id that must be done first (an item the player carries). */
   needs?: string;
   /** Shown when F is pressed before `needs` is met. */
@@ -150,7 +188,7 @@ export interface Toggle {
   /** Show a HUD badge with its state. */
   badge?: boolean;
   /** How the placeholder renders it. */
-  visual: 'sheet' | 'pad' | 'seat' | 'pickup';
+  visual: 'sheet' | 'pad' | 'seat' | 'pickup' | 'board' | 'lamp' | 'ticket' | 'basket';
   /** Visual anchor (defaults to the spot); for sheets, the hanging cloth's x range and top. */
   art?: { minX: number; maxX: number; top: number; bottom: number; z: number };
 }

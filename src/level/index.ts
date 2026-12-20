@@ -1,10 +1,11 @@
 import { oldSheetValley } from './oldSheetValley';
 import { laundryLane } from './laundryLane';
 import { patchShop } from './patchShop';
+import { patchworkPlaza } from './patchworkPlaza';
 import type { LevelData } from './types';
 
 /** Chapter order: the level selector and “next level” follow it. */
-export const LEVEL_ORDER: LevelData[] = [oldSheetValley, patchShop, laundryLane];
+export const LEVEL_ORDER: LevelData[] = [oldSheetValley, patchShop, laundryLane, patchworkPlaza];
 
 export const LEVELS: Record<string, LevelData> = Object.fromEntries(LEVEL_ORDER.map((l) => [l.id, l]));
 

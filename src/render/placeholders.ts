@@ -60,6 +60,9 @@ export interface SceneryHandles {
   checkPawl?: THREE.Object3D;
   doorBar?: THREE.Object3D;
   sample?: THREE.Object3D;
+  /** Level 4: delivery cart and basket on the rear lane. */
+  cart?: THREE.Object3D;
+  basket?: THREE.Object3D;
   /** Level 3 on: per toggle, the moving part and an optional second part (see view.ts). */
   toggles: Record<string, { main: THREE.Object3D; extra?: THREE.Object3D }>;
   /** Everything that is interactive or animated (kept when a scene GLB replaces the static set). */
@@ -275,7 +278,11 @@ export function buildScenery(L: LevelData): SceneryHandles {
       pulley.add(spoke);
     }
     handles.pulley = prop(pulley);
-    root.add(box(0.1, R.pulley.y - L.eyelets.upper.y + 0.3, 0.1, wood, R.pulley.x, (R.pulley.y + L.eyelets.upper.y) / 2, R.pulley.z - 0.12));
+    // Support: hang from the deck above the pulley if there is one, else a post up from the eyelet's height.
+    const deck = L.solids.find((b) => R.pulley.x >= b.minX && R.pulley.x <= b.maxX && b.bottom > R.pulley.y);
+    const y0 = deck ? deck.bottom : L.eyelets.upper.y;
+    const y1 = R.pulley.y + (deck ? 0 : 0.3);
+    root.add(box(0.1, Math.abs(y1 - y0), 0.1, wood, R.pulley.x, (y0 + y1) / 2, R.pulley.z - 0.12));
 
     const rack = new THREE.Group();
     const rw = R.maxX - R.minX;
@@ -340,6 +347,7 @@ export function buildScenery(L: LevelData): SceneryHandles {
   }
 
   buildDecor(L, root, honey, wood);
+  buildDelivery(L, handles, prop, root, honey, wood);
   buildToggles(L, handles, prop, honey, wood);
   return handles;
 }
@@ -405,6 +413,71 @@ function buildDecor(L: LevelData, root: THREE.Group, honey: THREE.Material, wood
       for (let i = 0; i < n; i++) root.add(box(0.07, 0.02, 0.36, honey, d.x - d.w / 2 + (i + 0.5) * (d.w / n), d.y + 0.005, d.z));
     }
   }
+}
+
+/** Level 4: rear-lane track bed (with the trench gap), the cart, the basket and its lift. */
+function buildDelivery(
+  L: LevelData,
+  handles: SceneryHandles,
+  prop: <T extends THREE.Object3D>(o: T) => T,
+  root: THREE.Group,
+  honey: THREE.Material,
+  wood: THREE.Material,
+): void {
+  const D = L.delivery;
+  if (!D) return;
+  const T = D.track;
+  const bedMat = clothMaterial({ base: PALETTE.indigoDeep, accent: '#6d7fbf', cell: 6, repeat: [6, 1] });
+  const rail = plain('#7d7f86', { metalness: 0.4 });
+  const pieces = T.gap
+    ? [
+        [T.fromX - 0.8, T.gap.minX],
+        [T.gap.maxX, T.toX + 0.8],
+      ]
+    : [[T.fromX - 0.8, T.toX + 0.8]];
+  for (const [a, b] of pieces) {
+    const w = b - a;
+    root.add(box(w, T.y + 1.2, 0.6, bedMat, (a + b) / 2, (T.y - 1.2) / 2, T.z));
+    for (const dz of [-0.14, 0.14]) root.add(box(w, 0.03, 0.04, rail, (a + b) / 2, T.y + 0.015, T.z + dz));
+    const n = Math.floor(w / 0.35);
+    for (let i = 0; i < n; i++) root.add(box(0.07, 0.02, 0.4, honey, a + (i + 0.5) * (w / n), T.y + 0.005, T.z));
+  }
+
+  // Cart (木製送布自動機): a wooden box on four wheels with a cam on top.
+  const cart = new THREE.Group();
+  cart.add(box(0.62, 0.26, 0.42, honey, 0, 0.21, 0));
+  for (const dx of [-0.2, 0.2])
+    for (const dz of [-0.2, 0.2]) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.04, 14), wood);
+      wheel.rotation.x = Math.PI / 2;
+      wheel.position.set(dx, 0.08, dz);
+      cart.add(wheel);
+    }
+  const cam = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.05, 10), brass());
+  cam.rotation.x = Math.PI / 2;
+  cam.position.set(-0.22, 0.4, 0.22);
+  cart.add(cam);
+  cart.position.set(T.fromX, T.y, T.z);
+  handles.cart = prop(cart);
+
+  // Basket: rides the cart, then rises on the lift beside the dock.
+  const basket = new THREE.Group();
+  basket.add(box(0.4, 0.24, 0.32, clothMaterial({ base: '#c9a46a', accent: '#7a4a1c', cell: 3 }), 0, 0.12, 0));
+  const patch = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.3, 0.14),
+    clothMaterial({ base: '#8e3423', accent: '#e7c66b', cell: 4, border: PALETTE.thread }, { side: THREE.DoubleSide }),
+  );
+  patch.position.set(0, 0.28, 0);
+  patch.rotation.x = -0.4;
+  basket.add(patch);
+  basket.position.set(T.fromX, D.basket.fromY, T.z);
+  handles.basket = prop(basket);
+
+  // Lift: two posts from the lane up past the dock, and a receiving base on the lane.
+  const top = D.basket.toY + 0.6;
+  for (const dx of [-0.28, 0.28]) root.add(box(0.07, top - T.y, 0.07, wood, T.toX + dx, (top + T.y) / 2, T.z - 0.22));
+  root.add(box(0.7, 0.06, 0.1, wood, T.toX, top, T.z - 0.22));
+  root.add(box(0.8, 0.12, 0.5, wood, T.toX, T.y + 0.06, T.z));
 }
 
 /** Level 3 on: the parts each toggle moves. view.ts animates them from state.toggleAnim. */
@@ -473,6 +546,58 @@ function buildToggles(
       main.add(card);
       const clipShape = box(0.05, 0.12, 0.03, honey, 0, 0, 0.02);
       main.add(clipShape);
+      handles.toggles[t.id] = { main: prop(main) };
+    } else if (t.visual === 'board') {
+      // Support board (承托板) standing against the back wall of the trench, facing the camera.
+      // It tips forward around X and lies flat across the trench, covering the rear lane too.
+      const { back, front } = L.depth;
+      const lane = L.delivery?.track.z ?? back;
+      const z0 = Math.min(back, lane) - 0.45;
+      const len = front - z0;
+      const main = new THREE.Group();
+      main.position.set(cx, a.bottom, z0);
+      main.add(box(w, len, 0.08, honey, 0, len / 2, 0.04));
+      for (const f of [0.15, 0.5, 0.85]) main.add(box(w, 0.05, 0.1, wood, 0, len * f, 0.06));
+      main.rotation.x = -0.08;
+      // Pull cord from the board's top corner down to a ring at the F spot in the yard.
+      const pull = new THREE.Group();
+      const ringY = t.spot.y + 0.75;
+      pull.add(cord([[a.maxX - 0.05, a.bottom + len - 0.1, z0 + 0.1], [t.spot.x, ringY, 0.2]], '#e9c58a'));
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.025, 10, 20), brass());
+      ring.position.set(t.spot.x, ringY - 0.08, 0.2);
+      pull.add(ring);
+      handles.toggles[t.id] = { main: prop(main), extra: prop(pull) };
+    } else if (t.visual === 'lamp') {
+      // Receiving station lamp: a post with a lantern that lights up.
+      const main = new THREE.Group();
+      main.position.set(t.spot.x, t.spot.y, -0.3);
+      main.add(box(0.08, 0.7, 0.08, wood, 0, 0.35, 0));
+      const lamp = new THREE.Mesh(
+        new THREE.SphereGeometry(0.12, 16, 12),
+        new THREE.MeshStandardMaterial({ color: '#f6d58a', emissive: '#c98a2e', emissiveIntensity: 0.05, roughness: 0.4 }),
+      );
+      lamp.position.y = 0.8;
+      main.add(lamp);
+      handles.toggles[t.id] = { main: prop(main), extra: lamp };
+    } else if (t.visual === 'ticket') {
+      // Old cloth ticket on a post: flips round to show the stitch pattern on its back.
+      const post = box(0.07, a.top - t.spot.y + 0.1, 0.07, wood, a.maxX + 0.05, (a.top + t.spot.y) / 2, a.z - 0.05);
+      prop(post);
+      const main = new THREE.Group();
+      main.position.set((a.minX + a.maxX) / 2, (a.top + a.bottom) / 2, a.z);
+      const w = a.maxX - a.minX;
+      const h = a.top - a.bottom;
+      const front = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, h),
+        clothMaterial({ base: '#d9c7a3', accent: '#6e7536', cell: 4, border: PALETTE.thread }),
+      );
+      const backFace = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, h),
+        clothMaterial({ base: PALETTE.sheetLining, accent: '#2f6e64', cell: 7, border: '#2f6e64' }, { emissive: '#1b3a36' }),
+      );
+      backFace.rotation.y = Math.PI;
+      backFace.position.z = -0.01;
+      main.add(front, backFace);
       handles.toggles[t.id] = { main: prop(main) };
     } else if (t.visual === 'seat') {
       // Empty clip seat on the deck; the patterned cloth on the line behind droops over the window until fixed.

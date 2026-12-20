@@ -72,6 +72,11 @@ export interface GameState {
   toggles: Record<string, boolean>;
   /** Toggle animation progress 0..1 (visual). */
   toggleAnim: Record<string, number>;
+  /** Level 4: the cart has set off (once per run), its progress 0..1, then the basket lift 0..1. */
+  cartStarted: boolean;
+  cart: number;
+  basket: number;
+  delivered: boolean;
   time: number;
   notice: string;
   noticeId: number;
@@ -124,6 +129,10 @@ export class Game {
       sample: false,
       toggles: Object.fromEntries((L.toggles ?? []).map((t) => [t.id, false])),
       toggleAnim: Object.fromEntries((L.toggles ?? []).map((t) => [t.id, 0])),
+      cartStarted: false,
+      cart: 0,
+      basket: 0,
+      delivered: false,
       time: 0,
       notice: '',
       noticeId: 0,
@@ -178,6 +187,26 @@ export class Game {
     return this.level.toggles?.find((t) => t.id === id);
   }
 
+  get rackName(): string {
+    return this.level.rack?.name ?? '工具架';
+  }
+
+  /** Level 4: delivery conditions still missing, as short names. */
+  deliveryMissing(): string[] {
+    const D = this.level.delivery;
+    if (!D) return [];
+    const s = this.state;
+    return D.requires
+      .filter((r) => (r === 'latched' ? !s.latched : r === 'flipped' ? !s.flipped : !s.toggles[r]))
+      .map((r) =>
+        r === 'latched'
+          ? `${this.rackName}沒扣住`
+          : r === 'flipped'
+            ? `${this.level.cover?.name ?? '遮布'}沒翻開`
+            : `${this.toggle(r)?.name ?? r}還沒好`,
+      );
+  }
+
   /** Required toggles not done yet (exit.requires). */
   missing(): Toggle[] {
     const req = this.level.exit.requires ?? [];
@@ -226,8 +255,8 @@ export class Game {
       );
     } else {
       this.say(
-        this.level.toggles
-          ? (switching ? '拆下高處的線，' : '') + '布改接到送布口的低扣眼，從中央架斜斜搭成一道坡。'
+        this.level.lines?.threadLower
+          ? (switching ? '拆下高處的線，' : '') + this.level.lines.threadLower
           : (switching ? '拆下右岸的線，' : '') + '布改接到低扣眼，從左岸斜斜搭成一道坡。',
       );
     }
@@ -243,10 +272,11 @@ export class Game {
     s.origin = { ...s.end };
     s.transition = 0;
     s.anchor = 'hang';
+    const home = this.level.toggles ? '固定端' : '左岸';
     this.say(
       this.level.rack && !s.latched
-        ? '接線拆開了，布垂回左岸。沒扣住的工具架跟著降了下去。'
-        : '接線拆開了，布垂回左岸。',
+        ? `接線拆開了，布垂回${home}。沒扣住的${this.rackName}跟著降了下去。`
+        : `接線拆開了，布垂回${home}。`,
     );
     return true;
   }
@@ -264,10 +294,11 @@ export class Game {
     const rack = this.level.rack && !s.latched && s.anchor === 'upper';
     if (s.anchor === 'upper') {
       if (before < STIFF && s.tension >= STIFF)
-        this.say(rack ? '啪一聲，布面繃緊了，滑輪把工具架拉到頂。' : '啪一聲，布面繃緊了，可以走過去。');
+        this.say(rack ? `啪一聲，布面繃緊了，滑輪把${this.rackName}拉到頂。` : '啪一聲，布面繃緊了，可以走過去。');
       else if (before >= STIFF && s.tension < STIFF)
         this.say('線放太鬆，布面垂成深凹，滑到中間就走不出去了。');
-      else if (rack) this.say(delta > 0 ? '收線，橋面和工具架一起抬高。' : '放線，橋面和工具架一起降下。');
+      else if (rack)
+        this.say(delta > 0 ? `收線，橋面和${this.rackName}一起抬高。` : `放線，橋面和${this.rackName}一起降下。`);
       else this.say(delta > 0 ? '收線，布面抬高了一點。' : '放線，布面又垂下一些。');
     } else {
       this.say(delta > 0 ? '收線，坡道變得更平直。' : '放線，坡道往下凹。');
@@ -324,9 +355,9 @@ export class Game {
     if (L.rack && !s.latched && near(p, L.rack.check)) {
       out.push({
         id: 'check',
-        label: '扣住工具架',
+        label: `扣住${this.rackName}`,
         ready: this.rackAtTop,
-        reason: '工具架還沒抬到頂，止回扣卡不上。把上扣眼的橋收緊到 60% 以上。',
+        reason: `${this.rackName}還沒抬到頂，止回扣卡不上。把上扣眼的橋收緊到 60% 以上。`,
         distance: Math.abs(p.x - L.rack.check.x),
       });
     }
@@ -358,13 +389,14 @@ export class Game {
     }
     for (const t of L.toggles ?? []) {
       if (s.toggles[t.id] || !near(p, t.spot)) continue;
-      const ready = !t.needs || s.toggles[t.needs];
+      const receive = L.delivery?.receive === t.id;
+      const ready = (!t.needs || s.toggles[t.needs]) && (!receive || s.delivered);
       out.push({
         id: 'toggle',
         toggle: t.id,
         label: t.label,
         ready,
-        reason: t.missing ?? '',
+        reason: receive && !s.delivered ? this.deliveryReason() : (t.missing ?? ''),
         distance: Math.abs(p.x - t.spot.x),
       });
     }
@@ -391,7 +423,7 @@ export class Game {
         return this.flip();
       case 'check':
         s.latched = true;
-        this.say('喀！止回扣咬住了。工具架已扣住，就算拆線也會留在高處。');
+        this.say(`喀！止回扣咬住了。${this.rackName}已扣住，就算拆線也會留在高處。`);
         return true;
       case 'doorBar':
         s.doorOpening = true;
@@ -406,6 +438,14 @@ export class Game {
     }
   }
 
+  /** Why the basket can't be received yet. */
+  deliveryReason(): string {
+    const s = this.state;
+    if (s.cartStarted) return '布籃還在路上，等它升到收件台。';
+    const miss = this.deliveryMissing();
+    return `收件台還是空的。小車停在左站：${miss.join('、')}。`;
+  }
+
   private doToggle(id: string): boolean {
     const s = this.state;
     const t = this.toggle(id)!;
@@ -415,6 +455,17 @@ export class Game {
     if (opens) s.unlocked = true;
     const left = this.missing();
     let text = t.doneText;
+    const D = this.level.delivery;
+    if (D?.receive === id) {
+      s.won = true;
+      s.player.vx = 0;
+      this.say(t.doneText);
+      return true;
+    }
+    if (D && D.requires.includes(id) && !s.cartStarted) {
+      const miss = this.deliveryMissing();
+      if (miss.length) text += `小車還停在站上：${miss.join('、')}。`;
+    }
     if (opens) text += '送布口的路通了，往右走出巷子。';
     else if (req?.includes(id) && left.length) text += `還差：${left.map((m) => m.name).join('、')}。`;
     this.say(text);
@@ -427,17 +478,24 @@ export class Game {
   solids(): Solid[] {
     const s = this.state;
     const L = this.level;
-    const out = [...L.solids];
+    const out = this.ground();
     for (const t of L.toggles ?? []) if (t.gate && !s.toggles[t.id]) out.push(t.gate);
     if (L.exit.gate && !s.unlocked) out.push(L.exit.gate);
     return out;
+  }
+
+  /** Walkable solids: the level's blocks plus ground added by done toggles (gates excluded). */
+  ground(): Solid[] {
+    const s = this.state;
+    const adds = (this.level.toggles ?? []).filter((t) => t.adds && s.toggles[t.id]).map((t) => t.adds!);
+    return adds.length ? [...this.level.solids, ...adds] : [...this.level.solids];
   }
 
   /** The solid whose top the player stands on, if any. */
   private standingOn(): Solid | undefined {
     const p = this.state.player;
     if (!p.grounded || p.onCloth) return undefined;
-    return this.level.solids.find((b) => p.x >= b.minX && p.x <= b.maxX && Math.abs(b.top - p.y) < 1e-6);
+    return this.ground().find((b) => p.x >= b.minX && p.x <= b.maxX && Math.abs(b.top - p.y) < 1e-6);
   }
 
   region(): Region {
@@ -449,7 +507,7 @@ export class Game {
 
   /** Tops of solid ground at X (not gates), highest first. */
   private groundTops(x: number): number[] {
-    return this.level.solids.filter((b) => x >= b.minX && x <= b.maxX).map((b) => b.top);
+    return this.ground().filter((b) => x >= b.minX && x <= b.maxX).map((b) => b.top);
   }
 
   /** Walkable heights at X, highest first. */
@@ -492,6 +550,23 @@ export class Game {
       if (s.door >= 1) {
         s.unlocked = true;
         this.say('後門完全打開了。往右走出工坊。');
+      }
+    }
+
+    // Level 4: the cart sets off once every condition holds, then the basket rises.
+    const D = L.delivery;
+    if (D && !s.won) {
+      if (!s.cartStarted && this.deliveryMissing().length === 0) {
+        s.cartStarted = true;
+        this.say('條件都齊了。小車沿著接好的軌道出發。');
+      }
+      if (s.cartStarted && !s.delivered) {
+        if (s.cart < 1) s.cart = Math.min(1, s.cart + dt / D.cartSeconds);
+        else s.basket = Math.min(1, s.basket + dt / D.liftSeconds);
+        if (s.basket >= 1) {
+          s.delivered = true;
+          this.say('布籃升到收件台了。到布籃旁按 F 領收。');
+        }
       }
     }
 
@@ -575,12 +650,12 @@ export class Game {
       this.say('拉動谷底的青色拉環。遠處傳來拆線聲：右岸出口打開了。');
     }
     const E = L.exit;
-    if (s.unlocked && !s.won && region === E.region && Math.abs(p.y - E.y) < 0.05 && p.x >= E.x - 0.1) {
+    if (!L.delivery && s.unlocked && !s.won && region === E.region && Math.abs(p.y - E.y) < 0.05 && p.x >= E.x - 0.1) {
       s.won = true;
       p.vx = 0;
       this.say(
-        L.toggles
-          ? '走出送布口。床單夾回高處，布橋墊鋪在護欄上，兩戶又能互送布了。'
+        L.lines?.win
+          ? L.lines.win
           : L.rack
             ? '穿過後門。工具架扣在高處，送布小車試著往前走了幾步。'
             : '穿過出口。同一片布當過橋，也當過回家的坡。',

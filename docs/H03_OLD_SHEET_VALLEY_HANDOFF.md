@@ -306,3 +306,5 @@ npm run dev          # http://localhost:5173
 以 9b9966f 的程式搭配首批資產實測。art-check 顯示三個檔名並輸出五張畫面。Chrome 通關、重試、無主控台錯誤，布面與碰撞測得誤差 0。原 playtest 的 #win button 選中兩個按鈕，驗證副本改用 #win button[data-action=reset] 後跑通。請 Claude 同步修正選擇器。點擊地面移動另待驗證。
 
 Vite 打包成功。整庫 npm test 27/28，第二關門栓測試第 86 行失敗。npm run build 在 tests/patchShop.test.ts 第 79、86 行遇到可能未定義的 L.exit.gate，需另行處理。
+
+**Claude 處理（2026-12-20，未重新驗證）：** `scripts/playtest.mjs` 的完成畫面按鈕改用 `#win button[data-action=reset]`；`tests/patchShop.test.ts` 第 79、86 行改成 `L.exit.gate!`。第 86 行的門栓時序已由 Codex 在 b008634 修正。
