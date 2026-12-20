@@ -60,6 +60,28 @@ export const returnFerry: LevelData = {
     bell: { x: -2.6, y: BANK, radius: 0.28 },
     basketAt: { x: -2.3, y: BANK },
   },
+  // 線團鼠 (H01 §15.5, piece 5): shivering at the far end of the left bank (it runs once the player
+  // steps onto the pad), drops onto the catch cloth in the river, then rides the current over to the
+  // dyehouse door. Befriend it before handing the basket over (or stay to look around after the win).
+  critter: {
+    id: 'ferry-mouse',
+    name: '線團鼠',
+    label: '摸摸線團鼠',
+    spots: [
+      { x: -5.2, y: BANK },
+      { x: -0.6, y: WATER },
+      // Between the receiving table (2.5…3.5) and the dye strips (4.9…).
+      { x: 4.2, y: BANK },
+    ],
+    trigger: 1.0,
+    z: -0.3,
+    flee: [
+      '線團鼠在左岸最裡面發抖。一看到你，牠就咚一聲跳進河裡，落在下面的接布上。',
+      '線團鼠抓著一段漂過來的紅線，順著水流漂到了對岸，往染坊門口跑去。',
+    ],
+    doneText: '線團鼠在染坊門口甩乾身上的水，嘴裡叼著一段濕透的紅線。你把它捲回牠背上的線團。',
+    yarn: { part: 5, line: '線沉進河裡，順著水流到了被單的另一面。' },
+  },
   toggles: [
     {
       id: 'ripple',

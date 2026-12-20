@@ -199,7 +199,7 @@ describe('回線渡口 · exploration', () => {
   const strip = L5.toggles!.find((t) => t.id === 'dyeStrip')!;
 
   it('lists the cart wheel and the dye strip as the level’s ✦ finds', () => {
-    expect(exploreItems(L5).map((i) => i.id)).toEqual(['ferry-cart-wheel', 'ferry-dye-strip']);
+    expect(exploreItems(L5).map((i) => i.id)).toEqual(['ferry-mouse', 'ferry-cart-wheel', 'ferry-dye-strip']);
   });
 
   it('the wheel lies on the catch cloth in the river and can be picked up there', () => {

@@ -431,7 +431,7 @@ function ferryGuidance(game: Game): Guidance {
       title: '布籃交給了染坊',
       text:
         `按 R 重新開始。波紋拓印：${s.toggles.ripple ? '已拓下' : '未拓下（渡筏停在河中央時，腳墊旁的板子會伸出來）'}` +
-        (s.toggles.cartWheel && s.toggles.dyeStrip ? '' : '　渡口還藏著別的東西（✦ 探索）。'),
+        (s.toggles.cartWheel && s.toggles.dyeStrip && s.critter.found ? '' : '　渡口還藏著別的東西（✦ 探索）。'),
       hint: '',
       done,
     };
