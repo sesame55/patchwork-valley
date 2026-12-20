@@ -66,6 +66,7 @@ export const bellowsDyehouse: LevelData = {
   },
   exit: { x: 5.4, y: TOP, region: 'right', halfWidth: 0.35 },
   lines: {
+    opening: '渡筏把布籃送過了河。染坊就在對岸，頭上垂著曬布巷床單的背面。',
     threadLower: '布接到內襯背後的低扣眼，成了一條通往缸底的坡道。回缸沿台把布籃送下來。',
     winTitle: '布籃送進了染坊',
     winLine: '風箱撐開兩層布，布坡把布籃送進缸底的染坊下層。下一站是倒掛郵局。',

@@ -12,6 +12,8 @@ import { type ActorHandles, type SceneryHandles, buildActor, buildScenery } from
 const HALF_WIDTH = 6.7;
 /** Character clips that play once over the loops (H01 §15.11 H). */
 const ONE_SHOTS = ['pick_thread', 'wrap_post', 'rewind', 'pet'];
+/** Body line drawing in to the waist after X (the rewind clip is 1 s; the line goes first). */
+const REWIND_SECONDS = 0.5;
 const LOOK_AT = new THREE.Vector3(0, 1.75, 0);
 const TILT = 0.24;
 const OBLIQUE_YAW = -0.42;
@@ -31,6 +33,9 @@ export class GameView {
   /** 身線: red line handle → waist (sags with slack), and the white ring near the end of its length. */
   private readonly bodyLine: THREE.Line;
   private readonly bodyPos = new Float32Array(16 * 3);
+  /** Last hooked frame's line, wound in toward the waist after X (rewindT counts down). */
+  private readonly rewindFrom = new Float32Array(16 * 3);
+  private rewindT = 0;
   private readonly bodyRing: THREE.Mesh;
   /** Level 6: red dot where the line scrapes a block (缸沿). */
   private readonly snagMark: THREE.Mesh;
@@ -376,7 +381,7 @@ export class GameView {
       this.mixer.update(dt);
     }
     // After the actor pose is final, so the body line leaves from this frame's socket.
-    this.drawBodyLine(game);
+    this.drawBodyLine(game, dt);
 
     this.renderer.render(this.scene, this.camera);
   }
@@ -485,22 +490,51 @@ export class GameView {
    * 身線: red line from the handle to the character's thread_socket (falls back to the waist
    * offset on the placeholder actor). Visual only — the game measures length from WAIST.
    */
-  private drawBodyLine(game: Game): void {
+  private drawBodyLine(game: Game, dt: number): void {
     const R = game.reelDef;
     if (!R) return;
     const s = game.state;
     const p = s.player;
     const hooked = s.reel.hooked;
-    this.bodyLine.visible = hooked;
     this.bodyRing.visible = false;
     this.snagMark.visible = false;
-    if (!hooked) return;
     let w = { x: p.x, y: p.y + WAIST, z: 0.12 };
     if (this.threadSocket) {
       this.threadSocket.updateWorldMatrix(true, false);
       const v = this.threadSocket.getWorldPosition(this.socketPos);
       w = { x: v.x, y: v.y, z: v.z };
     }
+    if (!hooked) {
+      // Wound back (X, a finished stage, the ladder): the last line draws in to the waist.
+      const was = this.bodyLine.visible && this.rewindT <= 0;
+      if (was && dt > 0) {
+        this.rewindFrom.set(this.bodyPos);
+        // Not after R (the actor jumped back to the spawn): the line would sweep across the scene.
+        const f = this.rewindFrom;
+        const far = Math.hypot(f[45] - w.x, f[46] - w.y) > 1;
+        this.rewindT = far ? 0 : REWIND_SECONDS;
+      }
+      if (this.rewindT <= 0) {
+        this.bodyLine.visible = false;
+        this.rewindT = 0;
+        return;
+      }
+      this.rewindT = Math.max(0, this.rewindT - dt);
+      const u = 1 - this.rewindT / REWIND_SECONDS;
+      const e = u * u * (3 - 2 * u);
+      for (let i = 0; i < 16; i++) {
+        const f = this.rewindFrom;
+        this.bodyPos.set(
+          [f[i * 3] + (w.x - f[i * 3]) * e, f[i * 3 + 1] + (w.y - f[i * 3 + 1]) * e, f[i * 3 + 2] + (w.z - f[i * 3 + 2]) * e],
+          i * 3,
+        );
+      }
+      this.bodyLine.geometry.attributes.position.needsUpdate = true;
+      this.bodyLine.visible = this.rewindT > 0;
+      return;
+    }
+    this.rewindT = 0;
+    this.bodyLine.visible = true;
     // Character GLB: the line runs handle → (post) → glove grip → waist socket (H01 §15.11 H).
     // Visual only; the game still measures from WAIST.
     let grip: { x: number; y: number; z: number } | null = null;

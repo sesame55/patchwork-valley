@@ -53,6 +53,7 @@ export const invertedPost: LevelData = {
     gate: { minX: 4.2, maxX: 4.8, top: PLATFORM_BOTTOM, bottom: FLOOR, style: 'wall' },
   },
   lines: {
+    opening: '順著染坊的布坡往下走。郵局倒吊在補丁工坊的地板底下。',
     winTitle: '布籃送往歪窗',
     winLine: '分揀盤轉向下層，布籃鑽進畫著歪窗的小門。下一站是被單的另一面。',
     anchors: ['右平台上扣眼（布橋）', '下層低扣眼（坡道）', '只縫左岸（垂下）'],

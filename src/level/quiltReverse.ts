@@ -130,6 +130,7 @@ export const quiltReverse: LevelData = {
   // Not reached by walking: the level ends when the last red line is wound back (finale).
   exit: { x: 5.3, y: TOP, region: 'right', halfWidth: 0.35 },
   lines: {
+    opening: '郵局的歪窗小門通到谷底。頭上就是你第一次走過的那座布橋。',
     winTitle: '路接好了',
     winLine: '孩子把補好的窗角扣上橋欄。上層小車送出下一籃，下層空筏帶回一卷新線。',
     anchors: ['右岸上扣眼（布橋）', '谷底低扣眼（坡道）', '只縫左岸（垂下）'],

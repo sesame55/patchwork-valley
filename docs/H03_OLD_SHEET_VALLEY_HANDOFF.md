@@ -152,7 +152,7 @@ npm run dev          # http://localhost:5173
 | 1 | 主角「線軸小工」GLB，含 idle／walk／pull 動畫 | `public/assets/models/spool-worker.glb` | `character` | 已接好，填路徑即可替換 |
 | 2 | 舊被單谷場景 GLB（岸塊、谷底、背景布） | `public/assets/models/old-sheet-valley.glb` | `scene` | 已接好，填路徑即可替換 |
 | 3 | 布片（橋／坡）材質貼圖 | `public/assets/textures/bridge-cloth.png` | `clothTexture` | 已接好，填路徑即可替換 |
-| 4 | 互動道具：扣眼、掛布、拉環、出口門簾、左岸固定縫線 | 待定 | 待定 | **尚未接上**，見 §04.6 |
+| 4 | 互動道具：扣眼、掛布、拉環、出口門簾、左岸固定縫線 | `public/assets/models/valley_props.glb` | `levels.old-sheet-valley.props` | 已接上（含探索的線尾鼠與布角口袋），見 §04.6、§04.13 |
 
 交付方式：檔案放進 `public/assets/`，修改 [`public/assets/manifest.json`](../public/assets/manifest.json)，例如：
 
@@ -275,9 +275,9 @@ npm run dev          # http://localhost:5173
 - 貼圖需要**左右可無縫重複**。上下兩邊是布邊，可以畫縫邊（參考材質測試圖的米白布片與縫邊）。
 - 布還過不去時（垂下、移動中，或張力不足而太凹），程式會把布色調暗、偏冷。貼圖本身維持正常亮度即可。
 
-#### 互動道具（尚未接上）
+#### 互動道具（已接上）
 
-扣眼、掛布、拉環、出口門簾和左岸固定縫線目前仍是暫代。若要先建模，建議做法如下，交付前先和 Claude 對齊，由 Claude 接上程式：
+扣眼、掛布、拉環、出口門簾和左岸固定縫線已由 valley_props.glb 交付並綁定，舊的 props.glb 不再載入。以下是當時的建模約定，保留作為參考：
 
 - 放在一個獨立的 `props.glb`，每個道具一個節點。
 - 節點名稱：`eyelet_upper`、`eyelet_lower`、`flap`、`latch_ring`、`door_panel`、`root_stitch`。

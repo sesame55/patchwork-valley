@@ -102,6 +102,7 @@ export const patchworkPlaza: LevelData = {
   // Not reached by walking: the level ends when the basket is received (delivery.receive).
   exit: { x: 4.75, y: UPPER_TOP, region: 'dock', halfWidth: 0.35 },
   lines: {
+    opening: '穿過曬布巷的送布口，來到百衲布廣場。收件台在右邊。',
     winTitle: '布籃送到了百衲布廣場',
     winLine: '小車跑過承托板，布籃升上收件台。第一章的補運線接成一條。',
     anchors: ['安全平臺上扣眼', '右下低扣眼', '只縫左站（垂下）'],

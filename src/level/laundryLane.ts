@@ -72,6 +72,7 @@ export const laundryLane: LevelData = {
   },
   exit: { x: 5.6, y: LOW_TOP, region: 'low', halfWidth: 0.35, requires: ['sheet', 'pad'] },
   lines: {
+    opening: '從補丁工坊的後門出來，是一條上下兩層的曬布巷。',
     winTitle: '走出了雙層曬布巷',
     winLine: '曬布重新掛起，兩戶又能互送布了。',
     anchors: ['高處上扣眼', '送布口低扣眼', '只縫中央架（垂下）'],

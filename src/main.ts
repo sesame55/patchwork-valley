@@ -71,7 +71,11 @@ async function start() {
     nextButton.hidden = false;
     // H01 §11: chapter 1 ends at the plaza; the basket leads into chapter 2.
     nextButton.textContent = level.delivery ? `跟著布籃走：${next.name}` : `前往下一關：${next.name}`;
-    nextButton.addEventListener('click', () => location.assign(levelUrl(next, location.search)));
+    // H01 §15.6: the route stitches on to the next station on the map (≈1.5 s, any key or click skips).
+    nextButton.addEventListener('click', () => {
+      book.toggle(false);
+      city.travel(next, () => location.assign(levelUrl(next, location.search)));
+    });
     if (level.delivery) {
       const first = LEVEL_ORDER[0];
       const again = document.getElementById('first-level') as HTMLButtonElement;
@@ -126,6 +130,10 @@ async function start() {
         }
         break;
       }
+      case 'roam':
+        game.roam();
+        canvas.focus?.();
+        break;
       case 'reset':
         game.reset();
         held.clear();
@@ -222,7 +230,7 @@ async function start() {
     }
     // Anywhere else: walk there (horizontal only; jumps and threading stay manual).
     const w = view.worldAt(px, py);
-    if (!w || game.state.won) return;
+    if (!w || game.frozen) return;
     const B = level.bounds;
     walkTarget = { x: Math.max(B.minX, Math.min(B.maxX, w.x)), y: w.y };
     stuckTicks = 0;

@@ -164,7 +164,7 @@
    - glTF PBR。
    - 不要用 Draco、Meshopt 或 KTX2 壓縮。
    - 不要內建碰撞。
-4. 第三關的資產載入接口還沒做，交付後由 Claude 接上。
+4. 第三關已接入 manifest（lane_static.glb、lane_props.glb），綁定見 src/render/modelBinding.ts。
 
 ## 08｜仍待確認
 

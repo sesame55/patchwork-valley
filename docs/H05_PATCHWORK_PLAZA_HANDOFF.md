@@ -178,7 +178,7 @@
    - glTF PBR。
    - 不要用 Draco、Meshopt 或 KTX2 壓縮。
    - 不要內建碰撞。
-4. 第四關的資產載入接口還沒做，交付後由 Claude 接上。
+4. 第四關已接入 manifest（plaza_static.glb、plaza_props.glb），綁定見 src/render/modelBinding.ts。
 
 ## 08｜已確認的決定
 
@@ -207,7 +207,7 @@
 - 暫代網格改放到鏡頭不畫的 layer，仍留在場景裡驅動動畫；props 裡的節點每格複製對應暫代件從初始狀態起的位移、旋轉、縮放和顯示（`src/render/modelBinding.ts`）。所以模型節點的初始姿勢要等於灰盒的初始狀態。
 - 綁定的節點：`plaza_cloth`（旋轉）、`plaza_cloth_toggle`（翻開後隱藏）、`support_board`、`old_ticket`（旋轉）、`board_pull`（倒下後隱藏）、`cart`（位移、搖晃）、`basket`（位移、領收後隱藏）、`delivery_rack`（位移）、`pulley`、`check_pawl`（旋轉）、`station_lamp`（模型裡有自發光材質就跟著燈的亮度；沒有的話，把第二個子件當燈籠點亮）。其餘節點（扣眼等）保持靜止。
 - 程式畫的線照舊顯示：粗繩、承托板拉繩。
-- 模型還沒有的部分繼續用暫代：補丁匠、新站牌與三格補丁。
+- 後續批次已交付補丁匠（`patcher`）、新站牌（`station_sign`）與三格補丁（`sign_patch_*`）。props 缺少某個節點時，程式才退回暫代。
 - 碰撞沒有改，仍讀關卡資料。
 
 驗證時請看：每個機關動起來時，模型與原本灰盒動作的樞軸、方向是否一致；重置後是否回到初始姿勢；暫代網格是否都沒有露出來。

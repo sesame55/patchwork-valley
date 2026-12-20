@@ -59,6 +59,8 @@ export interface GameState {
   /** The exit is open (gate collision removed). */
   unlocked: boolean;
   won: boolean;
+  /** After winning, the player chose to stay and look around (finds, the level-8 rubbing). */
+  roaming: boolean;
   visitedRight: boolean;
   /** Level 2: tool rack held by the check latch. */
   latched: boolean;
@@ -149,6 +151,8 @@ export class Game {
 
   reset(): void {
     const L = this.level;
+    // A new id after R too, so the opening line shows again.
+    const noticeId = (this.state?.noticeId ?? -1) + 1;
     this.state = {
       anchor: 'hang',
       tension: START_TENSION,
@@ -161,6 +165,7 @@ export class Game {
       flap: 0,
       unlocked: false,
       won: false,
+      roaming: false,
       visitedRight: false,
       latched: false,
       rack: 0,
@@ -191,8 +196,8 @@ export class Game {
       fails: 0,
       failKey: '',
       time: 0,
-      notice: '',
-      noticeId: 0,
+      notice: L.lines?.opening ?? '',
+      noticeId,
       player: { x: L.spawn.x, y: L.spawn.y, vx: 0, vy: 0, grounded: true, facing: 1, walk: 0, lean: 0, onCloth: false },
     };
   }
@@ -301,11 +306,26 @@ export class Game {
     return Math.min(1, s.tension / STIFF);
   }
 
+  /** Won and not looking around: input does nothing (the win card is up). */
+  get frozen(): boolean {
+    return this.state.won && !this.state.roaming;
+  }
+
+  /**
+   * Win card 「留下來逛逛」: keep playing the finished level (finds, the level-8 rubbing). The level
+   * stays won and recorded; R starts it over.
+   */
+  roam(): void {
+    if (!this.state.won) return;
+    this.state.roaming = true;
+    this.say('已經完成了。四處看看吧，還沒找到的東西都還在。按 R 重新開始，按 M 打開地圖。');
+  }
+
   // ---------- actions ----------
 
   thread(anchor: 'upper' | 'lower'): boolean {
     const s = this.state;
-    if (s.won) return false;
+    if (this.frozen) return false;
     if (this.level.noBridge) {
       this.say('這裡沒有可以接布的扣眼。用身線拉動渡筏：到岸邊的木梭拉柄旁按 F。');
       return false;
@@ -345,12 +365,12 @@ export class Game {
   cut(): boolean {
     const s = this.state;
     // X winds the body line back first; the bridge stays (H01 §10).
-    if (s.reel.hooked && !s.won) return reelRetract(this);
+    if (s.reel.hooked && !this.frozen) return reelRetract(this);
     if (this.level.noBridge) {
       this.say('身線沒有掛在拉柄上。');
       return false;
     }
-    if (s.anchor === 'hang' || s.won) {
+    if (s.anchor === 'hang' || this.frozen) {
       this.say('布沒有接在任何扣眼上。');
       return false;
     }
@@ -368,7 +388,7 @@ export class Game {
 
   adjustTension(delta: number): boolean {
     const s = this.state;
-    if (s.won) return false;
+    if (this.frozen) return false;
     // With the body line hooked, E/Q pull or ease the linked mechanism instead of the bridge.
     if (s.reel.hooked) return reelPull(this, delta);
     if (this.level.noBridge) {
@@ -518,7 +538,7 @@ export class Game {
   /** F: act on the nearest thing in reach, or explain what is missing. */
   interact(): boolean {
     const s = this.state;
-    if (s.won) return false;
+    if (this.frozen) return false;
     const it = this.interactions()[0];
     if (!it) {
       if (this.level.rack || this.level.doorBar || this.level.toggles || !this.level.cover)
@@ -778,7 +798,7 @@ export class Game {
     this.sorterStep(dt);
 
     // Horizontal motion.
-    const move = s.won ? 0 : Math.sign(input.move);
+    const move = this.frozen ? 0 : Math.sign(input.move);
     if (move) p.facing = move > 0 ? 1 : -1;
     if (p.onCloth && p.grounded && this.slack) {
       // Slack cloth: weak footing, slide toward the dip, can't climb the steep sides.
@@ -790,7 +810,7 @@ export class Game {
     } else {
       p.vx = lerp(p.vx, move * WALK_SPEED, Math.min(1, dt * 15));
     }
-    if (input.jump && p.grounded && !s.won) {
+    if (input.jump && p.grounded && !this.frozen) {
       p.vy = JUMP_SPEED;
       p.grounded = false;
     }

@@ -11,7 +11,9 @@ import type { LevelData } from '../level/types';
  * level it leaves is finished. Reading only: opening the map never records progress, so picking
  * a level directly does not tick off the ones before it.
  * Stations whose levels don't exist yet are named (FUTURE, by station index) but not clickable.
- * Opened from the header button or M (mutually exclusive with the book; main.ts pauses the game).
+ * Opened from the header button, the win card or M (mutually exclusive with the book; main.ts pauses
+ * the game). 「前往下一關」 opens it as a transition (travel): the segment to the next station is
+ * stitched red in about 1.5 s, then the next level loads. Any key or click skips.
  *
  * Station icons (H01 §15.11 G): Codex's embroidered badges (public/assets/stations/, 384 × 384
  * transparent PNG) replace the dots once loaded; if one fails to load its dot stays. Names, numbers,
@@ -41,6 +43,10 @@ const ICON_DOWN = 9;
 const ICON_SIZE = 72;
 const ICON_HERE = 88;
 
+/** Travel transition: stitching time, then a short hold on the finished segment. */
+const TRAVEL_MS = 1500;
+const TRAVEL_HOLD_MS = 250;
+
 const SVG = 'http://www.w3.org/2000/svg';
 const svg = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) => {
   const el = document.createElementNS(SVG, tag);
@@ -59,6 +65,8 @@ function segment(i: number): [number, number][] {
 export class CityMap {
   private readonly root: HTMLElement;
   open = false;
+  /** Travel transition: index of the segment being stitched, or −1. */
+  private travelling = -1;
 
   constructor(private readonly current: LevelData) {
     this.root = document.createElement('div');
@@ -79,6 +87,38 @@ export class CityMap {
     if (open) this.render();
   }
 
+  /**
+   * Win card → next level: show the map with the segment to `next` stitching on, then `go`.
+   * Only between neighbouring stations; anything else goes straight away.
+   */
+  travel(next: LevelData, go: () => void): void {
+    const from = LEVEL_ORDER.indexOf(this.current);
+    if (from < 0 || LEVEL_ORDER.indexOf(next) !== from + 1 || from >= NODES.length - 1) {
+      go();
+      return;
+    }
+    this.travelling = from;
+    this.toggle(true);
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      window.removeEventListener('keydown', skip, true);
+      this.root.removeEventListener('pointerdown', finish);
+      go();
+    };
+    // Captured before main.ts's handlers, so the key only skips.
+    const skip = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      finish();
+    };
+    window.addEventListener('keydown', skip, true);
+    this.root.addEventListener('pointerdown', finish);
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    window.setTimeout(finish, reduced ? TRAVEL_HOLD_MS * 2 : TRAVEL_MS + TRAVEL_HOLD_MS);
+  }
+
   private render(): void {
     const progress = loadProgress();
     const finished = new Set(progress.levels);
@@ -89,7 +129,10 @@ export class CityMap {
     const head = document.createElement('div');
     head.className = 'city-head';
     const h = document.createElement('h2');
-    h.textContent = `拼布城市　修通 ${LEVEL_ORDER.filter((l) => finished.has(l.id)).length} / ${NODES.length} 站`;
+    const travelTo = this.travelling >= 0 ? LEVEL_ORDER[this.travelling + 1] : undefined;
+    h.textContent = travelTo
+      ? `沿著縫線前往　${String(this.travelling + 2).padStart(2, '0')} ${travelTo.name}`
+      : `拼布城市　修通 ${LEVEL_ORDER.filter((l) => finished.has(l.id)).length} / ${NODES.length} 站`;
     const close = document.createElement('button');
     close.innerHTML = '關閉 <kbd>M</kbd>';
     close.addEventListener('click', () => this.toggle(false));
@@ -100,13 +143,11 @@ export class CityMap {
     const art = svg('svg', { viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' });
     art.append(svg('image', { href: `${import.meta.env.BASE_URL}city.png`, x: 0, y: 0, width: W, height: H }));
     for (let i = 0; i < NODES.length - 1; i++) {
-      const done = !!LEVEL_ORDER[i] && finished.has(LEVEL_ORDER[i].id);
-      art.append(
-        svg('polyline', {
-          points: segment(i).map((p) => p.join(',')).join(' '),
-          class: done ? 'city-route done' : 'city-route',
-        }),
-      );
+      // While travelling, the segment being stitched starts as dashes under the growing red line.
+      const done = !!LEVEL_ORDER[i] && finished.has(LEVEL_ORDER[i].id) && i !== this.travelling;
+      const points = segment(i).map((p) => p.join(',')).join(' ');
+      art.append(svg('polyline', { points, class: done ? 'city-route done' : 'city-route' }));
+      if (i === this.travelling) art.append(svg('polyline', { points, pathLength: 1, class: 'city-route travel' }));
     }
     for (let i = 0; i < NODES.length; i++) {
       const L = LEVEL_ORDER[i];
@@ -140,7 +181,9 @@ export class CityMap {
 
     const note = document.createElement('p');
     note.className = 'city-note';
-    note.textContent = '上排是被單正面，下排是襯裡。紅線是已修通的路，點站名前往那一關。';
+    note.textContent = travelTo
+      ? '按任意鍵或點一下略過。'
+      : '上排是被單正面，下排是襯裡。紅線是已修通的路，點站名前往那一關。';
     card.append(head, map, note);
     this.root.replaceChildren(card);
     (map.querySelector<HTMLElement>('.city-station.here') ?? close).focus();

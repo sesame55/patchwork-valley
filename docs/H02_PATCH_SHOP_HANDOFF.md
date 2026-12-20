@@ -149,7 +149,7 @@
    - glTF PBR。
    - 不要用 Draco、Meshopt 或 KTX2 壓縮。
    - 不要內建碰撞。
-4. 第二關的資產載入接口還沒做，目前 manifest 只供第一關使用。交付後由 Claude 接上。
+4. 第二關已接入 manifest（shop_static.glb、shop_props.glb），綁定見 src/render/modelBinding.ts。
 
 ## 08｜仍待確認
 
@@ -173,7 +173,7 @@
 - 暫代網格改放到鏡頭不畫的 layer，仍留在場景裡驅動動畫；props 裡的節點每格複製對應暫代件從初始狀態起的位移、旋轉、縮放和顯示（`src/render/modelBinding.ts`）。所以模型節點的初始姿勢要等於灰盒的初始狀態。
 - 綁定的節點：`cover`（旋轉）、`cover_toggle`、`aux_rope`（翻開後隱藏）、`door_bar`（位移）、`back_door`（縱向縮放）、`rack`（位移）、`pulley`、`check_pawl`（旋轉）、`sample_patch`（取走後隱藏）。其餘節點（扣眼等）保持靜止。
 - 程式畫的線照舊顯示：粗繩、門栓兩條牽引、覆布拉繩。
-- 模型還沒有的部分繼續用暫代：補丁匠、架上的空線軸、試走小車、捲起的門簾。
+- 後續批次已交付並綁定補丁匠（`patcher`）、架上的空線軸（`rack_spool`）、試走小車（`trial_cart`）、捲起的門簾（`back_door_roll`）。props 缺少某個節點時，程式才退回暫代。
 - 碰撞沒有改，仍讀關卡資料。
 
 驗證時請看：每個機關動起來時，模型與原本灰盒動作的樞軸、方向是否一致；重置後是否回到初始姿勢；暫代網格是否都沒有露出來。

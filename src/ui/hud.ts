@@ -154,7 +154,7 @@ export class Hud {
     const hintText = nudge.startsWith('缺的是') ? nudge : guide.hint || nudge;
     this.placeSpeech(actor);
     const hint = $('hint');
-    if (hintText && !s.won) {
+    if (hintText && !g.frozen) {
       const at = this.view.project(p.x, p.y + 1.05, 0);
       const w = hint.offsetWidth;
       const h = hint.offsetHeight;
@@ -171,7 +171,7 @@ export class Hud {
     const walkable = g.walkable;
     const slack = g.slack;
     const key = [
-      s.anchor, s.tension, s.flipped, s.unlocked, s.won, walkable, slack, g.settled, g.canFlip(),
+      s.anchor, s.tension, s.flipped, s.unlocked, s.won, s.roaming, walkable, slack, g.settled, g.canFlip(),
       s.latched, g.rackAtTop, s.doorOpening, s.sample, g.interactions().map((i) => i.id + i.ready).join(','),
       Object.values(s.toggles).join(','), s.critter.found, s.critter.at, s.cartStarted, s.cart >= 1, s.delivered,
       guide.title, guide.hint, nudge, s.noticeId, this.view.oblique, this.view.endingDone,
@@ -294,14 +294,14 @@ export class Hud {
     $('goal').textContent = guide.title;
     $('guide').textContent = guide.text;
     $('note').textContent = s.notice;
-    hint.hidden = !hintText || s.won;
+    hint.hidden = !hintText || g.frozen;
     hint.textContent = hintText;
     hint.classList.toggle('nudge', !!nudge && hintText === nudge);
     $('goal').classList.toggle('goal-nudge', !!nudge && this.cues.on);
 
     // Win card.
     // Level 4 holds the card until the ending sweep finishes (any key skips it).
-    $('win').hidden = !s.won || !this.view.endingDone;
+    $('win').hidden = !s.won || !this.view.endingDone || s.roaming;
     if (s.won) {
       const t = Math.round(s.time);
       $('win-time').textContent =

@@ -244,6 +244,10 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 .city-map svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .city-route { fill: none; stroke: #e9d6ae; stroke-width: 9; stroke-dasharray: 22 16; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
 .city-route.done { stroke: #c0392b; stroke-dasharray: none; opacity: 1; }
+/* Travel transition (H01 §15.6): the next segment stitches on in 1.5 s (pathLength 1). */
+.city-route.travel { stroke: #c0392b; stroke-dasharray: 1 1; stroke-dashoffset: 1; opacity: 1; animation: city-stitch 1.5s ease-in-out forwards; }
+@keyframes city-stitch { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .city-route.travel { animation: none; stroke-dashoffset: 0; } }
 .city-dot { fill: #efe6d2; stroke: #5b3a22; stroke-width: 5; }
 .city-dot.done { fill: #c0392b; }
 .city-dot.here { stroke: var(--gold); stroke-width: 8; }

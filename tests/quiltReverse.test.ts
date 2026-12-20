@@ -248,3 +248,27 @@ describe('被單的另一面 · optional finds', () => {
     expect(g.state.toggles.childSketch).toBe(true);
   });
 });
+
+describe('被單的另一面 · after the ending', () => {
+  it('留下來逛逛: the level stays won and the rubbing can still be taken', () => {
+    const g = new Game(L);
+    stage0(g);
+    stage1(g);
+    hook(g, S2);
+    pullAll(g, S2);
+    tick(g, S2.finale!.sewSeconds + 0.5);
+    expect(g.cut()).toBe(true);
+    expect(g.state.won).toBe(true);
+    const t = toggle('windowRubbing');
+    place(g, t.spot.x, t.spot.y);
+    expect(g.interact()).toBe(false);
+    g.roam();
+    expect(g.state.roaming).toBe(true);
+    expect(g.interact()).toBe(true);
+    expect(g.state.toggles.windowRubbing).toBe(true);
+    expect(g.state.won).toBe(true);
+    g.reset();
+    expect(g.state.roaming).toBe(false);
+    expect(g.state.notice).toBe(L.lines!.opening);
+  });
+});

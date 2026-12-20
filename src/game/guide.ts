@@ -44,6 +44,12 @@ export function stepsFor(level: LevelData): string[] {
 }
 
 export function guidance(game: Game): Guidance {
+  const g = levelGuidance(game);
+  // Looking around after the win: the won text stays, F hints come back.
+  return game.state.roaming ? { ...g, hint: interactionHint(game) } : g;
+}
+
+function levelGuidance(game: Game): Guidance {
   switch (game.level.id) {
     case 'patch-shop':
       return patchShopGuidance(game);
@@ -580,7 +586,7 @@ function quiltGuidance(game: Game): Guidance {
       step: 6,
       title: '路接好了',
       text:
-        `按 R 重新開始。家的窗格拓印：${s.toggles.windowRubbing ? '已拓下' : '未拓下（兩片半窗合上後，谷底右邊的板子會伸出來）'}` +
+        `按 R 重新開始。家的窗格拓印：${s.toggles.windowRubbing ? '已拓下' : '未拓下（谷底右邊的拓印板已經伸出來了，可以在完成卡選「留下來逛逛」回去拓）'}` +
         (s.toggles.oldButton && s.toggles.childSketch ? '' : '　被單底下還藏著別的東西（✦ 探索）。'),
       hint: '',
       done,

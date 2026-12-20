@@ -23,6 +23,7 @@ export const oldSheetValley: LevelData = {
   bounds: { minX: -5.95, maxX: 5.95 },
   depth: { back: -1.4, front: 0.7 },
   spawn: { x: -4.5, y: BANK_TOP },
+  lines: { opening: '家門口的舊被單谷。左岸的布只縫住一端，對岸就是今天要走的路。' },
   cloth: {
     root: { x: -2.06, y: BANK_TOP },
     hangEnd: { x: -1.72, y: 0.78 },

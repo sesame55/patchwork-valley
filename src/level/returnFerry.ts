@@ -35,6 +35,7 @@ export const returnFerry: LevelData = {
   eyelets: { upper: { x: 1.6, y: BANK }, lower: { x: 1.6, y: WATER } },
   exit: { x: 5, y: BANK, region: 'right', halfWidth: 0.35 },
   lines: {
+    opening: '跟著布籃，從廣場後面的石階下到河邊。這裡是被單的襯裡。',
     winTitle: '布籃交給了染坊',
     winLine: '紅線拉近渡筏，發條把布籃載過河。下一站是風箱染坊。',
     anchors: ['—', '—', '—'],

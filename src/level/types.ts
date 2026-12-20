@@ -115,6 +115,8 @@ export interface LevelData {
   toggles?: Toggle[];
   /** Level-specific messages (levels 1–2 keep their built-in text). */
   lines?: {
+    /** Opening line (H01 §15.4): where the player has come from. Shown at the start and after R. */
+    opening?: string;
     /** After threading the low eyelet (without the “拆下…” prefix). */
     threadLower?: string;
     /** On reaching the exit. */
