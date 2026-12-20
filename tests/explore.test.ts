@@ -5,6 +5,7 @@ import { oldSheetValley as L1 } from '../src/level/oldSheetValley';
 import { patchShop as L2 } from '../src/level/patchShop';
 import { laundryLane as L3 } from '../src/level/laundryLane';
 import { patchworkPlaza as L4 } from '../src/level/patchworkPlaza';
+import { returnFerry as L5 } from '../src/level/returnFerry';
 
 /*
  * ✦ Exploration finds (critters and hidden corners). Written without running: the user has
@@ -175,6 +176,32 @@ describe('百衲布廣場 · exploration', () => {
     // Optional: the delivery never waits for the finds.
     expect(L4.delivery!.requires).not.toContain('riverStone');
     expect(L4.delivery!.requires).not.toContain('oldSign');
+  });
+});
+
+describe('回線渡口 · exploration', () => {
+  const wheel = L5.toggles!.find((t) => t.id === 'cartWheel')!;
+  const strip = L5.toggles!.find((t) => t.id === 'dyeStrip')!;
+
+  it('lists the cart wheel and the dye strip as the level’s ✦ finds', () => {
+    expect(exploreItems(L5).map((i) => i.id)).toEqual(['ferry-cart-wheel', 'ferry-dye-strip']);
+  });
+
+  it('the wheel lies on the catch cloth in the river and can be picked up there', () => {
+    const g = new Game(L5);
+    place(g, wheel.spot.x, wheel.spot.y);
+    expect(g.region()).toBe('water');
+    expect(g.interact()).toBe(true);
+    expect(g.state.toggles.cartWheel).toBe(true);
+  });
+
+  it('the dye strip by the dyehouse door does not end the level', () => {
+    const g = new Game(L5);
+    place(g, strip.spot.x, strip.spot.y);
+    expect(g.state.won).toBe(false);
+    expect(g.interact()).toBe(true);
+    expect(g.state.toggles.dyeStrip).toBe(true);
+    expect(g.state.won).toBe(false);
   });
 });
 

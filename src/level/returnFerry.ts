@@ -82,6 +82,33 @@ export const returnFerry: LevelData = {
       doneText: '把布籃交給染坊的收件人。',
       visual: 'handover',
     },
+    {
+      // 探索: on the catch cloth at the river's far end; only found by dropping into the river on purpose.
+      id: 'cartWheel',
+      name: '接布上的小木輪',
+      label: '撿起接布上的小木輪',
+      spot: { x: 1.25, y: WATER, radius: 0.3 },
+      doneText: '接布上躺著一顆小木輪，和廣場送貨小車的輪子一模一樣。抬頭一看，廣場的軌道就在這條河的正上方。',
+      optional: true,
+      curio: true,
+      collect: 'ferry-cart-wheel',
+      visual: 'curio',
+      look: { shape: 'button', color: '#b9824a', z: -0.2 },
+    },
+    {
+      // 探索: past the receiving table, by the dyehouse door. Handing the basket over ends the level,
+      // so it must be taken first.
+      id: 'dyeStrip',
+      name: '染坊門口的試染布條',
+      label: '取一條試染布條',
+      spot: { x: 5.2, y: BANK, radius: 0.3 },
+      doneText: '染坊門口晾著一排試染的布條，其中一條和曬布巷台階縫裡的線頭是同一種紫紅色。收一條進布袋。',
+      optional: true,
+      curio: true,
+      collect: 'ferry-dye-strip',
+      visual: 'curio',
+      look: { shape: 'card', color: '#7a3b5a', z: -0.55 },
+    },
   ],
   decor: [
     // 風箱染坊's door on the right bank, and the old line across the river behind the play plane.
