@@ -31,6 +31,11 @@ export class GameView {
   private readonly hitLower: THREE.Mesh;
   private mixer: THREE.AnimationMixer | null = null;
   /** Levels 2–4: Codex's mechanism models following the placeholder parts. */
+  private propsRoot?: THREE.Object3D;
+  private patcherMixer?: THREE.AnimationMixer;
+  private patcherActions = new Map<string, THREE.AnimationAction>();
+  private patcherMotion = '';
+  private lowRim?: THREE.MeshStandardMaterial;
   private binding: ModelBinding | null = null;
   private actions: Record<string, THREE.AnimationAction> = {};
   private currentAction = '';
@@ -55,14 +60,14 @@ export class GameView {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.scene.background = new THREE.Color('#1a2240');
 
     // Warm key light from the upper left, cool fill: soft handmade-diorama lighting.
-    this.scene.add(new THREE.HemisphereLight('#c9d4ff', '#3a2a40', 1.1));
+    this.scene.add(new THREE.HemisphereLight('#c9d4ff', '#937182', 1.55));
     const key = new THREE.DirectionalLight('#ffe6bf', 2.4);
     key.position.set(-5, 9, 7);
     key.castShadow = true;
@@ -80,13 +85,38 @@ export class GameView {
     const rim = new THREE.DirectionalLight('#8fb0ff', 0.6);
     rim.position.set(6, 4, -5);
     this.scene.add(rim);
+    const fill = new THREE.DirectionalLight('#ffecd8', 0.85);
+    fill.position.set(2, 1, 7);
+    this.scene.add(fill);
 
     this.scenery = buildScenery(level);
     this.scene.add(this.scenery.root);
 
     if (assets.scene && assets.props) {
-      // Levels 2–4: static set + mechanism models; placeholders stay as hidden animation drivers.
-      hidePlaceholders(this.scenery, this.scenery.extras);
+      // All levels: static set + mechanism models; placeholders stay as hidden animation drivers.
+      const props = assets.props.scene;
+      this.propsRoot = props;
+      const patcher = props.getObjectByName('patcher');
+      if (patcher) {
+        this.patcherMixer = new THREE.AnimationMixer(patcher);
+        for (const clip of assets.props.animations) {
+          this.patcherActions.set(clip.name, this.patcherMixer.clipAction(clip));
+        }
+      }
+      const rim = props.getObjectByName('eyelet_lower')?.children[0];
+      if (rim instanceof THREE.Mesh && rim.material instanceof THREE.MeshStandardMaterial) {
+        this.lowRim = rim.material.clone();
+        this.lowRim!.emissive.setHex(0x238576);
+        rim.material = this.lowRim;
+      }
+      const keep = this.scenery.extras.filter(part => {
+        if (part === this.scenery.doorRoll) return !props.getObjectByName('back_door_roll');
+        if (part === this.scenery.trialCart) return !props.getObjectByName('trial_cart');
+        if (part === this.scenery.patcherSpool) return !props.getObjectByName('rack_spool');
+        if (part === this.scenery.patcher) return !patcher;
+        return !props.getObjectByName('station_sign');
+      });
+      hidePlaceholders(this.scenery, keep);
       for (const gltf of [assets.scene, assets.props])
         gltf.scene.traverse((o) => {
           if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
@@ -214,7 +244,7 @@ export class GameView {
     this.animateToggles(game);
     this.animateDelivery(game);
     this.animatePatcher(game, dt);
-    this.binding?.update();
+
     const R = L.rack;
     if (R && sc.rack && sc.pulley && sc.rackRope) {
       const y = R.restY + R.lift * s.rack;
@@ -242,6 +272,9 @@ export class GameView {
     (eye.material as THREE.MeshStandardMaterial).emissiveIntensity = game.lowerOpen
       ? 1 + Math.sin(s.time * 4) * 0.6
       : 0.3;
+
+    this.binding?.update();
+    if (this.lowRim) this.lowRim.emissiveIntensity = game.lowerOpen ? 0.65 + 0.25 * Math.sin(s.time * 4) : 0;
 
     // Actor.
     const a = this.actor;
@@ -301,6 +334,18 @@ export class GameView {
       sc.patcher.position.x = x + step;
       sc.patcher.rotation.y = step ? (step > 0 ? 0.9 : -0.9) : 0.25;
       sc.patcher.position.y = P.at.y + (step ? Math.abs(Math.sin(s.time * 9)) * 0.03 : 0);
+      const task = P.sign ? 'sew' : 'place';
+      const motion = step ? 'walk' : after ? task : 'idle';
+      if (motion !== this.patcherMotion) {
+        this.patcherActions.get(this.patcherMotion)?.fadeOut(0.12);
+        const action = this.patcherActions.get(motion);
+        if (action) {
+          if (motion === task) action.setLoop(THREE.LoopOnce, 1);
+          action.reset().fadeIn(0.12).play();
+        }
+        this.patcherMotion = motion;
+      }
+      this.patcherMixer?.update(dt);
       if (sc.patcherSpool) sc.patcherSpool.visible = after && Math.abs(goal - sc.patcher.position.x) < 0.05;
     }
     if (sc.signCells && !this.signFilled) this.fillSign();
@@ -324,6 +369,10 @@ export class GameView {
     const found = new Set(loadProgress().found);
     for (const { id, mesh } of this.scenery.signCells ?? []) {
       (mesh.material as THREE.MeshStandardMaterial).color.set(found.has(id) ? mesh.userData.color : '#4a4660');
+    }
+    for (const [key, id] of Object.entries({ shop: 'shop-sample', lane: 'lane-seat', ticket: 'plaza-ticket' })) {
+      const patch = this.propsRoot?.getObjectByName('sign_patch_' + key);
+      if (patch) patch.visible = found.has(id);
     }
     this.signFilled = true;
   }

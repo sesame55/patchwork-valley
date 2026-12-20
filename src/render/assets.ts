@@ -11,7 +11,7 @@ export interface AssetManifest {
   /** 舊被單谷's static scene (levels with `usesAssetManifest`). */
   scene: string | null;
   clothTexture: string | null;
-  /** Levels 2–4: static scene and mechanism models, by level id. */
+  /** Per level: static scene and mechanism models, by level id. */
   levels?: Record<string, { static?: string | null; props?: string | null }>;
 }
 
@@ -48,7 +48,7 @@ export async function loadAssets(levelId: string, levelOneScene: boolean): Promi
   const paths = {
     character: manifest.character,
     scene: levelOneScene ? manifest.scene : (level?.static ?? null),
-    props: levelOneScene ? null : (level?.props ?? null),
+    props: level?.props ?? null,
   };
   const tryGLB = async (slot: 'character' | 'scene' | 'props') => {
     const path = paths[slot];

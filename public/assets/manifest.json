@@ -3,6 +3,7 @@
   "scene": "models/old-sheet-valley.glb",
   "clothTexture": "textures/bridge-cloth.png",
   "levels": {
+    "old-sheet-valley": { "props": "models/props.glb" },
     "patch-shop": { "static": "models/shop_static.glb", "props": "models/shop_props.glb" },
     "laundry-lane": { "static": "models/lane_static.glb", "props": "models/lane_props.glb" },
     "patchwork-plaza": { "static": "models/plaza_static.glb", "props": "models/plaza_props.glb" }

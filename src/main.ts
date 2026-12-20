@@ -18,7 +18,7 @@ async function start() {
   const assets = await loadAssets(level.id, level.usesAssetManifest);
   document.getElementById('assets')!.textContent =
     `資產｜角色：${assets.status.character}　場景：${assets.status.scene}` +
-    (level.usesAssetManifest ? '' : `　機關：${assets.status.props}`) +
+    `　機關：${assets.status.props}` +
     `　布料材質：${assets.status.clothTexture}`;
 
   let view: GameView;

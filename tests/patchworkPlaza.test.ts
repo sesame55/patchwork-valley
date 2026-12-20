@@ -100,6 +100,7 @@ describe('百衲布廣場 · two orders, one delivery', () => {
     expect(goTo(g, spot('receive').x, 'dock')).toBe(true);
     expect(g.interact()).toBe(false);
     lightStation(g);
+    tick(g, DT); // Delivery starts on the next simulation step.
     expect(g.state.cartStarted).toBe(true);
     tick(g, L.delivery!.cartSeconds + L.delivery!.liftSeconds + 0.5);
     expect(g.state.delivered).toBe(true);

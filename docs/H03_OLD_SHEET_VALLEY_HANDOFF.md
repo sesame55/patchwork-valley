@@ -3,7 +3,7 @@
 | 欄位 | 內容 |
 | --- | --- |
 | 交接編號 | H03 |
-| 文件修訂 | v1.3（列出尚未製作的模型；主角與布橋貼圖改為四關共用）。v1.2 首批模型接入 |
+| 文件修訂 | v1.4（模型精修與機關接入）。v1.3（列出尚未製作的模型；主角與布橋貼圖改為四關共用）。v1.2 首批模型接入 |
 | 對象 | §01 原始需求；§02–§03 給 Claude 與驗證者；§04 給 Codex |
 | 世界觀與後續關卡 | [H01 世界觀與關卡設計交接](H01_PATCHWORK_WORLD_AND_LEVEL_HANDOFF.md) |
 | 進入方式 | `npm run dev` 後開 http://localhost:5173/ ，或點標題列的「01 舊被單谷」 |
@@ -272,7 +272,7 @@ npm run dev          # http://localhost:5173
 扣眼、掛布、拉環、出口門簾和左岸固定縫線目前仍是暫代。若要先建模，建議做法如下，交付前先和 Claude 對齊，由 Claude 接上程式：
 
 - 放在一個獨立的 `props.glb`，每個道具一個節點。
-- 建議節點名稱：`eyelet_upper`、`eyelet_lower`、`flap`、`latch_ring`、`door_panel`、`root_stitch`。
+- 節點名稱：`eyelet_upper`、`eyelet_lower`、`flap`、`latch_ring`、`door_panel`、`root_stitch`。
 - 道具原點放在動作樞軸上：
   - `flap`：在鉸接線上，往 −Y 垂下。翻開時繞 X 軸轉約 +2.45 rad，背面（襯布）要做，翻開後朝向鏡頭。
   - `door_panel`：在上緣，往 −Y 垂下。開門時沿 Y 捲起。
@@ -309,13 +309,19 @@ Vite 打包成功。整庫 npm test 27/28，第二關門栓測試第 86 行失�
 
 **Claude 處理（2026-12-20，未重新驗證）：** `scripts/playtest.mjs` 的完成畫面按鈕改用 `#win button[data-action=reset]`；`tests/patchShop.test.ts` 第 79、86 行改成 `L.exit.gate!`。第 86 行的門栓時序已由 Codex 在 b008634 修正。
 
-### 04.10｜尚未製作的模型
+### 04.10｜模型交付與待決項目
+
+`old-sheet-valley.glb` 已更新。`props.glb` 的六個節點已接上第一關，翻布與拉環沿用原機關狀態，碰撞仍由關卡資料決定。
+
+四關共用精修後的線軸工人與布橋貼圖。可從 [模型目錄](../public/assets/models/) 取檔。以下為 2026-12-20 瀏覽器實機畫面，舊版截圖保留供比對。
+
+![關卡載入畫面](images/old-sheet-valley-detail.jpg)
 
 主角 `spool-worker.glb` 和布橋貼圖 `bridge-cloth.png` 已改為**四關共用**（2026-12-20）。
 
-下表是第一關**目前還是程式暫代造型**的物件，做法與樞軸見 §04.6「互動道具」。交付 `props.glb` 前先和 Claude 對齊。
+下表記錄已交付節點的原始規格，位置與動作供回歸測試。
 
-| 物件 | 位置 | 動作 | 建議節點名 |
+| 物件 | 位置 | 動作 | 節點名 |
 | --- | --- | --- | --- |
 | 上扣眼 | 右岸 (2.06, 2.5) | 不動 | `eyelet_upper` |
 | 背面低扣眼 | (1.99, 0.5)，掛布背後 | 不動，翻開後發光 | `eyelet_lower` |
@@ -324,4 +330,4 @@ Vite 打包成功。整庫 npm test 27/28，第二關門栓測試第 86 行失�
 | 出口門簾 | 右岸出口 X 4.95–5.65，Y 2.5–3.7 | 以上緣為軸往上捲 | `door_panel` |
 | 左岸固定縫線 | 布的固定端 (−2.06, 2.5) | 不動 | `root_stitch` |
 
-第二到四關的扣眼已由 Codex 做進各關的 props 模型，第一關可以參考同款造型。
+四關扣眼均由各關 props 提供。

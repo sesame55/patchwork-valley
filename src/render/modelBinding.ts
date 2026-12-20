@@ -3,7 +3,7 @@ import type { LevelData } from '../level/types';
 import type { SceneryHandles } from './placeholders';
 
 /**
- * Levels 2–4: Codex's mechanism models (one node per moving part, pivot at the node origin,
+ * All levels: Codex's mechanism models (one node per moving part, pivot at the node origin,
  * built on the greybox coordinates) follow the placeholder parts they replace.
  *
  * Each frame a model node copies its placeholder's change since the start:
@@ -23,6 +23,13 @@ const toggleBy =
 
 /** Node name (H02/H04/H05 §07) → placeholder part and what to copy. Unlisted nodes stay static. */
 const BINDINGS: Record<string, [Pick, Modes]> = {
+  flap: [(h) => h.flapPivot, 'r'],
+  latch_ring: [(h) => h.latchRing, 'pr'],
+  door_panel: [(h) => h.doorPanel, 's'],
+  back_door_roll: [(h) => h.doorRoll, 'sv'],
+  trial_cart: [(h) => h.trialCart, 'pr'],
+  rack_spool: [(h) => h.patcherSpool, 'v'],
+  patcher: [(h) => h.patcher, 'pr'],
   // 補丁工坊
   cover: [(h) => h.flapPivot, 'r'],
   cover_toggle: [(h) => h.coverCords[0], 'v'],
