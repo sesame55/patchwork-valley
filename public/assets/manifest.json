@@ -1,5 +1,5 @@
 {
-  "character": null,
-  "scene": null,
-  "clothTexture": null
+  "character": "models/spool-worker.glb",
+  "scene": "models/old-sheet-valley.glb",
+  "clothTexture": "textures/bridge-cloth.png"
 }

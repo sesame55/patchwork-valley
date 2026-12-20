@@ -3,11 +3,11 @@
 | 欄位 | 內容 |
 | --- | --- |
 | 交接編號 | H03 |
-| 文件修訂 | v1.1（加入比例、構圖與首批製作要求） |
+| 文件修訂 | v1.2（首批模型接入） |
 | 對象 | §01 原始需求；§02–§03 給 Claude 與驗證者；§04 給 Codex |
 | 世界觀與後續關卡 | [H01 世界觀與關卡設計交接](H01_PATCHWORK_WORLD_AND_LEVEL_HANDOFF.md) |
 | 進入方式 | `npm run dev` 後開 http://localhost:5173/ ，或點標題列的「01 舊被單谷」 |
-| 狀態 | 可玩，暫代美術。2026-12-19 自動實玩全部通過；2026-12-20 的地形碰撞改寫與點擊移動**尚未重新驗證**。 |
+| 狀態 | 第一關已接入角色、場景與布橋貼圖。Chrome 自動通關結果見 §04.9。 |
 
 ## 01｜原始需求
 
@@ -129,7 +129,7 @@
 
 - `main` 分支是可玩的網頁遊戲：Vite + TypeScript + Three.js。整關流程「搭橋 → 翻開掛布 → 拆線下谷 → 改接成坡 → 開門離開」已經跑通。
 - 驗收紀錄見本文件 §03，截圖放在 `prototype/web-first` 分支。
-- 角色、場景、布片目前都是程式產生的暫代物。暫代角色已照 [`art/reference/hero-final.png`](../art/reference/hero-final.png) 調整比例與配色，可以當尺度參考。
+- 首批 GLB 和貼圖已啟用。扣眼、掛布、拉環、出口門簾及固定縫線仍由程式繪製。
 - 遊戲**不從模型讀碰撞**。可踩的表面、扣眼、拉環和出口位置都定義在 [`src/level/oldSheetValley.ts`](../src/level/oldSheetValley.ts)，模型只要對齊這些數字。
 
 ```bash
@@ -290,3 +290,19 @@ npm run dev          # http://localhost:5173
 - 資產和 manifest 提交到 `main`。來源檔（`.blend`）若要進版控，放在 `art/source/`。單檔很大時，先和使用者確認是否改用 Git LFS。
 - 這個 repo 開啟了 GitHub 的信箱隱私保護。commit 作者信箱必須使用帳號的 noreply 地址，否則推送會被拒絕。
 - 程式端需要配合的事（新增動畫片段、接上道具、改尺度或位置）請寫在 commit 說明或回報給使用者，由 Claude 處理。
+
+### 04.9｜2026-12-20 首批實裝紀錄
+
+第一關讀取 [manifest.json](../public/assets/manifest.json)，下列路徑相對於 public/assets/。
+
+| 欄位 | 資產 | 接入資訊 |
+| --- | --- | --- |
+| character | [spool-worker.glb](../public/assets/models/spool-worker.glb) | 8,340 三角面，idle、walk、pull 使用分件節點動畫。角色縮放、朝向和收線後仰由現行程式配合。 |
+| scene | [old-sheet-valley.glb](../public/assets/models/old-sheet-valley.glb) | 78,588 三角面，岸塊、谷底、拼布背牆和縫線，場景原點直接對齊關卡。 |
+| clothTexture | [bridge-cloth.png](../public/assets/textures/bridge-cloth.png) | 256 × 256 米白布紋與雙邊針腳。布面和碰撞沿用原曲線。 |
+
+此版以 Three.js 程序建模匯出，角色採分件動作，尚無蒙皮骨架或 Blender 來源。材質與輪廓採遊戲用簡化版本。互動件後續獨立替換，請保留現行點擊區和動畫邏輯。
+
+以 9b9966f 的程式搭配首批資產實測。art-check 顯示三個檔名並輸出五張畫面。Chrome 通關、重試、無主控台錯誤，布面與碰撞測得誤差 0。原 playtest 的 #win button 選中兩個按鈕，驗證副本改用 #win button[data-action=reset] 後跑通。請 Claude 同步修正選擇器。點擊地面移動另待驗證。
+
+Vite 打包成功。整庫 npm test 27/28，第二關門栓測試第 86 行失敗。npm run build 在 tests/patchShop.test.ts 第 79、86 行遇到可能未定義的 L.exit.gate，需另行處理。
