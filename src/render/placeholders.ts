@@ -468,7 +468,7 @@ function buildReel(
   }
   const R = L.reel;
   if (!R) return;
-  const red = plain('#c0392b', { roughness: 0.6 });
+
 
   // 木梭拉柄: a post with a forked shuttle head (shape, not only colour: the fork).
   const handle = new THREE.Group();

@@ -301,7 +301,7 @@ export class GameView {
     a.root.rotation.y = lerp(a.root.rotation.y, p.facing * 0.6, k(10));
     a.body.position.y = Math.abs(Math.sin(p.walk)) * 0.03 * moving;
     // Lean back while pulling the thread taut, feet planted.
-    a.body.rotation.x = -p.lean * 0.3;
+    a.body.rotation.x = this.actions.pull ? 0 : -p.lean * 0.3;
     const swing = Math.sin(p.walk) * moving;
     for (const [foot, dir] of [[a.footL, 1], [a.footR, -1]] as const) {
       const base = foot.userData.base as THREE.Vector3;
