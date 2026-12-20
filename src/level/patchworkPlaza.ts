@@ -109,6 +109,28 @@ export const patchworkPlaza: LevelData = {
     threadLower: '布改接到右下的低扣眼，越過溝槽斜斜搭成一道坡。',
     win: '領收布籃。小車把補丁送到了，四段路接成一條每天都能走的補運線。',
   },
+  // 線團鼠 (H01 §15.5, piece 4): peeks out by the station sign, runs down the stairs, then jumps the
+  // trench into the yard toward the river sound. Its last spot is clear of the board and the ticket.
+  // Befriend it before receiving the basket (or stay to look around after the win).
+  critter: {
+    id: 'plaza-mouse',
+    name: '線團鼠',
+    label: '摸摸線團鼠',
+    spots: [
+      { x: -3.3, y: STATION_TOP },
+      // Past the foot of the stairs (they end at −0.62), short of the trench (0.8).
+      { x: -0.1, y: LOW_TOP },
+      { x: 3.6, y: LOW_TOP },
+    ],
+    trigger: 1.0,
+    z: -0.3,
+    flee: [
+      '線團鼠從站牌後面探出頭，一看到你就沿著台階往下層跑。',
+      '線團鼠跳過溝槽，跑到右下的空地去了。紅線掛在溝槽上晃呀晃。',
+    ],
+    doneText: '線團鼠趴在空地上，豎起耳朵聽溝壁後面的水聲，腳邊的一段線一直往河那邊延伸。你把它捲回牠背上的線團。',
+    yarn: { part: 4, line: '廣場的老裁縫說，師傅每天傍晚都從這裡經過，往河邊走。' },
+  },
   toggles: [
     {
       id: 'board',

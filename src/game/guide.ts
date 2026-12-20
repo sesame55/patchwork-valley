@@ -329,7 +329,7 @@ function plazaGuidance(game: Game): Guidance {
       title: '布籃送到了',
       text:
         `按 R 重新開始，或從標題列選關。舊布票：${s.toggles.ticket ? '已翻看' : '未翻看'}` +
-        (s.toggles.riverStone && s.toggles.oldSign ? '' : '　廣場裡還藏著別的東西（✦ 探索）。'),
+        (s.toggles.riverStone && s.toggles.oldSign && s.critter.found ? '' : '　廣場裡還藏著別的東西（✦ 探索）。'),
       hint: '',
       done,
     };

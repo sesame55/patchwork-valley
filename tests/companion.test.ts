@@ -5,6 +5,7 @@ import { Game } from '../src/game/game';
 import { oldSheetValley } from '../src/level/oldSheetValley';
 import { patchShop } from '../src/level/patchShop';
 import { laundryLane } from '../src/level/laundryLane';
+import { patchworkPlaza } from '../src/level/patchworkPlaza';
 
 /*
  * 線團鼠 (H01 §15.5): the cross-level companion's pieces of thread. Written without running: the
@@ -104,6 +105,35 @@ describe('線團鼠 · level 3 (雙層曬布巷)', () => {
     expect(g.interact()).toBe(true);
     expect(g.state.critter.found).toBe(true);
     expect(g.state.toggles.sheet).toBeFalsy();
+  });
+});
+
+describe('線團鼠 · level 4 (百衲布廣場)', () => {
+  const C = patchworkPlaza.critter!;
+  function place(g: Game, x: number, y: number) {
+    Object.assign(g.state.player, { x, y, vx: 0, vy: 0, grounded: true, onCloth: false });
+    for (let i = 0; i < 120; i++) g.update(1 / 120, { move: 0, jump: false });
+  }
+
+  it('is piece 4, with its own save id; not there at the spawn', () => {
+    expect(C.id).toBe('plaza-mouse');
+    expect(C.yarn?.part).toBe(4);
+    const g = new Game(patchworkPlaza);
+    for (let i = 0; i < 60; i++) g.update(1 / 120, { move: 0, jump: false });
+    expect(g.state.critter.at).toBe(0);
+  });
+
+  it('station → low floor → yard, befriended there before the board is laid', () => {
+    const g = new Game(patchworkPlaza);
+    place(g, C.spots[0].x - 0.5, C.spots[0].y);
+    expect(g.state.critter.at).toBe(1);
+    place(g, C.spots[1].x + 0.4, C.spots[1].y);
+    expect(g.state.critter.at).toBe(2);
+    place(g, C.spots[2].x, C.spots[2].y);
+    expect(g.interactions()[0]?.id).toBe('critter');
+    expect(g.interact()).toBe(true);
+    expect(g.state.critter.found).toBe(true);
+    expect(g.state.toggles.board).toBeFalsy();
   });
 });
 

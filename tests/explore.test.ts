@@ -165,7 +165,7 @@ describe('百衲布廣場 · exploration', () => {
   const sign = L4.toggles!.find((t) => t.id === 'oldSign')!;
 
   it('lists the river stone and the old sign as the level’s ✦ finds', () => {
-    expect(exploreItems(L4).map((i) => i.id)).toEqual(['plaza-river-stone', 'plaza-old-sign']);
+    expect(exploreItems(L4).map((i) => i.id)).toEqual(['plaza-mouse', 'plaza-river-stone', 'plaza-old-sign']);
   });
 
   it('F beside the leaning board still lays the board; the stone behind it comes after', () => {
