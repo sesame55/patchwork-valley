@@ -202,8 +202,9 @@ export const quiltReverse: LevelData = {
       doneText: '翻開回程布頭，底下藏著一支梭柄。旁邊縫著一行小字：「從這裡回家」。',
       visual: 'ticket',
       art: { minX: -3.3, maxX: -2.75, top: 3.05, bottom: 2.6, z: -0.3 },
-      // H01 §15.11 K: 「從這裡回家」 on the cloth end's back, read once it is turned over.
-      lettering: { text: '從這裡回家', node: 'cloth_end', at: [0, 0, -0.02], width: 0.36, back: true },
+      // H01 §15.11 K: 「從這裡回家」 on the cloth end's back, read once it is turned over. cloth_end is
+      // about ±0.043 thick, so the text sits just outside its back face (at −0.02 it was buried).
+      lettering: { text: '從這裡回家', node: 'cloth_end', at: [0, 0, -0.05], width: 0.36, back: true },
     },
     {
       // The last page of the cloth book: the joined window, rubbed from the valley floor.
