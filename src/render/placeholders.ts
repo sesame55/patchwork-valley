@@ -1129,6 +1129,14 @@ function buildToggles(
       backFace.rotation.y = Math.PI;
       backFace.position.z = -0.01;
       main.add(front, backFace);
+      if (t.lettering) {
+        // Front-only (single-sided) lettering: it turns away with the sign (view.ts moves it onto the model).
+        const label = textLabel(t.lettering.text, t.lettering.width);
+        label.position.z = 0.006;
+        label.userData.curioLabel = t.id;
+        main.add(label);
+        handles.curioLabels[t.id] = label;
+      }
       handles.toggles[t.id] = { main: prop(main) };
     } else if (t.visual === 'rubbing') {
       // Rubbing board: slides up out of the bank beside the pad while the raft waits mid-river.

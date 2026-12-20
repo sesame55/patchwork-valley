@@ -121,6 +121,29 @@ export const invertedPost: LevelData = {
       busy: '布籃正在分揀盤上，等它停下來。',
     },
   },
+  // 線團鼠 (H01 §15.5, piece 7): peeking over the left bank's edge above the mailbag pile, it slides
+  // down the mailbags to the lower floor, then runs under the right platform toward the crooked-window
+  // door. The exit (not an F) wins here, so it can be befriended any time before walking out.
+  critter: {
+    id: 'post-mouse',
+    name: '線團鼠',
+    label: '摸摸線團鼠',
+    spots: [
+      { x: -2.9, y: TOP },
+      // Between the left pad (−1.5…−0.9) and the handle (0.6): a flee point only.
+      { x: -0.3, y: FLOOR },
+      // Under the right platform, right of the right pad (2.3…2.9), short of the door (4.2).
+      { x: 3.3, y: FLOOR },
+    ],
+    trigger: 1.0,
+    z: -0.3,
+    flee: [
+      '線團鼠趴在左岸邊往下看。一看到你，牠就抱著郵袋滑了下去。',
+      '線團鼠從郵袋堆裡拖出一段紅線，沿著下層一路往歪窗小門跑。',
+    ],
+    doneText: '線團鼠停在歪窗小門前，紅線的另一頭纏著一角信封，上面寫著「歪窗那戶」。你把線解下來，捲回牠背上的線團。',
+    yarn: { part: 7, line: '郵袋裡有一封沒寄出的信，線就纏在信封上，收件人是「歪窗那戶」。' },
+  },
   toggles: [
     {
       // Optional reading: which outlet has the crooked window (the basket's corner shows the same window).
@@ -132,6 +155,8 @@ export const invertedPost: LevelData = {
       optional: true,
       visual: 'ticket',
       art: { minX: -3.85, maxX: -3.35, top: 3.25, bottom: 2.75, z: -0.6 },
+      // 「分揀」 on the front only; the back keeps its two-outlet picture (H01 §15.11 J).
+      lettering: { text: '分揀', node: 'sort_sign', at: [0, 0, 0.034], width: 0.3 },
     },
     {
       // 探索: an envelope that fell down the patch shop's mail chute (level 2, overhead).

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { YARN_PARTS, yarnPieces } from '../src/game/progress';
+import { YARN_PARTS, exploreItems, yarnPieces } from '../src/game/progress';
 import { LEVEL_ORDER } from '../src/level';
 import { Game } from '../src/game/game';
 import { oldSheetValley } from '../src/level/oldSheetValley';
@@ -8,6 +8,7 @@ import { laundryLane } from '../src/level/laundryLane';
 import { patchworkPlaza } from '../src/level/patchworkPlaza';
 import { returnFerry } from '../src/level/returnFerry';
 import { bellowsDyehouse } from '../src/level/bellowsDyehouse';
+import { invertedPost } from '../src/level/invertedPost';
 
 /*
  * 線團鼠 (H01 §15.5): the cross-level companion's pieces of thread. Written without running: the
@@ -200,6 +201,36 @@ describe('線團鼠 · level 6 (風箱染坊)', () => {
   it('bellows → right high platform → vat floor, befriended there, not won', () => {
     const g = new Game(bellowsDyehouse);
     place(g, C.spots[0].x + 0.4, C.spots[0].y);
+    expect(g.state.critter.at).toBe(1);
+    place(g, C.spots[1].x + 0.4, C.spots[1].y);
+    expect(g.state.critter.at).toBe(2);
+    place(g, C.spots[2].x, C.spots[2].y);
+    expect(g.interactions()[0]?.id).toBe('critter');
+    expect(g.interact()).toBe(true);
+    expect(g.state.critter.found).toBe(true);
+    expect(g.state.won).toBe(false);
+  });
+});
+
+describe('線團鼠 · level 7 (倒掛郵局)', () => {
+  const C = invertedPost.critter!;
+  function place(g: Game, x: number, y: number) {
+    Object.assign(g.state.player, { x, y, vx: 0, vy: 0, grounded: true, onCloth: false });
+    for (let i = 0; i < 120; i++) g.update(1 / 120, { move: 0, jump: false });
+  }
+
+  it('is piece 7 and the first of the level’s ✦ finds; not there at the spawn', () => {
+    expect(C.id).toBe('post-mouse');
+    expect(C.yarn?.part).toBe(7);
+    expect(exploreItems(invertedPost).map((i) => i.id)).toEqual(['post-mouse', 'post-chute-letter', 'post-home-letter']);
+    const g = new Game(invertedPost);
+    for (let i = 0; i < 60; i++) g.update(1 / 120, { move: 0, jump: false });
+    expect(g.state.critter.at).toBe(0);
+  });
+
+  it('left bank edge → lower floor → by the crooked-window door, befriended there, not won', () => {
+    const g = new Game(invertedPost);
+    place(g, C.spots[0].x - 0.5, C.spots[0].y);
     expect(g.state.critter.at).toBe(1);
     place(g, C.spots[1].x + 0.4, C.spots[1].y);
     expect(g.state.critter.at).toBe(2);

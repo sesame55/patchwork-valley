@@ -400,6 +400,11 @@ export interface Toggle {
   /** Short HUD hint while not operable (e.g. 架子還壓著). */
   waitHint?: string;
   /**
+   * 'ticket' visual: words on the sign's front (the model carries none), turning with it, so the back
+   * keeps its picture. On the model it rides on `node` at `at` (that node's local frame), `width` wide.
+   */
+  lettering?: { text: string; node: string; at: [number, number, number]; width: number };
+  /**
    * 'curio' visual: a small find with a glint that shows once it can be taken.
    * `appears`: the find itself is not there until it can be taken (e.g. a parcel left later).
    */

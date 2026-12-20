@@ -507,7 +507,7 @@ function postGuidance(game: Game): Guidance {
       title: '走出了倒掛郵局',
       text:
         `按 R 重新開始。繞圈郵戳：${so.postmark ? '已取得' : '未取得（把布籃送上上層出口試試看）'}` +
-        (s.toggles.chuteLetter && s.toggles.homeLetter ? '' : '　郵局還藏著別的東西（✦ 探索）。'),
+        (s.toggles.chuteLetter && s.toggles.homeLetter && s.critter.found ? '' : '　郵局還藏著別的東西（✦ 探索）。'),
       hint: '',
     };
   if (so.basket === 'delivered')

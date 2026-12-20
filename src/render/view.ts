@@ -206,11 +206,13 @@ export class GameView {
       // Lettering for ✦ finds whose model has none (level 4's old sign): ride on the model's node,
       // above its middle and just in front of its face, so it follows the tilt and hides with it.
       for (const [id, label] of Object.entries(this.scenery.curioLabels)) {
-        const node = props.getObjectByName(`curio_${id}`);
+        const toggle = level.toggles?.find((t) => t.id === id);
+        // Level 7's route sign (H01 §15.11 J): lettering on the sign's own node, not a curio_ one.
+        const node = props.getObjectByName(`curio_${id}`) ?? (toggle?.lettering && props.getObjectByName(toggle.lettering.node));
         if (!node) continue;
         props.updateWorldMatrix(true, true);
         // Level 6's tag: a given spot on a given face (H01 §15.11 I), in that face's own frame.
-        const on = level.toggles?.find((t) => t.id === id)?.look?.labelOn;
+        const on = toggle?.look?.labelOn ?? toggle?.lettering;
         const face = on && node.getObjectByName(on.node);
         if (on && face) {
           const fs = face.getWorldScale(new THREE.Vector3());
