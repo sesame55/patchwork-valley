@@ -20,10 +20,10 @@ import type { LevelData } from '../level/types';
  * ✓ and ✦ stay in the HTML buttons.
  */
 
-export const W = 1536;
-export const H = 1024;
+const W = 1536;
+const H = 1024;
 /** Route nodes 01–08 in base-map pixels. */
-export const NODES: [number, number][] = [
+const NODES: [number, number][] = [
   [230, 474], [586, 474], [944, 474], [1302, 474],
   [1302, 919], [944, 919], [586, 919], [230, 919],
 ];
@@ -50,14 +50,14 @@ const TRAVEL_MS = 1500;
 const TRAVEL_HOLD_MS = 250;
 
 const SVG = 'http://www.w3.org/2000/svg';
-export const svg = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) => {
+const svg = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) => {
   const el = document.createElementNS(SVG, tag);
   for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
   return el;
 };
 
 /** Points of the segment from station i to station i + 1. */
-export function segment(i: number): [number, number][] {
+function segment(i: number): [number, number][] {
   const a = NODES[i];
   const b = NODES[i + 1];
   if (i === 3) return [a, [RIVER_X, a[1]], [RIVER_X, b[1]], b];

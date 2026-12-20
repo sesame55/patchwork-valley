@@ -1,4 +1,4 @@
-import { H, ICONS, NODES, W, segment, svg } from './city';
+import { ICONS } from './city';
 import { BOOK_BACK, PATCH_BOARD, YARN_PARTS, exploreItems, loadProgress, yarnPieces } from '../game/progress';
 import { LEVEL_ORDER, levelUrl } from '../level';
 import type { LevelData } from '../level/types';
@@ -133,92 +133,66 @@ export class Book {
   /**
    * 線團鼠的線 (H01 §15.5): one piece of the story per level, in order, shown once that level's
    * 線團鼠 is befriended. Not counted in the book's total (the befriending already is, under ✦).
+   *
+   * Laid out as the thread itself: the yarn ball (growing with the pieces, as on the mouse's back)
+   * beside one red thread running down through the eight station badges. A stretch is red and solid
+   * once the pieces at both its ends are found, a beige dashed seam otherwise; each row carries its
+   * piece of the story, or where to look. Rows open their level, like the other pages.
    */
   private yarnStory(found: Set<string>): HTMLElement {
     const pieces = yarnPieces(found);
+    const has = new Set(pieces.map((x) => x.part));
+    const full = has.size >= YARN_PARTS;
     const sec = document.createElement('section');
-    const t = document.createElement('h3');
-    t.textContent = `線團鼠的線　${pieces.length} / ${YARN_PARTS}`;
+    sec.className = 'yarn-page';
+
+    const side = document.createElement('div');
+    side.className = 'yarn-side';
+    const ball = document.createElement('div');
+    ball.className = 'yarn-ball';
+    // Same growth as the mouse's yarn (view.ts yarnScale: 0.8 + 0.1 per piece), as a size.
+    ball.style.setProperty('--size', `${Math.round(64 * (0.8 + 0.1 * pieces.length))}px`);
+    const count = document.createElement('b');
+    count.textContent = `${pieces.length} / ${YARN_PARTS}`;
     const note = document.createElement('p');
     note.className = 'book-note';
-    note.textContent = '每一站摸摸線團鼠，就會捲回一段線。八段連起來是一個小故事。';
+    note.textContent = full
+      ? '線團滿了。八段線從舊被單谷出發，繞過整座城，又接回了家。'
+      : '每一站摸摸線團鼠，就會捲回一段線。八段連起來是一個小故事。';
+    side.append(ball, count, note);
+
     const list = document.createElement('ol');
-    list.className = 'book-story';
+    list.className = 'yarn-thread' + (full ? ' full' : '');
     for (let part = 1; part <= YARN_PARTS; part++) {
-      const li = document.createElement('li');
+      const L = LEVEL_ORDER[part - 1];
       const piece = pieces.find((x) => x.part === part);
-      li.textContent = piece ? piece.line : '……';
-      if (piece) li.title = piece.level.name;
-      else li.className = 'missing';
+      const li = document.createElement('li');
+      li.className = (piece ? 'found' : 'missing') + (has.has(part) && has.has(part + 1) ? ' linked' : '');
+      const row = document.createElement(L ? 'button' : 'div');
+      row.className = 'yarn-row';
+      if (L) {
+        const badge = document.createElement('img');
+        badge.alt = '';
+        badge.src = import.meta.env.BASE_URL + 'assets/stations/' + ICONS[part - 1];
+        row.append(badge);
+        row.title = L === this.current ? '就在這一關' : `前往 ${L.name}`;
+        row.addEventListener('click', () => {
+          if (L === this.current) this.toggle(false);
+          else location.assign(levelUrl(L, location.search));
+        });
+      }
+      const text = document.createElement('span');
+      const head = document.createElement('b');
+      head.textContent = `第 ${part} 段　${L?.name ?? ''}${L === this.current ? '（這一關）' : ''}`;
+      const line = document.createElement('span');
+      line.textContent = piece ? piece.line : `還沒找到。到${L?.name ?? '這一站'}找找背著線團的小鼠。`;
+      text.append(head, line);
+      row.append(text);
+      li.append(row);
       list.append(li);
     }
-    sec.append(t, note, this.yarnMap(pieces.map((x) => x.part)), list);
+    sec.append(side, list);
     return sec;
-  }
-
-  /**
-   * 線團鼠地圖: the city map with the yarn's way through it. Each station shows its piece (a red
-   * numbered yarn ball once wound back, a dashed ring while missing); a stretch between two
-   * stations turns red once both pieces are found, and all eight close the loop back to 01.
-   * Station i holds piece i + 1 (H01 §15.5: one piece per level, in level order).
-   */
-  private yarnMap(parts: number[]): HTMLElement {
-    const has = new Set(parts);
-    const box = document.createElement('div');
-    box.className = 'yarn-map';
-    const art = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img' });
-    art.setAttribute('aria-label', `線團鼠地圖：找回 ${has.size} / ${YARN_PARTS} 段線`);
-    art.append(svg('image', { href: `${import.meta.env.BASE_URL}city.png`, x: 0, y: 0, width: W, height: H, opacity: 0.55 }));
-    const all = has.size >= YARN_PARTS;
-    // The last stretch (08 → 01) only once the ball is full: the route becomes a loop.
-    const stretches = NODES.length - (all ? 0 : 1);
-    for (let i = 0; i < stretches; i++) {
-      const a = i + 1;
-      const b = i + 2 > NODES.length ? 1 : i + 2;
-      const done = has.has(a) && has.has(b);
-      art.append(
-        svg('polyline', {
-          points: segment(i).map(([x, y]) => `${x},${y}`).join(' '),
-          fill: 'none',
-          stroke: done ? '#c0392b' : '#efe1c2',
-          'stroke-width': done ? 14 : 7,
-          'stroke-dasharray': done ? 'none' : '22 18',
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          opacity: done ? 1 : 0.7,
-        }),
-      );
-    }
-    NODES.forEach(([x, y], i) => {
-      const part = i + 1;
-      const got = has.has(part);
-      const g = svg('g', {});
-      const title = svg('title', {});
-      title.textContent = `${LEVEL_ORDER[i]?.name ?? ''}：第 ${part} 段${got ? '' : '（還沒找到）'}`;
-      g.append(title);
-      if (got) {
-        g.append(svg('circle', { cx: x, cy: y, r: 46, fill: '#b5452f', stroke: '#fff1d0', 'stroke-width': 6 }));
-        // A few wound strands across the ball.
-        for (const d of [-18, 0, 18])
-          g.append(svg('path', { d: `M${x - 38},${y + d} Q${x},${y + d - 22} ${x + 38},${y + d}`, fill: 'none', stroke: '#e0705a', 'stroke-width': 4 }));
-      } else {
-        g.append(svg('circle', { cx: x, cy: y, r: 40, fill: '#1d2440', stroke: '#efe1c2', 'stroke-width': 5, 'stroke-dasharray': '12 9', opacity: 0.85 }));
-      }
-      const n = svg('text', {
-        x, y: y + 15, 'text-anchor': 'middle', 'font-size': 42, 'font-weight': 700,
-        fill: got ? '#fff7e6' : '#efe1c2',
-      });
-      n.textContent = String(part);
-      g.append(n);
-      art.append(g);
-    });
-    const caption = document.createElement('p');
-    caption.className = 'yarn-map-note';
-    caption.textContent = all
-      ? '八段線都找回來了：從舊被單谷出發，繞過整座城，又回到了舊被單谷。'
-      : '紅色線團是找回的段落；相鄰兩站都找到，中間的路就會接上紅線。';
-    box.append(art, caption);
-    return box;
   }
 
   private cell(e: Entry, has: boolean): HTMLElement {
