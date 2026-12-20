@@ -60,6 +60,21 @@ export class GameView {
   /** Last hooked frame's line, wound in toward the waist after X (rewindT counts down). */
   private readonly rewindFrom = new Float32Array(16 * 3);
   private rewindT = 0;
+  /**
+   * 拉一齒 (E): a short pulse per tooth pulled in, so the pull reads as force down the line (H01 §16
+   * item 12): tugE 0→1→0 over the tooth; the line goes taut and hums, the actor braces back a step,
+   * the spool winds in a little, the handle jerks toward the actor and a "喀" ring pops at it.
+   */
+  private tugT = 0;
+  private tugDur = 0.3;
+  private tugE = 0;
+  private tugMag = 0;
+  private tugBack = 0;
+  private readonly tugSpark = new THREE.Mesh(
+    new THREE.RingGeometry(0.05, 0.085, 24),
+    new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true, depthWrite: false }),
+  );
+  private tugHandle?: { node: THREE.Object3D; base: THREE.Vector3 };
   private readonly bodyRing: THREE.Mesh;
   /** Level 6: red dot where the line scrapes a block (缸沿). */
   private readonly snagMark: THREE.Mesh;
@@ -292,6 +307,8 @@ export class GameView {
     );
     this.snagMark.visible = false;
     this.scene.add(this.bodyLine, this.bodyRing, this.snagMark);
+    this.tugSpark.visible = false;
+    this.scene.add(this.tugSpark);
     // Levels 2–8: the shared 線團鼠 (manifest `companion`) when the props carry none. It follows the
     // placeholder's position and turn each frame (animateCritter), not through the props binding.
     if (assets.companion && this.scenery.critter && !this.critterMixer) {
@@ -463,7 +480,8 @@ export class GameView {
     // Actor.
     const a = this.actor;
     const moving = Math.min(1, Math.abs(p.vx) / 2) * (p.grounded ? 1 : 0.2);
-    a.root.position.set(p.x, p.y, 0);
+    this.updateTug(game, dt);
+    a.root.position.set(p.x + this.tugBack, p.y, 0);
     a.root.rotation.y = lerp(a.root.rotation.y, p.facing * 0.6, k(10));
     a.body.position.y = Math.abs(Math.sin(p.walk)) * 0.03 * moving;
     // Lean back while pulling the thread taut, feet planted.
@@ -618,7 +636,8 @@ export class GameView {
 
     // thread_amount: the hooked line's share of maxLength; eases back to 0 once unhooked.
     if (this.threadAmount) {
-      const target = R && r.hooked ? Math.min(1, Math.max(0, len / R.maxLength)) : 0;
+      // A tooth pulled in winds a little line back onto the spool (spool_wrap turns back, thickens).
+      const target = R && r.hooked ? Math.min(1, Math.max(0, len / R.maxLength - 0.12 * this.tugE)) : 0;
       this.amount = r.hooked ? target : lerp(this.amount, 0, 1 - Math.exp(-8 * dt));
       this.threadAmount.time = this.amount * this.threadAmount.getClip().duration;
     }
@@ -689,7 +708,9 @@ export class GameView {
     const end = grip ?? w;
     const len = lineLength(game);
     const slack = Math.max(0, R.maxLength - len);
-    const sag = Math.min(0.5, slack * 0.25);
+    // Pulling a tooth: the line snaps taut (no sag) and hums, then eases back.
+    const sag = Math.min(0.5, slack * 0.25) * (1 - this.tugE);
+    const hum = 0.014 * this.tugE;
     // Fixed points (handle, guide post) taut; only the last span, to the hand (or waist), sags.
     const fixed = linePoints(game).slice(0, -1);
     const a = fixed[fixed.length - 1];
@@ -698,7 +719,11 @@ export class GameView {
     for (let i = 1; i < n; i++) {
       const u = i / (n - 1);
       this.bodyPos.set(
-        [a.x + (end.x - a.x) * u, a.y + (end.y - a.y) * u - 4 * sag * u * (1 - u), 0.12 + (end.z - 0.12) * u],
+        [
+          a.x + (end.x - a.x) * u,
+          a.y + (end.y - a.y) * u - 4 * sag * u * (1 - u) + hum * Math.sin(s.time * 70 + u * 9) * Math.sin(Math.PI * u),
+          0.12 + (end.z - 0.12) * u,
+        ],
         (fixed.length - 1 + i) * 3,
       );
     }
@@ -714,6 +739,54 @@ export class GameView {
     if (slack < 0.6) {
       this.bodyRing.visible = true;
       this.bodyRing.position.set(w.x + (a.x - w.x) * 0.08, w.y + (a.y - w.y) * 0.08, w.z + (0.12 - w.z) * 0.08);
+    }
+  }
+
+  /** 拉一齒: starts a pulse when the hooked line pulls one more tooth in (not Q, not a stage reset). */
+  private updateTug(game: Game, dt: number): void {
+    const R = game.reelDef;
+    const s = game.state;
+    const r = s.reel;
+    const mag = Math.abs(r.teeth);
+    if (R && r.hooked && mag > this.tugMag && dt > 0) {
+      this.tugDur = Math.max(0.25, R.toothSeconds);
+      this.tugT = this.tugDur;
+    }
+    this.tugMag = r.hooked ? mag : 0;
+    this.tugT = r.hooked ? Math.max(0, this.tugT - dt) : 0;
+    const u = this.tugT > 0 ? 1 - this.tugT / this.tugDur : 1;
+    this.tugE = this.tugT > 0 ? Math.sin(Math.PI * u) : 0;
+    // Brace back a step, away from the line's last fixed point (handle or guide post).
+    const pts = R && r.hooked ? linePoints(game) : [];
+    const from = pts.length >= 2 ? pts[pts.length - 2] : null;
+    const away = from ? (s.player.x >= from.x ? 1 : -1) : 0;
+    this.tugBack = away * 0.1 * this.tugE;
+    // "喀" at the handle: a ring that pops and fades over the first part of the tooth.
+    const sp = this.tugSpark;
+    sp.visible = !!R && this.tugT > 0 && u < 0.7;
+    if (R && sp.visible) {
+      const k = u / 0.7;
+      sp.position.set(R.handleAt.x, R.handleAt.y, 0.2);
+      sp.scale.setScalar(1 + 1.6 * k);
+      (sp.material as THREE.MeshBasicMaterial).opacity = 1 - k;
+    }
+    // The handle jerks toward the actor: the placeholder, or the model's own handle node where nothing
+    // else drives its position (levels 2–4 have their handle_tug clip instead).
+    const stageNode = this.level.reelStages ? `reel_handle_${s.stage}` : this.handleTug ? '' : 'reel_handle';
+    const node =
+      (stageNode && this.propsRoot?.getObjectByName(stageNode)) ||
+      (this.level.reelStages ? this.scenery.reelStages[s.stage]?.handle : this.scenery.reelHandle);
+    if (this.tugHandle && this.tugHandle.node !== node) {
+      this.tugHandle.node.position.copy(this.tugHandle.base);
+      this.tugHandle = undefined;
+    }
+    if (!node) return;
+    if (!this.tugHandle) this.tugHandle = { node, base: node.position.clone() };
+    node.position.copy(this.tugHandle.base);
+    if (this.tugE > 0 && from && node.parent) {
+      const w = node.getWorldPosition(new THREE.Vector3());
+      w.x += away * 0.05 * this.tugE;
+      node.position.copy(node.parent.worldToLocal(w));
     }
   }
 
