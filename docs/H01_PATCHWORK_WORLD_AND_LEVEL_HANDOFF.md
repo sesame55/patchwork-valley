@@ -304,7 +304,7 @@
 | 染坊門框與收件桌 | 門框 X 4.8，交付點 X 3.0 | 收件桌接住布籃。 |
 | 傳動繩 | driveRope | 程式每幀改三點座標，可保留為程式線。 |
 
-角色部分仍等 Codex：§10 提到的 thread_socket（出線定位點）、spool_wrap（獨立線層）和挑線、後仰、回捲動作**都尚未製作**。目前紅線從腳底上方 0.42 的腰側偏移畫出，拉線時只用既有的 lean 姿勢。
+角色部分：spool-worker.glb（1fc6104）已有 thread_socket 與 spool_wrap 節點，idle／walk／pull 三個動作。紅線畫面起點已改為 thread_socket 的世界座標（src/render/view.ts drawBodyLine，在角色動畫更新後才畫，同一幀跟著動作走；載入失敗時退回腳底上方 0.42 的腰側偏移）。長度判定仍以腰側偏移的 XY 距離計算，不受模型擺動影響。spool_wrap 線層隨牽線變薄、挑線與回捲動作**尚未製作**。驗證時請確認紅線確實從腰側出線口拉出，而非從腳底或模型原點。
 
 ### 06 風箱染坊 · bellows-dyehouse · 約 8 分鐘
 

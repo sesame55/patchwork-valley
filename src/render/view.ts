@@ -35,6 +35,9 @@ export class GameView {
   private readonly hitUpper: THREE.Mesh;
   private readonly hitLower: THREE.Mesh;
   private mixer: THREE.AnimationMixer | null = null;
+  /** Character GLB's line exit point (H01 §10); null on the placeholder actor. */
+  private threadSocket: THREE.Object3D | null = null;
+  private readonly socketPos = new THREE.Vector3();
   /** Levels 2–4: Codex's mechanism models following the placeholder parts. */
   private propsRoot?: THREE.Object3D;
   private patcherMixer?: THREE.AnimationMixer;
@@ -144,6 +147,7 @@ export class GameView {
       this.actor.body.clear();
       this.actor.footL.visible = this.actor.footR.visible = false;
       this.actor.body.add(model);
+      this.threadSocket = model.getObjectByName('thread_socket') ?? null;
       if (assets.character.animations.length) {
         this.mixer = new THREE.AnimationMixer(model);
         for (const clip of assets.character.animations) this.actions[clip.name.toLowerCase()] = this.mixer.clipAction(clip);
@@ -319,8 +323,48 @@ export class GameView {
       }
       this.mixer.update(dt);
     }
+    // After the actor pose is final, so the body line leaves from this frame's socket.
+    this.drawBodyLine(game);
 
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /**
+   * 身線: red line from the handle to the character's thread_socket (falls back to the waist
+   * offset on the placeholder actor). Visual only — the game measures length from WAIST.
+   */
+  private drawBodyLine(game: Game): void {
+    const R = this.level.reel;
+    if (!R) return;
+    const s = game.state;
+    const p = s.player;
+    const hooked = s.reel.hooked;
+    this.bodyLine.visible = hooked;
+    this.bodyRing.visible = false;
+    if (!hooked) return;
+    const a = R.handleAt;
+    let w = { x: p.x, y: p.y + WAIST, z: 0.12 };
+    if (this.threadSocket) {
+      this.threadSocket.updateWorldMatrix(true, false);
+      const v = this.threadSocket.getWorldPosition(this.socketPos);
+      w = { x: v.x, y: v.y, z: v.z };
+    }
+    const len = lineLength(game);
+    const slack = Math.max(0, R.maxLength - len);
+    const sag = Math.min(0.5, slack * 0.25);
+    for (let i = 0; i < 16; i++) {
+      const u = i / 15;
+      this.bodyPos.set(
+        [a.x + (w.x - a.x) * u, a.y + (w.y - a.y) * u - 4 * sag * u * (1 - u), 0.12 + (w.z - 0.12) * u],
+        i * 3,
+      );
+    }
+    this.bodyLine.geometry.attributes.position.needsUpdate = true;
+    // H01 §10: in the last stretch before the limit, a white ring shows near the waist.
+    if (slack < 0.6) {
+      this.bodyRing.visible = true;
+      this.bodyRing.position.set(w.x + (a.x - w.x) * 0.08, w.y + (a.y - w.y) * 0.08, w.z + (0.12 - w.z) * 0.08);
+    }
   }
 
   /** Level 5: body line, check wheel and pawl, raft, rails, gate, basket, bell, drive rope. */
@@ -329,30 +373,8 @@ export class GameView {
     const R = L.reel;
     if (!R) return;
     const s = game.state;
-    const p = s.player;
     const sc = this.scenery;
 
-    // Body line: from the handle to the waist, sagging with the slack left on the spool.
-    const hooked = s.reel.hooked;
-    this.bodyLine.visible = hooked;
-    this.bodyRing.visible = false;
-    if (hooked) {
-      const a = R.handleAt;
-      const w = { x: p.x, y: p.y + WAIST };
-      const len = lineLength(game);
-      const slack = Math.max(0, R.maxLength - len);
-      const sag = Math.min(0.5, slack * 0.25);
-      for (let i = 0; i < 16; i++) {
-        const u = i / 15;
-        this.bodyPos.set([a.x + (w.x - a.x) * u, a.y + (w.y - a.y) * u - 4 * sag * u * (1 - u), 0.12], i * 3);
-      }
-      this.bodyLine.geometry.attributes.position.needsUpdate = true;
-      // H01 §10: in the last stretch before the limit, a white ring shows near the waist.
-      if (slack < 0.6) {
-        this.bodyRing.visible = true;
-        this.bodyRing.position.set(w.x + (a.x - w.x) * 0.08, w.y + (a.y - w.y) * 0.08, 0.12);
-      }
-    }
     if (sc.reelWheel) sc.reelWheel.rotation.z = -s.reel.anim * (Math.PI / 4);
     if (sc.reelPawl) sc.reelPawl.rotation.z = lerp(sc.reelPawl.rotation.z, s.reel.latched ? 0.25 : -0.5, k(12));
 
