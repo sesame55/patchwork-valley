@@ -131,6 +131,7 @@ export class Hud {
     const p = s.player;
     // Level 8 ending overlay (view.ts drives the timeline).
     const end = this.view.ending;
+    $('view').parentElement?.classList.toggle('quilt-ending', !!g.level.flipEnding && s.won && !s.roaming);
     const veil = $('ending-veil');
     if (veil.style.opacity !== String(end.veil)) veil.style.opacity = String(end.veil);
     const caption = $('ending-caption');
@@ -484,3 +485,4 @@ export class Hud {
       : (this.game.level.lines?.winLine ?? '');
   }
 }
+

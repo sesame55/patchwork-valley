@@ -168,3 +168,8 @@ main{height:auto;padding:6px;gap:8px}
 @media(max-width:370px){.brand img{display:none}.level-pick select{max-width:42vw}.top button{font-size:12px}}
 
 
+
+/* Keep the caption, veil, map and completion card available throughout the finale. */
+.view.quilt-ending :is(.pin, .badges, .hint, .speech, .cue, .walk-marker, .toast) {
+  display: none !important;
+}

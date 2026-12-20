@@ -866,6 +866,8 @@ export class GameView {
         const part = sc.reelStages[i];
         if (!part) return;
         part.wheel.rotation.z = -toothOf(i) * (Math.PI / 4);
+        const check = this.propsRoot?.getObjectByName('check_' + i);
+        if (check) check.rotation.z = -part.wheel.rotation.z;
         const held = i < s.stage || (i === s.stage && s.reel.latched);
         part.pawl.rotation.z = lerp(part.pawl.rotation.z, held ? 0.25 : -0.5, k(12));
         // A stage's handle shows once whatever hides it is turned over (st.needs).
@@ -879,6 +881,8 @@ export class GameView {
       if (HW && hw) {
         const p0 = Math.min(1, toothOf(0) / stages[0].teeth);
         const p1 = stages[1] ? Math.min(1, toothOf(1) / stages[1].teeth) : 0;
+        const cord = this.propsRoot?.getObjectByName('window_lift');
+        if (cord) cord.scale.y = 1 + 1.8 * p1 / 0.9;
         hw.left.position.y = lerp(HW.left.fromY, HW.left.toY, p0);
         hw.right.position.y = lerp(HW.right.fromY, HW.right.toY, p1);
         // First stretch after the left half (stage 0), more after the right, the rest while sewing.
@@ -899,6 +903,13 @@ export class GameView {
       const b = sc.sorterBasket;
       if (b) {
         const so = s.sorter;
+        const stamp = this.propsRoot?.getObjectByName('basket_postmark');
+        if (stamp) stamp.visible = !!so.postmark;
+        const basket = this.propsRoot?.getObjectByName('sort_basket');
+        if (basket) {
+          const moving = so.basket === 'loop' || so.basket === 'down';
+          basket.rotation.z = moving ? 0.16 * Math.sin(so.t * Math.PI * 4) * Math.sin(so.t * Math.PI) : 0;
+        }
         const d = SO.disc;
         const tray = new THREE.Vector3(SO.tray.x, SO.tray.y + 0.05, -0.55);
         const inlet = new THREE.Vector3((R.pad.maxX + SO.tray.x) / 2, SO.tray.y + 1.1, -0.7);
