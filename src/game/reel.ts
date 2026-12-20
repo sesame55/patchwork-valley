@@ -20,11 +20,64 @@ export function waist(g: Game): Vec2 {
   return { x: p.x, y: p.y + WAIST };
 }
 
-/** Side-view XY length of the line, handle → waist (no guide posts in level 5). */
-export function lineLength(g: Game, at: Vec2 = waist(g)): number {
+/** The line's path in side-view XY: handle → (guide post) → waist. */
+export function linePoints(g: Game, at: Vec2 = waist(g), wrapped = g.state.reel.wrapped): Vec2[] {
   const R = g.level.reel;
-  if (!R) return 0;
-  return Math.hypot(at.x - R.handleAt.x, at.y - R.handleAt.y);
+  if (!R) return [];
+  return wrapped && R.post ? [R.handleAt, R.post.at, at] : [R.handleAt, at];
+}
+
+/** Side-view XY length of the line along its path (H01 §10: Z offsets and sag don't count). */
+export function lineLength(g: Game, at: Vec2 = waist(g)): number {
+  const pts = linePoints(g, at);
+  let len = 0;
+  for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+  return len;
+}
+
+/** Where segment a→b first enters the box, or null (Liang–Barsky clip). */
+function hitBox(a: Vec2, b: Vec2, box: { minX: number; maxX: number; minY: number; maxY: number }): Vec2 | null {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  let t0 = 0;
+  let t1 = 1;
+  const clip = (p: number, q: number): boolean => {
+    if (p === 0) return q >= 0;
+    const r = q / p;
+    if (p < 0) {
+      if (r > t1) return false;
+      if (r > t0) t0 = r;
+    } else {
+      if (r < t0) return false;
+      if (r < t1) t1 = r;
+    }
+    return true;
+  };
+  if (
+    clip(-dx, a.x - box.minX) &&
+    clip(dx, box.maxX - a.x) &&
+    clip(-dy, a.y - box.minY) &&
+    clip(dy, box.maxY - a.y) &&
+    t1 - t0 > 1e-4
+  )
+    return { x: a.x + dx * t0, y: a.y + dy * t0 };
+  return null;
+}
+
+/**
+ * Level 6: where the hooked line scrapes a block (擋線區), or null when it runs clear.
+ * `wrapped` lets the post check ask about the straight line before unwrapping.
+ */
+export function lineSnag(g: Game, wrapped = g.state.reel.wrapped): (Vec2 & { name: string }) | null {
+  const R = g.level.reel;
+  if (!R?.blocks || !g.state.reel.hooked) return null;
+  const pts = linePoints(g, waist(g), wrapped);
+  for (let i = 1; i < pts.length; i++)
+    for (const b of R.blocks) {
+      const hit = hitBox(pts[i - 1], pts[i], b);
+      if (hit) return { ...hit, name: b.name };
+    }
+  return null;
 }
 
 export function onPad(g: Game): boolean {
@@ -100,6 +153,20 @@ export function reelInteractions(g: Game): Interaction[] {
   if (!s.reel.hooked && near(R.handle.x, R.handle.y, R.handle.radius)) {
     out.push({ id: 'hook', label: '掛上身線', ready: true, reason: '', distance: Math.abs(p.x - R.handle.x) + 0.05 });
   }
+  const P = R.post;
+  if (P && (!P.needs || s.toggles[P.needs]) && near(P.spot.x, P.spot.y, P.spot.radius)) {
+    const wrapped = s.reel.wrapped;
+    const straightBlocked = wrapped && !!lineSnag(g, false);
+    out.push({
+      id: 'post',
+      label: wrapped ? '從導柱解開身線' : '把身線繞上導柱',
+      ready: s.reel.hooked && !straightBlocked,
+      reason: !s.reel.hooked
+        ? '導柱是用來繞身線的。先到拉柄旁按 F 掛上身線。'
+        : '解開後，直線會穿過缸沿。保持繞柱，往回退一點再解。',
+      distance: Math.abs(p.x - P.spot.x),
+    });
+  }
   if (near(R.check.x, R.check.y, R.check.radius)) {
     const latched = s.reel.latched;
     const ready = latched ? !s.ferry.riding : s.reel.teeth >= R.teeth && settled(g);
@@ -107,7 +174,7 @@ export function reelInteractions(g: Game): Interaction[] {
       id: 'reelCheck',
       label: latched ? '解開止回扣' : '扣住止回扣',
       ready,
-      reason: `渡筏還沒靠岸（${s.reel.teeth}/${R.teeth} 齒）。站上白針腳墊按 E 再拉。`,
+      reason: `${R.texts?.notReady ?? '渡筏還沒靠岸'}（${s.reel.teeth}/${R.teeth} 齒）。站上白針腳墊按 E 再拉。`,
       // H01 §10: the current task's latch wins over the handle when both are in reach.
       distance: Math.abs(p.x - R.check.x) - 0.05,
     });
@@ -144,8 +211,13 @@ export function reelInteractions(g: Game): Interaction[] {
 }
 
 /** Readiness of a toggle that depends on the reel or the ferry (rubbing board, handover). */
-export function toggleReady(g: Game, t: { readyAtTooth?: number; handover?: boolean }): boolean {
+export function toggleReady(
+  g: Game,
+  t: { readyAtTooth?: number; handover?: boolean; needsAnchor?: 'upper' | 'lower' },
+): boolean {
   const s = g.state;
+  // Level 6: the basket goes down only on a finished ramp (settled, not slack).
+  if (t.needsAnchor && !(s.anchor === t.needsAnchor && g.settled && !g.slack)) return false;
   if (t.readyAtTooth !== undefined && !(s.reel.teeth === t.readyAtTooth && settled(g) && !s.ferry.riding)) return false;
   if (t.handover && !(s.ferry.basket === 'raft' && raftDocked(g, 'far'))) return false;
   return true;
@@ -156,20 +228,29 @@ export function reelAct(g: Game, it: Interaction): boolean {
   switch (it.id) {
     case 'hook':
       s.reel.hooked = true;
-      g.say('從腹側挑出紅線頭，掛上木梭拉柄。往左退到白針腳墊上，按 E 拉線。');
+      s.reel.wrapped = false;
+      g.say(g.level.reel!.texts?.hook ?? '從腹側挑出紅線頭，掛上木梭拉柄。往左退到白針腳墊上，按 E 拉線。');
+      return true;
+    case 'post':
+      s.reel.wrapped = !s.reel.wrapped;
+      g.say(
+        s.reel.wrapped
+          ? '把紅線掛進導柱頂的槽裡。線從缸沿上方繞過去了，再爬上腳墊。'
+          : '從導柱解開紅線，線直直拉回拉柄。',
+      );
       return true;
     case 'reelCheck':
       if (s.reel.latched) {
         s.reel.latched = false;
         if (!s.reel.hooked) {
           s.reel.teeth = 0;
-          g.say('解開止回扣。沒有身線拉著，渡筏退回對岸。');
+          g.say(`解開止回扣。${g.level.reel!.texts?.fallBack ?? '沒有身線拉著，渡筏退回對岸。'}`);
         } else g.say('解開止回扣。站上腳墊用 E／Q 調整。');
         return true;
       }
       s.reel.latched = true;
-      if (s.ferry.basket === 'bank') s.ferry.basket = 'raft';
-      g.say('喀！止回扣咬住木齒。短閘打開，布籃滑上渡筏。');
+      if (g.level.ferry && s.ferry.basket === 'bank') s.ferry.basket = 'raft';
+      g.say(g.level.reel!.texts?.latch ?? '喀！止回扣咬住木齒。短閘打開，布籃滑上渡筏。');
       return true;
     case 'winder': {
       const F = g.level.ferry!;
@@ -207,18 +288,26 @@ export function reelPull(g: Game, delta: number): boolean {
   }
   if (!onPad(g)) {
     const p = s.player;
-    g.say(p.x > R.pad.maxX ? '往左退到白針腳墊上，才拉得動。' : '站回白針腳墊上，才拉得動。');
+    const bridgeNote = g.level.noBridge ? '' : '要收放布橋，先按 X 收回身線。';
+    g.say((p.x > R.pad.maxX ? '往左退到白針腳墊上，才拉得動。' : '站回白針腳墊上，才拉得動。') + bridgeNote);
     return false;
   }
   if (!settled(g)) return false; // a tooth is still moving: ignore repeats
+  const snag = lineSnag(g);
+  if (snag) {
+    g.say(`線擦到${snag.name}（紅點處），拉不動。${R.post ? '到缸左側的導柱旁按 F 繞線。' : '換個位置再拉。'}`);
+    return false;
+  }
+  const T = R.texts;
   if (delta > 0) {
     if (s.reel.teeth >= R.teeth) {
-      g.say(s.reel.latched ? '已經扣住了。' : '渡筏靠岸了。到腳墊左邊的止回扣按 F 扣住。');
+      g.say(s.reel.latched ? '已經扣住了。' : T ? T.full : '渡筏靠岸了。到腳墊左邊的止回扣按 F 扣住。');
       return false;
     }
     s.reel.teeth++;
     s.player.lean = 1;
-    if (s.reel.teeth >= R.teeth) g.say('第二格，喀。渡筏靠岸了。到腳墊左邊的止回扣按 F 扣住。');
+    if (T) g.say(T.teeth[s.reel.teeth - 1] ?? '');
+    else if (s.reel.teeth >= R.teeth) g.say('第二格，喀。渡筏靠岸了。到腳墊左邊的止回扣按 F 扣住。');
     else
       g.say(
         '喀，木齒落進第一格，渡筏滑到河中央。' +
@@ -231,11 +320,12 @@ export function reelPull(g: Game, delta: number): boolean {
     return false;
   }
   if (s.reel.teeth <= 0) {
-    g.say('渡筏已經在對岸了。');
+    g.say(T ? '已經退到底了。' : '渡筏已經在對岸了。');
     return false;
   }
   s.reel.teeth--;
-  g.say(s.reel.teeth === 0 ? '退回一格，渡筏回到對岸。' : '退回一格，渡筏停在河中央。');
+  if (T) g.say(T.back[s.reel.teeth] ?? '');
+  else g.say(s.reel.teeth === 0 ? '退回一格，渡筏回到對岸。' : '退回一格，渡筏停在河中央。');
   return true;
 }
 
@@ -244,10 +334,13 @@ export function reelRetract(g: Game, why?: string): boolean {
   const s = g.state;
   if (!s.reel.hooked) return false;
   s.reel.hooked = false;
+  s.reel.wrapped = false;
   const back = !s.reel.latched && s.reel.teeth > 0;
   if (!s.reel.latched) s.reel.teeth = 0;
+  const T = g.level.reel?.texts;
   g.say(
-    (why ?? '紅線從手套間滑回腰側。') + (s.reel.latched ? '渡筏仍扣在岸邊。' : back ? '沒扣住，渡筏退回對岸。' : ''),
+    (why ?? '紅線從手套間滑回腰側。') +
+      (s.reel.latched ? (T?.retractKeep ?? '渡筏仍扣在岸邊。') : back ? (T?.retractBack ?? '沒扣住，渡筏退回對岸。') : ''),
   );
   return true;
 }

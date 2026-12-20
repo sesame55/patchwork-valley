@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { lerp } from '../game/cloth';
 import type { Game } from '../game/game';
 import { loadProgress } from '../game/progress';
-import { WAIST, lineLength } from '../game/reel';
+import { WAIST, lineLength, linePoints, lineSnag } from '../game/reel';
 import type { LevelData } from '../level/types';
 import { type LoadedAssets, fitToHeight } from './assets';
 import { ClothMesh } from './clothMesh';
@@ -30,6 +30,8 @@ export class GameView {
   private readonly bodyLine: THREE.Line;
   private readonly bodyPos = new Float32Array(16 * 3);
   private readonly bodyRing: THREE.Mesh;
+  /** Level 6: red dot where the line scrapes a block (缸沿). */
+  private readonly snagMark: THREE.Mesh;
   private readonly threadPos = new Float32Array(6);
   private readonly raycaster = new THREE.Raycaster();
   private readonly hitUpper: THREE.Mesh;
@@ -169,7 +171,12 @@ export class GameView {
       new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0.4 }),
     );
     this.bodyRing.visible = false;
-    this.scene.add(this.bodyLine, this.bodyRing);
+    this.snagMark = new THREE.Mesh(
+      new THREE.SphereGeometry(0.07, 12, 8),
+      new THREE.MeshStandardMaterial({ color: '#ff3b30', emissive: '#ff3b30', emissiveIntensity: 0.8 }),
+    );
+    this.snagMark.visible = false;
+    this.scene.add(this.bodyLine, this.bodyRing, this.snagMark);
 
     const tg = new THREE.BufferGeometry();
     tg.setAttribute('position', new THREE.BufferAttribute(this.threadPos, 3));
@@ -341,8 +348,8 @@ export class GameView {
     const hooked = s.reel.hooked;
     this.bodyLine.visible = hooked;
     this.bodyRing.visible = false;
+    this.snagMark.visible = false;
     if (!hooked) return;
-    const a = R.handleAt;
     let w = { x: p.x, y: p.y + WAIST, z: 0.12 };
     if (this.threadSocket) {
       this.threadSocket.updateWorldMatrix(true, false);
@@ -352,14 +359,25 @@ export class GameView {
     const len = lineLength(game);
     const slack = Math.max(0, R.maxLength - len);
     const sag = Math.min(0.5, slack * 0.25);
-    for (let i = 0; i < 16; i++) {
-      const u = i / 15;
+    // Fixed points (handle, guide post) taut; only the last span, to the waist, sags.
+    const fixed = linePoints(game).slice(0, -1);
+    const a = fixed[fixed.length - 1];
+    const n = 16 - fixed.length + 1;
+    fixed.forEach((q, i) => this.bodyPos.set([q.x, q.y, 0.12], i * 3));
+    for (let i = 1; i < n; i++) {
+      const u = i / (n - 1);
       this.bodyPos.set(
         [a.x + (w.x - a.x) * u, a.y + (w.y - a.y) * u - 4 * sag * u * (1 - u), 0.12 + (w.z - 0.12) * u],
-        i * 3,
+        (fixed.length - 1 + i) * 3,
       );
     }
     this.bodyLine.geometry.attributes.position.needsUpdate = true;
+    const snag = lineSnag(game);
+    if (snag) {
+      this.snagMark.visible = true;
+      this.snagMark.position.set(snag.x, snag.y, 0.14);
+      this.snagMark.scale.setScalar(1 + 0.25 * Math.sin(s.time * 8));
+    }
     // H01 §10: in the last stretch before the limit, a white ring shows near the waist.
     if (slack < 0.6) {
       this.bodyRing.visible = true;
@@ -377,6 +395,13 @@ export class GameView {
 
     if (sc.reelWheel) sc.reelWheel.rotation.z = -s.reel.anim * (Math.PI / 4);
     if (sc.reelPawl) sc.reelPawl.rotation.z = lerp(sc.reelPawl.rotation.z, s.reel.latched ? 0.25 : -0.5, k(12));
+
+    // Level 6: bellows squeeze per tooth; tooth 1 billows the outer cloth, tooth 2 opens the gap.
+    const pull = R.teeth ? s.reel.anim / R.teeth : 0;
+    if (sc.dyeBellows) sc.dyeBellows.children[1].scale.y = 1 - 0.3 * pull;
+    if (sc.dyeOuter) sc.dyeOuter.rotation.x = -0.9 * Math.min(1, s.reel.anim);
+    if (sc.dyeGap) sc.dyeGap.visible = s.reel.anim > 1.5 || s.flipped;
+    if (sc.dyeBaffle) sc.dyeBaffle.rotation.z = (Math.PI / 2) * (s.toggleAnim.baffle ?? 0);
 
     const F = L.ferry;
     if (!F) return;
@@ -535,6 +560,16 @@ export class GameView {
         case 'ticket':
           main.rotation.y = Math.PI * a;
           break;
+        case 'lever':
+          main.rotation.z = 0.35 - 0.7 * a;
+          break;
+        case 'sendBasket': {
+          // Slides from the ramp head down the cloth to the low eyelet.
+          const lo = this.level.eyelets.lower;
+          main.position.x = lerp(t.spot.x, lo.x - 0.3, a);
+          main.position.y = lerp(t.spot.y, lo.y, a);
+          break;
+        }
         case 'rubbing': {
           // Out while the raft waits mid-river (or once rubbed), back in otherwise.
           const out = s.toggles[t.id] || (s.reel.teeth === t.readyAtTooth && Math.abs(s.reel.anim - s.reel.teeth) < 1e-3);

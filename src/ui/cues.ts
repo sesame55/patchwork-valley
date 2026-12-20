@@ -100,6 +100,33 @@ TARGETS['return-ferry'] = {
   回到左岸: at(-1.0, 0),
 };
 
+const ladder = (i: number): Point => (L) => {
+  const l = L.ladders?.[i];
+  return l && { x: l.x - l.dir * 0.2, y: l.y };
+};
+const postSpot: Point = (L) => L.reel?.post?.spot;
+
+TARGETS['bellows-dyehouse'] = {
+  爬上缸沿台: ladder(0),
+  過橋到右高台: spot('baffle'),
+  拉下擋板拉桿: spot('baffle'),
+  回左邊拉風箱: at(-2.4, 2.5),
+  下到低台掛線: reelPoint('handle'),
+  掛上身線: reelPoint('handle'),
+  線擦到缸沿: postSpot,
+  把身線繞上導柱: postSpot,
+  站上白針腳墊: padCentre,
+  扣住止回扣: reelPoint('check'),
+  過橋去翻內襯: coverTop,
+  翻開內襯: coverTop,
+  回到缸沿台: at(-2.6, 2.5),
+  '下到缸底，沿坡道回缸沿台': at(1.2, 0.42),
+  沿布坡走回缸沿台: spot('send'),
+  沿布坡走上缸沿台: spot('send'),
+  從回梯爬上缸沿台: ladder(1),
+  把布籃送下坡: spot('send'),
+};
+
 const BUTTONS: Record<string, string> = {
   '1': 'btn-upper',
   '2': 'btn-lower',

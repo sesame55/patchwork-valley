@@ -1,7 +1,7 @@
 import { STIFF } from './cloth';
 import type { LevelData } from '../level/types';
 import type { Game } from './game';
-import { onPad, raftDocked, settled } from './reel';
+import { lineSnag, onPad, raftDocked, settled } from './reel';
 
 export interface Guidance {
   step: number; // 1..5 for the progress strip
@@ -18,6 +18,7 @@ const SHOP_STEPS = ['過橋抬架', '扣住工具架', '翻開覆布', '拆線�
 const LANE_STEPS = ['上中央架', '夾起床單', '鋪布橋墊', '走出送布口'];
 const PLAZA_STEPS = ['抬架扣架', '翻開掛布', '補上軌道', '啟動收件台', '領收布籃'];
 const FERRY_STEPS = ['掛上身線', '拉筏靠岸', '扣住送籃', '乘筏過河', '交給染坊'];
+const DYE_STEPS = ['搭橋過缸', '翻下擋板', '繞柱拉風箱', '翻內襯接坡', '送籃下坡'];
 
 export function stepsFor(level: LevelData): string[] {
   switch (level.id) {
@@ -29,6 +30,8 @@ export function stepsFor(level: LevelData): string[] {
       return PLAZA_STEPS;
     case 'return-ferry':
       return FERRY_STEPS;
+    case 'bellows-dyehouse':
+      return DYE_STEPS;
     default:
       return STEPS;
   }
@@ -44,6 +47,8 @@ export function guidance(game: Game): Guidance {
       return plazaGuidance(game);
     case 'return-ferry':
       return ferryGuidance(game);
+    case 'bellows-dyehouse':
+      return dyeGuidance(game);
     default:
       return oldSheetGuidance(game);
   }
@@ -56,13 +61,16 @@ function interactionHint(game: Game): string {
   if (it.ready) return `按 F ${it.label}`;
   if (it.id === 'check') return `${game.rackName}還沒升到頂`;
   if (it.id === 'doorBar') return game.state.latched ? '拉環還鬆著' : '工具架還沒扣住';
-  if (it.id === 'reelCheck') return '渡筏還沒靠岸';
+  if (it.id === 'reelCheck') return game.level.reel?.texts?.notReady ?? '渡筏還沒靠岸';
+  if (it.id === 'post') return game.state.reel.hooked ? '直線會穿過缸沿' : '先掛上身線';
+  if (it.id === 'cover') return '兩層布還黏著';
   if (it.id === 'winder') return '先按 X 收回身線';
   if (it.id === 'bell') return game.state.reel.hooked ? '先按 X 收回身線' : '';
   if (it.id === 'toggle') {
     const t = game.toggle(it.toggle!);
     if (t?.readyAtTooth !== undefined) return '拓印板還縮著';
     if (t?.handover) return '布籃還沒到';
+    if (t?.needsAnchor) return '布還沒接成坡道';
     if (game.level.delivery?.receive === it.toggle) return game.state.cartStarted ? '布籃還在路上' : '小車還沒出發';
     const needs = game.toggle(it.toggle!)?.needs;
     return needs ? `還缺${game.toggle(needs)?.name ?? '東西'}` : '';
@@ -433,6 +441,102 @@ function ferryGuidance(game: Game): Guidance {
     `站穩，按 E 把渡筏拉近一格（${r.teeth}/${R.teeth}）。` +
       (ripple && r.teeth === 1 ? '渡筏停在河中央時，腳墊旁伸出一塊拓印板，可以按 F 拓下波紋。' : ''),
   );
+}
+
+/**
+ * Level 6: bridge over the vat, pull the baffle lever on the right, wrap the body line over the guide
+ * post, pull the bellows two teeth from the pad and latch, flip the inner lining, ramp, send the basket.
+ */
+function dyeGuidance(game: Game): Guidance {
+  const s = game.state;
+  const R = game.level.reel!;
+  const p = s.player;
+  const r = s.reel;
+  const region = game.region();
+  const baffle = !!s.toggles.baffle;
+  const ramp = s.anchor === 'lower' && game.settled;
+  const done = [baffle || s.anchor !== 'hang', baffle, r.latched || s.flipped, s.flipped && ramp, s.won];
+  const hint = interactionHint(game) || (p.onCloth && game.slack ? '布太鬆了，按 E 收線' : '');
+  const g = (step: number, title: string, text: string): Guidance => ({ step, title, text, hint, done });
+  const stampNote =
+    game.toggle('stamp') && !s.toggles.stamp && r.teeth === 1 && settled(game)
+      ? '腳墊左邊伸出了拓印板，可以按 F 拓下回郵章。'
+      : '';
+  const onLedge = region === 'left' && p.y > 2;
+  const onLow = region === 'left' && !onLedge;
+  const bridge = (step: number): Guidance | null => {
+    if (s.anchor !== 'upper') return g(step, '把布接到上扣眼', '按 1 或點上扣眼，布會從缸沿台跨過染缸，搭到右高台。');
+    if (game.slack) return g(step, '收線，把布橋拉緊', '布太鬆，會滑到缸中間。按 E 收線到 60% 以上。');
+    return null;
+  };
+
+  if (s.won)
+    return {
+      step: 6,
+      title: '布籃送進了染坊',
+      text: `按 R 重新開始。回郵章拓印：${s.toggles.stamp ? '已拓下' : '未拓下（風箱停在第一齒時，腳墊旁的板子會伸出來）'}`,
+      hint: '',
+      done,
+    };
+  if (s.climb) return g(r.wrapped ? 3 : 1, '爬上缸沿台', '沿梯子爬上缸沿台。');
+
+  // Vat bottom (fell in, or came down to use the ramp).
+  if (region === 'valley' || (region === 'air' && p.y < 1.2 && Math.abs(p.x) < 2.1)) {
+    if (s.flipped && ramp) return g(5, '沿布坡走回缸沿台', '布坡從低扣眼斜上缸沿台。往左走上坡道。');
+    return g(baffle ? 3 : 1, '從回梯爬上缸沿台', '掉進染缸了。往左走到缸壁的回梯，就會爬回缸沿台。');
+  }
+
+  if (p.onCloth) {
+    if (s.anchor === 'lower') return g(5, '沿布坡走上缸沿台', '往左走上布坡，回到缸沿台的布籃旁。');
+    if (game.slack) return g(1, '收線，把布橋拉緊', '布太鬆，會滑到缸中間。按 E 收線到 60% 以上。');
+    const goingRight = !baffle || (r.latched && !s.flipped);
+    return goingRight
+      ? g(r.latched ? 4 : 1, '過橋到右高台', '沿布橋往右走到右高台。')
+      : g(3, '回到缸沿台', '沿布橋往左走回缸沿台。');
+  }
+
+  if (region === 'right') {
+    if (!baffle) return g(2, '拉下擋板拉桿', '往右走到拉桿旁按 F。對岸缸邊的擋板會倒下。');
+    if (!r.latched && !s.flipped)
+      return g(3, '回左邊拉風箱', '擋板倒了，缸左側露出一根導柱。過橋回缸沿台，從左緣下到低台的風箱拉柄。');
+    if (!s.flipped) return g(4, '翻開內襯', '走到右高台邊緣、垂下的雙層布上方，按 F 翻開內襯。');
+    if (s.anchor !== 'lower') return g(4, '改接低扣眼', '內襯背後有低扣眼。按 2 或點低扣眼，布會搭成往缸底的坡道。');
+    return g(5, '下到缸底，沿坡道回缸沿台', '從右高台邊緣跳進缸底，再沿布坡往左走上缸沿台。');
+  }
+
+  // Left side: low platform or rim ledge.
+  if (s.flipped) {
+    if (s.anchor !== 'lower') return g(4, '改接低扣眼', '按 2 或點低扣眼，布會搭成往缸底的坡道。');
+    if (!ramp) return g(4, '布正在接成坡道', '等布搭穩。');
+    if (!onLedge) return g(5, '爬上缸沿台', '往右走進缸沿牆邊的梯子，爬上缸沿台。');
+    return g(5, '把布籃送下坡', '走到坡頂的布籃旁，按 F 把它送下去。');
+  }
+  if (!baffle) {
+    const b = bridge(1);
+    if (b) return b;
+    if (onLow) return g(1, '爬上缸沿台', '往右走到缸沿牆邊的梯子，會自動爬上去。');
+    return g(1, '過橋到右高台', '布橋繃緊了。往右走過染缸到右高台。');
+  }
+  if (!r.latched) {
+    if (!r.hooked)
+      return onLedge
+        ? g(3, '下到低台掛線', '從缸沿台左緣走下低台，到風箱拉柄旁按 F 掛上身線。')
+        : g(3, '掛上身線', '走到風箱拉柄旁按 F，從腰間挑出紅線掛上去。');
+    if (!r.wrapped) {
+      if (onLedge && lineSnag(game))
+        return g(3, '線擦到缸沿', '直線會擦到缸沿（紅點處），拉不動。回低台，到導柱旁按 F 把線繞上去。');
+      return g(3, '把身線繞上導柱', '往右走到缸沿牆邊的導柱旁，按 F 把紅線掛進柱頂的槽。');
+    }
+    if (onLow) return g(3, '爬上缸沿台', '往右走進梯子爬上缸沿台，身線會跟著。');
+    if (r.teeth >= R.teeth && settled(game)) return g(3, '扣住止回扣', '兩層布都撐開了。走到腳墊左邊的止回扣按 F 扣住風箱。');
+    if (!onPad(game)) return g(3, '站上白針腳墊', `走到缸沿台中間的白針腳墊上再拉。${stampNote}`);
+    return g(3, '按 E 拉風箱', `站穩，按 E 拉風箱一齒（${r.teeth}/${R.teeth}）。${stampNote}`);
+  }
+  if (r.hooked) return g(4, '收回身線', `風箱扣住了。按 X 收回身線，再過橋去翻內襯。${stampNote}`);
+  const b = bridge(4);
+  if (b) return b;
+  if (onLow) return g(4, '爬上缸沿台', '往右走到梯子爬上缸沿台，再過橋。');
+  return g(4, '過橋去翻內襯', '沿布橋走到右高台，在邊緣按 F 翻開內襯。');
 }
 
 function oldSheetGuidance(game: Game): Guidance {

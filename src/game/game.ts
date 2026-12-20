@@ -79,7 +79,8 @@ export interface GameState {
   basket: number;
   delivered: boolean;
   /** 身線 (level 5 on): hooked on the handle, target tooth, animated tooth, held by the check. */
-  reel: { hooked: boolean; teeth: number; anim: number; latched: boolean };
+  /** wrapped: the line runs over the level's guide post (level 6). */
+  reel: { hooked: boolean; teeth: number; anim: number; latched: boolean; wrapped: boolean };
   /** Level 5 ferry: raft centre, riding direction (0 still), basket whereabouts, gate opening (visual). */
   ferry: {
     raftX: number;
@@ -100,7 +101,7 @@ export interface GameState {
   player: Player;
 }
 
-export type InteractionId = 'cover' | 'check' | 'doorBar' | 'sample' | 'toggle' | 'hook' | 'reelCheck' | 'winder' | 'bell';
+export type InteractionId = 'cover' | 'check' | 'doorBar' | 'sample' | 'toggle' | 'hook' | 'reelCheck' | 'winder' | 'bell' | 'post';
 
 export interface Interaction {
   id: InteractionId;
@@ -150,7 +151,7 @@ export class Game {
       cart: 0,
       basket: 0,
       delivered: false,
-      reel: { hooked: false, teeth: 0, anim: 0, latched: false },
+      reel: { hooked: false, teeth: 0, anim: 0, latched: false, wrapped: false },
       ferry: {
         raftX: L.ferry?.xs[0] ?? 0,
         riding: 0,
@@ -276,10 +277,6 @@ export class Game {
       this.say('這裡沒有可以接布的扣眼。用身線拉動渡筏：到岸邊的木梭拉柄旁按 F。');
       return false;
     }
-    if (s.reel.hooked) {
-      this.say('先按 X 收回身線，再改接布橋。');
-      return false;
-    }
     if (anchor === 'lower' && !this.lowerOpen) {
       this.say(`還找不到低扣眼。先翻開${this.level.cover?.name ?? '遮布'}看看。`);
       return false;
@@ -289,13 +286,18 @@ export class Game {
       return false;
     }
     const switching = s.anchor !== 'hang';
+    // The bridge and the body line are independent (H01 §10); only E/Q/X go to the line while hooked.
     s.origin = { ...s.end };
     s.transition = 0;
     s.anchor = anchor;
     if (anchor === 'upper') {
       this.say(
         (switching ? '拆下低處的線，' : '') +
-          (s.tension >= STIFF ? '線穿過上扣眼，布面直接繃緊成橋。' : '線穿過右岸上扣眼。按 E 收線，把布拉緊。'),
+          (s.tension >= STIFF
+            ? '線穿過上扣眼，布面直接繃緊成橋。'
+            : s.reel.hooked
+              ? '線穿過右岸上扣眼。身線還掛著，E 會拉身線；先按 X 收回身線，再按 E 收緊布橋。'
+              : '線穿過右岸上扣眼。按 E 收線，把布拉緊。'),
       );
     } else {
       this.say(
@@ -401,11 +403,12 @@ export class Game {
     const out: Interaction[] = [];
     if (L.cover && this.canFlip()) {
       const z = L.cover.triggers.find((t) => Math.abs(p.y - t.y) < 0.3 && p.x >= t.minX && p.x <= t.maxX)!;
+      const stuck = !!L.cover.needsReelLatch && !s.reel.latched;
       out.push({
         id: 'cover',
         label: `翻開${L.cover.name}`,
-        ready: true,
-        reason: '',
+        ready: !stuck,
+        reason: stuck ? L.cover.needsReelLatch! : '',
         distance: Math.abs(p.x - (z.minX + z.maxX) / 2),
       });
     }
@@ -521,6 +524,12 @@ export class Game {
     const left = this.missing();
     let text = t.doneText;
     const D = this.level.delivery;
+    if (t.wins) {
+      s.won = true;
+      s.player.vx = 0;
+      this.say(this.level.lines?.winLine ?? t.doneText);
+      return true;
+    }
     if (t.handover) {
       s.ferry.basket = 'handed';
       s.won = true;
@@ -740,7 +749,7 @@ export class Game {
     for (const l of L.ladders ?? []) {
       if (!p.grounded || move !== l.dir || Math.abs(p.y - l.y) > 0.05) continue;
       if (Math.abs(p.x - l.x) > l.reach || Math.sign(p.x - l.x) === l.dir) continue;
-      if (s.reel.hooked) reelRetract(this, '爬梯前先把線收回腰側。');
+      if (s.reel.hooked && !l.keepLine) reelRetract(this, '爬梯前先把線收回腰側。');
       s.climb = { t: 0, from: { x: p.x, y: p.y }, to: { ...l.top } };
       p.grounded = false;
       break;

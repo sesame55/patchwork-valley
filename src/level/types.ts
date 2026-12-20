@@ -41,7 +41,7 @@ export interface Solid {
   top: number;
   bottom: number;
   region?: RegionTag;
-  style: 'bank' | 'floor' | 'platform' | 'wall' | 'wood' | 'water';
+  style: 'bank' | 'floor' | 'platform' | 'wall' | 'wood' | 'water' | 'dye';
 }
 
 /** A spot the player can operate with F (or that triggers on touch). */
@@ -98,6 +98,8 @@ export interface LevelData {
     triggers: Zone[];
     /** Optional pull handle drawn on a trigger (level 2: cord along the platform, valley rope). */
     handles?: Vec2[];
+    /** Level 6: stays stuck until the body-line mechanism is latched (the bellows holds the layers apart). */
+    needsReelLatch?: string;
   };
   /**
    * Exit: reaching it while unlocked wins. The gate (if any) is a wall until the exit is open.
@@ -142,7 +144,7 @@ export interface LevelData {
    * Return ladders (H01 §11): walking into one from its foot climbs to `top` (scripted, no collision),
    * so a fall never needs R.
    */
-  ladders?: { x: number; y: number; reach: number; dir: 1 | -1; top: Vec2 }[];
+  ladders?: { x: number; y: number; reach: number; dir: 1 | -1; top: Vec2; keepLine?: boolean }[];
   /**
    * 身線 (H01 §10): hook the red line from the spool on a handle (F), back off onto the foot pad,
    * E/Q move the linked mechanism one tooth, F at the check latches it, X winds the line back.
@@ -159,6 +161,31 @@ export interface LevelData {
     /** Line length from handle to waist (side-view XY, H01 §10: 3.6). */
     maxLength: number;
     toothSeconds: number;
+    /**
+     * Level 6: one guide post (導線柱). F next to it (line hooked) wraps the line over its slot `at`;
+     * F again unwraps unless the straight line would then cross a block. `needs`: toggle that reveals it.
+     */
+    post?: { spot: Spot; at: Vec2; needs?: string };
+    /** Areas the line may not cross (擋線區, side-view XY). E/Q are refused while it does. */
+    blocks?: { minX: number; maxX: number; minY: number; maxY: number; name: string }[];
+    /** Level-specific messages; level 5 keeps its built-in ferry text when omitted. */
+    texts?: {
+      hook: string;
+      /** After each pull, indexed by the new tooth count - 1. */
+      teeth: string[];
+      /** After easing back, indexed by the new tooth count. */
+      back: string[];
+      /** reelCheck reason when the teeth aren't full yet. */
+      notReady: string;
+      /** E pressed with every tooth already pulled (not latched yet). */
+      full: string;
+      latch: string;
+      /** Unlatched with no line: the mechanism falls back. */
+      fallBack: string;
+      /** X with the mechanism unlatched but moved / latched. */
+      retractBack: string;
+      retractKeep: string;
+    };
   };
   /**
    * Level 5 ferry: the raft centre follows the reel teeth (xs[0] = far bank … last = near bank).
@@ -177,6 +204,11 @@ export interface LevelData {
     /** Basket waiting on the near bank. */
     basketAt: Vec2;
   };
+  /**
+   * Level 6 dyehouse visuals: bellows on the low left platform, the glued double cloth on the right wall
+   * (outer layer billows at tooth 1, inner opens at tooth 2), the baffle that hides the guide post.
+   */
+  dye?: { bellows: Vec2; outer: { minX: number; maxX: number; top: number; bottom: number; z: number }; baffle: Vec2; stamp: Vec2 };
   /** Level 2: the delivery cart tries a few steps on the lower floor while the back door opens. */
   cartTrial?: { x: number; y: number; z: number; distance: number };
   /** Background props drawn behind the play plane (greybox decor). */
@@ -237,6 +269,10 @@ export interface Toggle {
   readyAtTooth?: number;
   /** Level 5: handing the basket over here (raft docked at the far bank) wins the level. */
   handover?: boolean;
+  /** Level 6: only operable once the cloth is settled and passable on this eyelet. */
+  needsAnchor?: 'upper' | 'lower';
+  /** Doing this wins the level (level 6: sending the basket down the ramp). */
+  wins?: boolean;
   /** Ground added once done (e.g. a board laid over a trench). */
   adds?: Solid;
   /** Progress id recorded when done (patch board collectibles). */
@@ -251,7 +287,19 @@ export interface Toggle {
   /** Show a HUD badge with its state. */
   badge?: boolean;
   /** How the placeholder renders it. */
-  visual: 'sheet' | 'pad' | 'seat' | 'pickup' | 'board' | 'lamp' | 'ticket' | 'basket' | 'rubbing' | 'handover';
+  visual:
+    | 'sheet'
+    | 'pad'
+    | 'seat'
+    | 'pickup'
+    | 'board'
+    | 'lamp'
+    | 'ticket'
+    | 'basket'
+    | 'rubbing'
+    | 'handover'
+    | 'lever'
+    | 'sendBasket';
   /** Visual anchor (defaults to the spot); for sheets, the hanging cloth's x range and top. */
   art?: { minX: number; maxX: number; top: number; bottom: number; z: number };
 }

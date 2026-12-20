@@ -1,0 +1,153 @@
+import type { LevelData } from './types';
+
+/**
+ * Level 6 · 風箱染坊 (H01 §11), greybox. The first level with both the cloth bridge and the body line.
+ *
+ * Side view, left → right:
+ *  - 低台 (Y 1.3): spawn, the bellows and its handle; the guide post stands against the vat rim wall.
+ *  - 缸沿台 (Y 2.5, X −4.0…−2.06): the vat's wide rim. Check, rubbing board, foot pad, the cloth root and
+ *    the basket. A return ladder climbs it from the low platform (the line stays hooked on that ladder).
+ *  - 染缸 (floor Y 0.42): the valley; a return ladder on its left wall.
+ *  - 右高台 (Y 2.5): the glued double cloth hangs on its wall (outer layer + inner lining = the cover
+ *    hiding the low eyelet); the baffle lever is further right.
+ *
+ * 1 → bridge over the vat. Cross, pull the baffle lever: the baffle by the vat wall falls and shows the
+ * guide post. Back left, hook the handle. A straight line scrapes the vat rim (contact shown, E refused),
+ * so wrap it over the post, climb to the pad: E twice (tooth 1 blows the outer cloth open and slides
+ * the rubbing board out; tooth 2 opens the inner lining), latch at the check, X. Cross again, flip the
+ * lining (only while latched), 2 → ramp into the vat, back up the ramp, F sends the basket down.
+ */
+
+const TOP = 2.5;
+const LOW = 1.3;
+const VAT = 0.42;
+const RIM = -4.0;
+const LEFT_EDGE = -2.055;
+const RIGHT_EDGE = 2.05;
+
+export const bellowsDyehouse: LevelData = {
+  id: 'bellows-dyehouse',
+  name: '風箱染坊',
+  kicker: '第二章 · 第六段 · 風箱染坊（灰盒）',
+  usesAssetManifest: false,
+  solids: [
+    { minX: -6.4, maxX: RIM, top: LOW, bottom: -1.2, region: 'left', style: 'bank' },
+    { minX: RIM, maxX: LEFT_EDGE, top: TOP, bottom: -1.2, region: 'left', style: 'bank' },
+    { minX: LEFT_EDGE, maxX: RIGHT_EDGE, top: VAT, bottom: -1.2, region: 'valley', style: 'dye' },
+    { minX: RIGHT_EDGE, maxX: 6.4, top: TOP, bottom: -1.2, region: 'right', style: 'bank' },
+  ],
+  bounds: { minX: -5.95, maxX: 5.95 },
+  depth: { back: -1.4, front: 0.7 },
+  spawn: { x: -4.9, y: LOW },
+  // Same bridge as 舊被單谷 (H01 §11: level 8 mirrors it too), rooted on the rim ledge.
+  cloth: {
+    root: { x: -2.06, y: TOP },
+    hangEnd: { x: -1.72, y: 0.78 },
+    width: 0.9,
+    thickness: 0.05,
+  },
+  eyelets: {
+    upper: { x: 2.06, y: TOP },
+    lower: { x: 1.99, y: 0.5 },
+  },
+  cover: {
+    name: '內襯',
+    hingeY: TOP,
+    minX: 1.42,
+    maxX: 2.04,
+    bottomY: 0.3,
+    z: 0.55,
+    openAngle: 2.45,
+    triggers: [
+      { minX: RIGHT_EDGE, maxX: 3.2, y: TOP },
+      { minX: 1.15, maxX: 1.95, y: VAT },
+    ],
+    needsReelLatch: '內襯和外布黏在一起，翻不開。先用身線把風箱拉到第二齒並扣住，讓兩層撐開。',
+  },
+  exit: { x: 5.4, y: TOP, region: 'right', halfWidth: 0.35 },
+  lines: {
+    threadLower: '布接到內襯背後的低扣眼，成了一條通往缸底的坡道。回缸沿台把布籃送下來。',
+    winTitle: '布籃送進了染坊',
+    winLine: '風箱撐開兩層布，布坡把布籃送進缸底的染坊下層。下一站是倒掛郵局。',
+    anchors: ['右高台上扣眼（布橋）', '內襯低扣眼（坡道）', '只縫缸沿（垂下）'],
+  },
+  ladders: [
+    // Low platform → rim ledge. The line stays hooked: this is how you reach the pad after wrapping.
+    // reach > the actor's radius (0.16): the wall stops the centre 0.16 short of it.
+    { x: RIM, y: LOW, reach: 0.3, dir: 1, top: { x: RIM + 0.25, y: TOP }, keepLine: true },
+    // Vat bottom → rim ledge, beside where the hanging cloth falls.
+    { x: LEFT_EDGE, y: VAT, reach: 0.4, dir: -1, top: { x: LEFT_EDGE - 0.45, y: TOP } },
+  ],
+  reel: {
+    handle: { x: -5.5, y: LOW, radius: 0.35 },
+    handleAt: { x: -5.5, y: LOW + 0.42 },
+    pad: { minX: -3.2, maxX: -2.6, y: TOP },
+    check: { x: -3.75, y: TOP, radius: 0.2 },
+    teeth: 2,
+    maxLength: 3.6,
+    toothSeconds: 0.3,
+    // Spot kept clear of the ladder trigger (−4.3…−4.0) so walking to the post doesn't start a climb.
+    post: { spot: { x: -4.65, y: LOW, radius: 0.25 }, at: { x: -4.3, y: TOP + 0.3 }, needs: 'baffle' },
+    // The rim ledge's wall and its raised lip: a straight line from the handle up to the pad scrapes it.
+    blocks: [{ minX: RIM, maxX: LEFT_EDGE, minY: LOW, maxY: TOP + 0.2, name: '缸沿' }],
+    texts: {
+      hook: '從腹側挑出紅線頭，掛上風箱拉柄。直接拉會擦到缸沿：先到缸左側的導柱繞線，再爬上腳墊。',
+      teeth: [
+        '喀，第一齒。風箱鼓起，對岸的外布被吹開，露出一枚回郵章。腳墊旁伸出一塊拓印板。',
+        '第二齒，喀。內布也撐開了，兩層之間露出縫隙。到腳墊左邊的止回扣按 F 扣住風箱。',
+      ],
+      back: ['退回一格，風箱洩氣，外布落回去。', '退回一格，內布貼回外布，外布還鼓著。'],
+      notReady: '風箱還沒撐開兩層布',
+      full: '兩層布都撐開了。到腳墊左邊的止回扣按 F 扣住風箱。',
+      latch: '喀！止回扣咬住木齒，風箱撐著不動。按 X 收回身線，過橋去翻內襯。',
+      fallBack: '風箱洩氣，對岸的兩層布落回去黏在一起。',
+      retractBack: '沒扣住，風箱洩氣，兩層布又黏回去了。',
+      retractKeep: '風箱仍扣著，兩層布撐開。',
+    },
+  },
+  dye: {
+    bellows: { x: -6.0, y: LOW },
+    outer: { minX: 1.3, maxX: 2.04, top: TOP - 0.05, bottom: 0.55, z: 0.62 },
+    baffle: { x: -4.3, y: LOW },
+    stamp: { x: 1.67, y: 1.55 },
+  },
+  toggles: [
+    {
+      id: 'baffle',
+      name: '擋板',
+      label: '拉下擋板拉桿',
+      spot: { x: 3.6, y: TOP, radius: 0.3 },
+      doneText: '拉下拉桿。對岸缸邊的擋板倒下，露出一根頂上有槽的導柱。',
+      visual: 'lever',
+    },
+    {
+      id: 'stamp',
+      name: '回郵章拓印',
+      label: '拓下回郵章',
+      spot: { x: -3.42, y: TOP, radius: 0.15 },
+      readyAtTooth: 1,
+      missing: '拓印板縮在缸沿裡。風箱停在第一齒、外布被吹開時，板子才伸出來。',
+      doneText: '拓下半開襯布上的回郵章。「洗了七次，那扇窗還在。」',
+      optional: true,
+      collect: 'dye-stamp',
+      visual: 'rubbing',
+    },
+    {
+      id: 'send',
+      name: '送籃',
+      label: '把布籃送下坡',
+      spot: { x: -2.3, y: TOP, radius: 0.2 },
+      needsAnchor: 'lower',
+      wins: true,
+      missing: '布還沒接成坡道。翻開右高台的內襯，按 2 接到低扣眼。',
+      doneText: '布籃沿坡道滑進染坊下層。',
+      visual: 'sendBasket',
+    },
+  ],
+  decor: [
+    // Drying racks of dyed cloth behind the vat, and the dyehouse's lower door at the vat bottom.
+    { kind: 'drying-line', x: 0, y: 4.2, w: 4.4, h: 0, z: -1.2 },
+    { kind: 'doorframe', x: 1.2, y: VAT, w: 0.8, h: 1.3, z: -1.0 },
+    { kind: 'window', x: 4.6, y: 3.3, w: 0.7, h: 0.55, z: -1.15 },
+  ],
+};

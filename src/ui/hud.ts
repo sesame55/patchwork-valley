@@ -4,7 +4,7 @@ import { type Guidance, guidance, stepsFor } from '../game/guide';
 import { PATCH_BOARD, loadProgress, record } from '../game/progress';
 import type { GameView } from '../render/view';
 import { Cues } from './cues';
-import { lineLength, raftDocked } from '../game/reel';
+import { lineLength, lineSnag, raftDocked } from '../game/reel';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -88,11 +88,7 @@ export class Hud {
         this.toggleBadges.push({ id: t.id, el: b });
       }
     }
-    if (L.noBridge) {
-      // H01 §10: this level has no cloth bridge — the line is the body line instead.
-      for (const id of ['b-anchor', 'b-tension', 'b-cloth']) $(id).closest('.badge')!.setAttribute('hidden', '');
-      $('pin-upper').hidden = true;
-      $('pin-lower').hidden = true;
+    if (L.reel) {
       const exitBadge = $('b-exit').parentElement!;
       exitBadge.firstChild!.textContent = '布籃 ';
       const make = (name: string) => {
@@ -104,12 +100,15 @@ export class Hud {
         exitBadge.before(span);
         return b;
       };
-      this.reelBadges = { line: make('身線'), raft: make('渡筏') };
+      this.reelBadges = { line: make('身線'), raft: make(L.ferry ? '渡筏' : '風箱') };
+    }
+    if (L.noBridge) {
+      // H01 §10: this level has no cloth bridge — the line is the body line instead.
+      for (const id of ['b-anchor', 'b-tension', 'b-cloth']) $(id).closest('.badge')!.setAttribute('hidden', '');
+      $('pin-upper').hidden = true;
+      $('pin-lower').hidden = true;
       $('btn-upper').firstChild!.textContent = '（無布橋） ';
       $('btn-lower').hidden = true;
-      $('btn-tight').firstChild!.textContent = '拉進 ';
-      $('btn-loose').firstChild!.textContent = '退回 ';
-      $('btn-cut').firstChild!.textContent = '收回身線 ';
     }
     this.steps = stepsFor(L).map((label) => {
       const li = document.createElement('li');
@@ -164,7 +163,8 @@ export class Hud {
       s.latched, g.rackAtTop, s.doorOpening, s.sample, g.interactions().map((i) => i.id + i.ready).join(','),
       Object.values(s.toggles).join(','), s.cartStarted, s.cart >= 1, s.delivered,
       guide.title, guide.hint, nudge, s.noticeId, this.view.oblique, this.view.endingDone,
-      s.reel.hooked, s.reel.teeth, s.reel.latched, s.ferry.riding, s.ferry.basket,
+      s.reel.hooked, s.reel.teeth, s.reel.latched, s.reel.wrapped, s.ferry.riding, s.ferry.basket,
+      g.level.reel?.blocks && s.reel.hooked ? !!lineSnag(g) : false,
       g.level.reel && s.reel.hooked ? Math.round(lineLength(g) * 10) : 0,
       g.level.ferry ? Math.round(s.ferry.raftX * 4) : 0,
     ].join('|');
@@ -253,11 +253,22 @@ export class Hud {
     btn('btn-loose').disabled = s.anchor === 'hang' || s.tension <= 0;
     btn('btn-flip').disabled = g.interactions().length === 0;
     btn('btn-cut').disabled = s.anchor === 'hang';
-    if (g.level.noBridge) {
-      btn('btn-upper').disabled = true;
-      btn('btn-tight').disabled = !s.reel.hooked || s.reel.latched;
-      btn('btn-loose').disabled = !s.reel.hooked || s.reel.latched || s.reel.teeth === 0;
-      btn('btn-cut').disabled = !s.reel.hooked;
+    if (g.level.noBridge) btn('btn-upper').disabled = true;
+    if (g.level.reel) {
+      // With the line hooked, E/Q/X act on the body line (H01 §10); otherwise on the bridge.
+      const line = s.reel.hooked || !!g.level.noBridge;
+      const label = (id: string, text: string) => {
+        const el = btn(id).firstChild!;
+        if (el.textContent !== text) el.textContent = text;
+      };
+      label('btn-tight', line ? '拉進 ' : '收線 ');
+      label('btn-loose', line ? '退回 ' : '放線 ');
+      label('btn-cut', line ? '收回身線 ' : '拆線 ');
+      if (line) {
+        btn('btn-tight').disabled = !s.reel.hooked || s.reel.latched;
+        btn('btn-loose').disabled = !s.reel.hooked || s.reel.latched || s.reel.teeth === 0;
+        btn('btn-cut').disabled = !s.reel.hooked;
+      }
     }
     $('oblique').setAttribute('aria-pressed', String(this.view.oblique));
 
@@ -284,7 +295,8 @@ export class Hud {
         (g.level.sample ? `　補丁樣片：${s.sample ? '已找到' : '未找到'}` : '') +
         (g.toggle('seat') ? `　布夾修補：${s.toggles.seat ? '已完成' : '未完成'}` : '') +
         (g.toggle('ticket') ? `　舊布票：${s.toggles.ticket ? '已翻看' : '未翻看'}` : '') +
-        (g.toggle('ripple') ? `　波紋拓印：${s.toggles.ripple ? '已拓下' : '未拓下'}` : '');
+        (g.toggle('ripple') ? `　波紋拓印：${s.toggles.ripple ? '已拓下' : '未拓下'}` : '') +
+        (g.toggle('stamp') ? `　回郵章拓印：${s.toggles.stamp ? '已拓下' : '未拓下'}` : '');
     }
     const board = $('patch-board');
     board.hidden = !(s.won && g.level.delivery);
@@ -344,7 +356,7 @@ export class Hud {
     if (overlaps(r, actor)) el.style.top = `${actor.t - 10}px`;
   }
 
-  /** Level 5 badges: body line length, raft position, basket. */
+  /** Body-line levels: line length, then the raft (level 5) or bellows (level 6), and the basket. */
   private fillReelBadges(exit: HTMLElement): void {
     const g = this.game;
     const s = g.state;
@@ -352,11 +364,21 @@ export class Hud {
     const { line, raft } = this.reelBadges!;
     if (s.reel.hooked) {
       const len = lineLength(g);
-      line.textContent = `${Math.min(len, R.maxLength).toFixed(1)} / ${R.maxLength}`;
-      line.className = len > R.maxLength - 0.6 ? 'warn' : '';
+      const snag = lineSnag(g);
+      line.textContent = snag
+        ? `擦到${snag.name}`
+        : `${Math.min(len, R.maxLength).toFixed(1)} / ${R.maxLength}${s.reel.wrapped ? '（繞柱）' : ''}`;
+      line.className = snag || len > R.maxLength - 0.6 ? 'warn' : '';
     } else {
       line.textContent = '未牽線';
       line.className = 'dim';
+    }
+    if (!g.level.ferry) {
+      raft.textContent = s.reel.latched ? '已扣住' : `${s.reel.teeth}/${R.teeth} 齒`;
+      raft.className = s.reel.latched ? '' : s.reel.teeth ? 'dim' : 'warn';
+      exit.textContent = s.won ? '已送下坡' : '在缸沿台';
+      exit.className = s.won ? '' : 'warn';
+      return;
     }
     const f = s.ferry;
     raft.textContent = f.riding

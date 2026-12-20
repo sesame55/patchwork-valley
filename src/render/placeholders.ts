@@ -81,6 +81,11 @@ export interface SceneryHandles {
   ferryBasket?: THREE.Object3D;
   ferryBell?: THREE.Object3D;
   driveRope?: THREE.Line;
+  /** Level 6: bellows, the baffle hiding the guide post, the outer cloth layer, the gap between layers, the line snag mark. */
+  dyeBellows?: THREE.Object3D;
+  dyeBaffle?: THREE.Object3D;
+  dyeOuter?: THREE.Object3D;
+  dyeGap?: THREE.Object3D;
   /** Placeholder parts no model replaces yet (patcher, sign, trial cart, rolled door): kept when models load. */
   extras: THREE.Object3D[];
   /** Level 3 on: per toggle, the moving part and an optional second part (see view.ts). */
@@ -170,6 +175,11 @@ export function buildScenery(L: LevelData): SceneryHandles {
       net.position.set(cx, b.top - 0.01, zMid);
       net.receiveShadow = true;
       root.add(net);
+    } else if (b.style === 'dye') {
+      // Dye vat: indigo-violet dye with a lighter scum line along the front.
+      const h = b.top - b.bottom;
+      root.add(box(w, h - 0.06, depth, plain('#3a2f63', { roughness: 0.3 }), cx, b.bottom + (h - 0.06) / 2, zMid));
+      root.add(box(w, 0.06, depth, plain('#5a4a8e', { roughness: 0.2 }), cx, b.top - 0.03, zMid));
     } else if (b.style === 'floor') {
       const h = b.top - b.bottom;
       root.add(box(w, h, depth, indigoDeep, cx, b.bottom + h / 2, zMid));
@@ -463,8 +473,9 @@ function buildReel(
   for (const l of L.ladders ?? []) {
     // Two rails against the bank wall and rungs every 0.25.
     const h = l.top.y - l.y + 0.3;
-    for (const dz of [-0.2, 0.2]) root.add(box(0.06, h, 0.06, wood, l.x + 0.06, l.y + h / 2, 0.35 + dz));
-    for (let y = l.y + 0.2; y < l.top.y; y += 0.25) root.add(box(0.05, 0.04, 0.46, honey, l.x + 0.06, y, 0.35));
+    const lx = l.x - l.dir * 0.06; // against the wall, on the side you walk in from
+    for (const dz of [-0.2, 0.2]) root.add(box(0.06, h, 0.06, wood, lx, l.y + h / 2, 0.35 + dz));
+    for (let y = l.y + 0.2; y < l.top.y; y += 0.25) root.add(box(0.05, 0.04, 0.46, honey, lx, y, 0.35));
   }
   const R = L.reel;
   if (!R) return;
@@ -509,6 +520,58 @@ function buildReel(
   handles.reelWheel = wheel;
   handles.reelPawl = pawl;
   prop(check);
+
+  // Level 6 導線柱: a post whose top has a notch (shape, not only colour), hidden behind a baffle.
+  const P = R.post;
+  if (P) {
+    const post = new THREE.Group();
+    post.position.set(P.at.x, P.spot.y, 0.1);
+    const ph = P.at.y - P.spot.y;
+    post.add(box(0.1, ph - 0.06, 0.1, wood, 0, (ph - 0.06) / 2, 0));
+    for (const dx of [-0.05, 0.05]) post.add(box(0.03, 0.12, 0.1, brass(), dx, ph, 0));
+    prop(post);
+  }
+  const D = L.dye;
+  if (D) {
+    // Baffle: a plank screen in front of the post; falls flat (rotation.z) once the lever is pulled.
+    const baffle = new THREE.Group();
+    baffle.position.set(D.baffle.x - 0.35, D.baffle.y, 0.45);
+    for (const dx of [0.1, 0.35, 0.6]) baffle.add(box(0.22, 1.4, 0.05, wood, dx, 0.7, 0));
+    baffle.add(box(0.75, 0.08, 0.07, honey, 0.35, 1.1, 0));
+    handles.dyeBaffle = prop(baffle);
+
+    // Bellows: two boards and a pleated cloth body; squeezes with each tooth.
+    const bellows = new THREE.Group();
+    bellows.position.set(D.bellows.x, D.bellows.y, -0.4);
+    bellows.add(box(0.55, 0.06, 0.6, honey, 0, 0.05, 0));
+    const body = new THREE.Group();
+    body.add(box(0.5, 0.5, 0.55, clothMaterial({ base: '#6b4f8a', accent: '#2f2346', cell: 3 }), 0, 0.33, 0));
+    body.add(box(0.55, 0.06, 0.6, honey, 0, 0.6, 0));
+    bellows.add(body);
+    handles.dyeBellows = prop(bellows);
+
+    // Outer cloth layer in front of the lining (the cover): hinged at the top, billows out at tooth 1.
+    const o = D.outer;
+    const outer = new THREE.Group();
+    outer.position.set((o.minX + o.maxX) / 2, o.top, o.z);
+    const sheet = new THREE.Mesh(
+      new THREE.PlaneGeometry(o.maxX - o.minX, o.top - o.bottom, 1, 6),
+      clothMaterial({ base: '#7a3b5a', accent: '#3a2f63', cell: 6, border: PALETTE.thread }, { side: THREE.DoubleSide }),
+    );
+    sheet.position.y = -(o.top - o.bottom) / 2;
+    outer.add(sheet);
+    handles.dyeOuter = prop(outer);
+
+    // The return-postage stamp printed on the lining, seen once the outer layer lifts.
+    const stamp = box(0.26, 0.26, 0.01, plain('#a8752a'), D.stamp.x, D.stamp.y, o.z - 0.03);
+    stamp.add(box(0.16, 0.16, 0.01, plain('#efe6d2'), 0, 0, 0.006));
+    prop(stamp);
+
+    // Dark gap between the layers at tooth 2 (the lining pulled away from the outer cloth).
+    const gap = box(0.05, o.top - o.bottom - 0.1, 0.04, plain('#1d1430'), o.minX - 0.02, (o.top + o.bottom) / 2, o.z - 0.02);
+    gap.visible = false;
+    handles.dyeGap = prop(gap);
+  }
 
   const F = L.ferry;
   if (!F) return;
@@ -848,6 +911,32 @@ function buildToggles(
       main.add(mark);
       main.scale.y = 0.05;
       handles.toggles[t.id] = { main: prop(main), extra: mark };
+    } else if (t.visual === 'lever') {
+      // Floor lever with a red knob: tips over (rotation.z) when pulled.
+      const base = new THREE.Group();
+      base.position.set(t.spot.x, t.spot.y, -0.3);
+      base.add(box(0.3, 0.08, 0.2, wood, 0, 0.04, 0));
+      const arm = new THREE.Group();
+      arm.position.y = 0.08;
+      arm.add(box(0.05, 0.55, 0.05, honey, 0, 0.27, 0));
+      arm.add(box(0.11, 0.11, 0.11, plain('#c0392b'), 0, 0.57, 0));
+      arm.rotation.z = 0.35;
+      base.add(arm);
+      prop(base);
+      handles.toggles[t.id] = { main: arm };
+    } else if (t.visual === 'sendBasket') {
+      // The basket waiting at the ramp head; slides down the cloth once sent (view.ts).
+      const main = new THREE.Group();
+      main.position.set(t.spot.x, t.spot.y, -0.15);
+      main.add(box(0.4, 0.24, 0.32, clothMaterial({ base: '#c9a46a', accent: '#7a4a1c', cell: 3 }), 0, 0.12, 0));
+      const corner = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.26, 0.2),
+        clothMaterial({ base: '#efe6d2', accent: '#5f6b33', cell: 4, border: '#8e3423' }, { side: THREE.DoubleSide }),
+      );
+      corner.position.set(0.12, 0.2, 0.17);
+      corner.rotation.z = -0.3;
+      main.add(corner);
+      handles.toggles[t.id] = { main: prop(main) };
     } else if (t.visual === 'handover') {
       // Receiving table at the dyehouse door.
       const main = new THREE.Group();
