@@ -45,6 +45,16 @@ export function stepsFor(level: LevelData): string[] {
 
 export function guidance(game: Game): Guidance {
   const g = levelGuidance(game);
+  // The back layer (H01 §18.13): optional only; the main goal waits in front.
+  const BL = game.level.backLayer;
+  if (BL && (game.state.layer || game.state.layerMove)) {
+    return {
+      ...g,
+      title: `（可選）${BL.name}`,
+      text: `這裡只放可選的東西，主線都在前面。看完按 S（或 ↓）回到工坊前面，繼續「${g.title}」。`,
+      hint: interactionHint(game),
+    };
+  }
   // Looking around after the win: the won text stays, F hints come back.
   if (!game.state.roaming) return g;
   if (game.practiceOffered) {

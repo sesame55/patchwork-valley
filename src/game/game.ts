@@ -132,11 +132,20 @@ export interface GameState {
   player: Player;
   /** A resident's last line, shown over them for a while (uiTime it was said). */
   talk: { id: string; line: string; at: number } | null;
+  /** 2.5D layer (H01 §18.13): 0 the play plane, 1 the level's back layer. */
+  layer: 0 | 1;
+  /** Stepping between layers: 0 → 1 over LAYER_SECONDS (no input or collision meanwhile). */
+  layerMove: { t: number; to: 0 | 1 } | null;
 }
+
+/** Seconds to step between the play plane and the back layer. */
+export const LAYER_SECONDS = 0.45;
+/** Said when 1/2/E/Q/X are pressed in the back layer. */
+export const BACK_BLOCKED = '在後面的工作間裡碰不到布橋和機關。按 S（或 ↓）回到前面。';
 
 export type InteractionId =
   | 'cover' | 'check' | 'doorBar' | 'sample' | 'toggle' | 'hook' | 'reelCheck' | 'winder' | 'bell' | 'post' | 'critter' | 'place'
-  | 'ladder' | 'entrance' | 'resident';
+  | 'ladder' | 'entrance' | 'resident' | 'layer';
 
 /**
  * What kind of thing an interaction is (H01 §18.10). The kind sets its tier: F goes to the lowest
@@ -159,8 +168,8 @@ export interface Interaction {
   kind: InteractKind;
   /** The thing itself, shown on the selection tag, e.g. 「止回扣」. */
   name: string;
-  /** Where the selection ring sits (world x, feet y of the thing). */
-  at: { x: number; y: number };
+  /** Where the selection ring sits (world x, feet y of the thing; z for the back layer). */
+  at: { x: number; y: number; z?: number };
   /** Verb phrase for the hint, e.g. “扣住工具架”. */
   label: string;
   ready: boolean;
@@ -318,6 +327,8 @@ export class Game {
       noticeAt: 0,
       player: { x: L.spawn.x, y: L.spawn.y, vx: 0, vy: 0, grounded: true, facing: 1, walk: 0, lean: 0, onCloth: false },
       talk: null,
+      layer: 0,
+      layerMove: null,
     };
     this.afterReset?.(this);
   }
@@ -437,6 +448,58 @@ export class Game {
     return this.state.won && !this.state.roaming;
   }
 
+  /** In (or stepping to) the back layer: the bridge and mechanisms are out of reach; says so. */
+  private awayFromPlane(): boolean {
+    if (!this.state.layer && !this.state.layerMove) return false;
+    this.say(BACK_BLOCKED);
+    return true;
+  }
+
+  /** The back layer's portal is under the player's feet (front: step in; back: step out). */
+  get atPortal(): boolean {
+    const B = this.level.backLayer;
+    const p = this.state.player;
+    return !!B && p.grounded && !p.onCloth && Math.abs(p.y - B.portal.y) < 0.05 && Math.abs(p.x - B.portal.x) <= B.portal.reach;
+  }
+
+  /** Why stepping between layers is not possible now, or ''. */
+  layerBlocked(): string {
+    const s = this.state;
+    if (this.frozen) return '完成卡還開著';
+    if (s.layerMove || s.climb) return '正在移動';
+    if (!s.player.grounded) return '先站穩';
+    if (s.reel.hooked) return '身線還掛著，先按 X 收回';
+    return '';
+  }
+
+  /**
+   * W/↑ (dir 1) steps into the back layer, S/↓ (dir −1) back out, only at the portal. Returns whether
+   * a step started. Elsewhere it does nothing (so W/S never surprise anyone away from the curtain).
+   */
+  stepLayer(dir: 1 | -1): boolean {
+    const s = this.state;
+    const B = this.level.backLayer;
+    if (!B || !this.atPortal) return false;
+    if ((dir === 1) !== (s.layer === 0)) return false;
+    const why = this.layerBlocked();
+    if (why) {
+      this.say(why);
+      return false;
+    }
+    s.layerMove = { t: 0, to: dir === 1 ? 1 : 0 };
+    const p = s.player;
+    p.vx = 0;
+    p.x = B.portal.x;
+    this.say(dir === 1 ? `走進${B.name}。按 S（或 ↓）回到前面。` : '回到工坊前面。');
+    return true;
+  }
+
+  /** Floor bounds of the current layer. */
+  get bounds(): { minX: number; maxX: number } {
+    const B = this.level.backLayer;
+    return B && this.state.layer ? B.bounds : this.level.bounds;
+  }
+
   /**
    * Win card 「留下來逛逛」: keep playing the finished level (finds, the level-8 rubbing). The level
    * stays won and recorded; R starts it over.
@@ -452,6 +515,7 @@ export class Game {
   thread(anchor: 'upper' | 'lower'): boolean {
     const s = this.state;
     if (this.frozen) return false;
+    if (this.awayFromPlane()) return false;
     if (this.level.noBridge) {
       this.say('這裡沒有可以接布的扣眼。用身線拉動渡筏：到岸邊的木梭拉柄旁按 F。');
       return false;
@@ -490,6 +554,7 @@ export class Game {
 
   cut(): boolean {
     const s = this.state;
+    if (!this.frozen && this.awayFromPlane()) return false;
     // X winds the body line back first; the bridge stays (H01 §10).
     if (s.reel.hooked && !this.frozen) return reelRetract(this);
     if (this.level.noBridge) {
@@ -515,6 +580,7 @@ export class Game {
   adjustTension(delta: number): boolean {
     const s = this.state;
     if (this.frozen) return false;
+    if (this.awayFromPlane()) return false;
     // With the body line hooked, E/Q pull or ease the linked mechanism instead of the bridge.
     if (s.reel.hooked) return reelPull(this, delta);
     if (this.level.noBridge) {
@@ -712,7 +778,27 @@ export class Game {
         distance: Math.abs(p.x - t.spot.x) + (t.curio && !ready ? 1 : 0),
       });
     }
-    return out.sort((a, b) => KIND_TIER[a.kind] - KIND_TIER[b.kind] || a.distance - b.distance);
+    // The back layer (H01 §18.13) keeps its own things: only its finds and its way out there, and
+    // none of them from the front.
+    const BL = L.backLayer;
+    if (s.layerMove) return [];
+    if (BL && this.atPortal) {
+      const inBack = s.layer === 1;
+      const why = this.layerBlocked();
+      out.push({
+        id: 'layer', kind: 'entrance', key: inBack ? 'out' : 'in',
+        name: inBack ? '工坊前面' : BL.name, at: { x: BL.portal.x, y: BL.portal.y },
+        label: inBack ? '回到前面（S／↓）' : '走進去（W／↑）', ready: !why, reason: why,
+        distance: Math.abs(p.x - BL.portal.x),
+      });
+    }
+    const here = (it: Interaction) => {
+      if (!BL) return true;
+      const layer = it.id === 'layer' ? s.layer : it.toggle ? (this.toggle(it.toggle)?.layer ?? 0) : 0;
+      if (layer) it.at = { ...it.at, z: BL.z };
+      return layer === s.layer;
+    };
+    return out.filter(here).sort((a, b) => KIND_TIER[a.kind] - KIND_TIER[b.kind] || a.distance - b.distance);
   }
 
   /**
@@ -769,6 +855,8 @@ export class Game {
     switch (it.id) {
       case 'ladder':
         return this.climbLadder();
+      case 'layer':
+        return this.stepLayer(this.state.layer ? -1 : 1);
       case 'resident': {
         const r = this.level.residents?.find((x) => x.id === it.key);
         return r ? this.talk(r) : false;
@@ -815,6 +903,7 @@ export class Game {
   climbLadder(move?: number): boolean {
     const s = this.state;
     const p = s.player;
+    if (s.layer) return false;
     for (const l of this.level.ladders ?? []) {
       if (l.afterStage !== undefined && s.stage < l.afterStage) continue;
       if (!p.grounded || (move !== undefined && move !== l.dir) || Math.abs(p.y - l.y) > 0.05) continue;
@@ -878,6 +967,8 @@ export class Game {
       return;
     }
     if (c.at >= C.spots.length - 1) return;
+    // The 線團鼠 lives in the play plane: walking past it in the back layer doesn't startle it.
+    if (this.state.layer) return;
     const at = C.spots[c.at];
     if (Math.abs(p.x - at.x) < C.trigger && Math.abs(p.y - at.y) < 0.6) {
       c.from = c.at;
@@ -933,6 +1024,7 @@ export class Game {
     const s = this.state;
     const L = this.level;
     const out = this.ground();
+    if (s.layer && L.backLayer) return out;
     for (const t of L.toggles ?? []) if (t.gate && !s.toggles[t.id]) out.push(t.gate);
     if (L.exit.gate && !s.unlocked) out.push(L.exit.gate);
     out.push(...raftWalls(this));
@@ -942,6 +1034,7 @@ export class Game {
   /** Walkable solids: the level's blocks plus ground added by done toggles (gates excluded). */
   ground(): Solid[] {
     const s = this.state;
+    if (s.layer && this.level.backLayer) return [...this.level.backLayer.solids];
     const adds = (this.level.toggles ?? []).filter((t) => t.adds && s.toggles[t.id]).map((t) => t.adds!);
     return [...this.level.solids, ...adds, ...raftGround(this)];
   }
@@ -968,12 +1061,14 @@ export class Game {
   /** Walkable heights at X, highest first. */
   surfacesAt(x: number): number[] {
     const out = this.groundTops(x);
-    const c = this.clothHeight(x);
+    // The cloth is only in the play plane.
+    const c = this.state.layer ? null : this.clothHeight(x);
     if (c !== null) out.push(c);
     return out.sort((a, b) => b - a);
   }
 
   private isCloth(h: number, x: number): boolean {
+    if (this.state.layer) return false;
     return h === this.clothHeight(x) && !this.groundTops(x).includes(h);
   }
 
@@ -1044,6 +1139,21 @@ export class Game {
       return;
     }
 
+    // Stepping between layers (H01 §18.13): scripted, no input or collision; then normal footing.
+    if (s.layerMove) {
+      const m = s.layerMove;
+      m.t = Math.min(1, m.t + dt / LAYER_SECONDS);
+      p.vx = p.vy = 0;
+      p.walk += dt * 6;
+      if (m.t >= 1) {
+        s.layer = m.to;
+        s.layerMove = null;
+        p.grounded = true;
+        p.onCloth = false;
+      }
+      return;
+    }
+
     // Level 5: teeth and raft move first, carrying whoever stands on the raft.
     reelStep(this, dt);
     this.sorterStep(dt);
@@ -1068,7 +1178,8 @@ export class Game {
 
     const oldX = p.x;
     const oldY = p.y;
-    p.x = clamp(p.x + p.vx * dt, L.bounds.minX, L.bounds.maxX);
+    const B = this.bounds;
+    p.x = clamp(p.x + p.vx * dt, B.minX, B.maxX);
     // Walls: any solid the body overlaps that is too tall to step onto pushes back.
     const step = p.grounded ? STEP_UP : AIR_STEP;
     for (const b of this.solids()) {
@@ -1110,7 +1221,7 @@ export class Game {
           p.onCloth = this.isCloth(land, p.x);
         }
       }
-      const lowest = Math.min(...L.solids.map((b) => b.top));
+      const lowest = Math.min(...this.ground().map((b) => b.top));
       if (p.y < lowest - 1) {
         // Safety net: never lose the player below the world.
         p.y = this.groundTops(p.x).sort((a, b) => a - b)[0] ?? lowest;

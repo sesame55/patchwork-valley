@@ -377,6 +377,16 @@ async function start() {
       if (!e.repeat) act('focus-next');
       return;
     }
+    // W/↑ into the back layer, S/↓ back out, only at its curtain (H01 §18.13).
+    if (level.backLayer && (key === 'w' || key === 'arrowup' || key === 's' || key === 'arrowdown')) {
+      e.preventDefault();
+      if (!e.repeat && !inputBlocked() && game.stepLayer(key === 'w' || key === 'arrowup' ? 1 : -1)) {
+        markPlayed();
+        walkTarget = null;
+        held.clear();
+      }
+      return;
+    }
     const d = direction(key);
     if (d) {
       e.preventDefault();
@@ -435,16 +445,17 @@ async function start() {
     const r = canvas.getBoundingClientRect();
     const px = e.clientX - r.left;
     const py = e.clientY - r.top;
-    const hit = view.pick(px, py);
+    // Eyelets are in the play plane only; in the back layer a click always walks (H01 §18.13).
+    const hit = game.state.layer || game.state.layerMove ? null : view.pick(px, py);
     // The eyelet the cloth is already on: a click there (often the floor around it) walks instead.
     if (hit && hit !== game.state.anchor) {
       act(hit === 'upper' ? 'thread-upper' : 'thread-lower');
       return;
     }
     // Anywhere else: walk there (horizontal only; jumps and threading stay manual).
-    const w = view.worldAt(px, py);
-    if (!w || game.frozen) return;
-    const B = level.bounds;
+    const w = view.worldAt(px, py, game.state.layer ? (level.backLayer?.z ?? 0) : 0);
+    if (!w || game.frozen || game.state.layerMove) return;
+    const B = game.bounds;
     walkTarget = { x: Math.max(B.minX, Math.min(B.maxX, w.x)), y: w.y };
     stuckTicks = 0;
   });
@@ -504,7 +515,7 @@ async function start() {
       if (focusTag.innerHTML !== html) focusTag.innerHTML = html;
       focusTag.classList.toggle('blocked', !focus.ready);
       // Just under the floor line at the thing, clear of the hint labels and speech above; kept on screen.
-      const at = view.project(focus.at.x, focus.at.y, 0);
+      const at = view.project(focus.at.x, focus.at.y, focus.at.z ?? 0);
       const half = focusTag.offsetWidth / 2 + 6;
       focusTag.style.left = `${Math.max(half, Math.min(canvas.clientWidth - half, at.x))}px`;
       focusTag.style.top = `${Math.min(canvas.clientHeight - focusTag.offsetHeight - 6, at.y + 10)}px`;

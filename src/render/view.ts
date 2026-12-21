@@ -6,6 +6,7 @@ import { WAIST, lineLength, linePoints, lineSnag, toggleReady } from '../game/re
 import type { LevelData } from '../level/types';
 import { type LoadedAssets, fitToHeight, propsCritter, setShadows } from './assets';
 import { ResidentsView } from './residents';
+import { BackLayerView } from './backLayer';
 import { ClothMesh } from './clothMesh';
 import { HIDDEN_LAYER, ModelBinding, hidePlaceholders } from './modelBinding';
 import { type ActorHandles, type SceneryHandles, buildActor, buildScenery } from './placeholders';
@@ -196,6 +197,8 @@ export class GameView {
   private signFilledAfterWin = false;
   private width = 1;
   private height = 1;
+  /** 2.5D back layer (H01 §18.13), when the level has one. */
+  readonly back?: BackLayerView;
   /** Residents (H01 §18.11): greybox people and what their errands change. */
   readonly residents: ResidentsView;
   /** Selection ring (showFocus). */
@@ -398,6 +401,11 @@ export class GameView {
     this.thread = new THREE.Line(tg, new THREE.LineBasicMaterial({ color: '#f6e3b8' }));
     this.thread.frustumCulled = false;
     this.scene.add(this.thread);
+    if (level.backLayer) {
+      this.back = new BackLayerView(level.backLayer);
+      setShadows(this.back.root);
+      this.scene.add(this.back.root);
+    }
     this.residents = new ResidentsView(level);
     setShadows(this.residents.root);
     this.scene.add(this.residents.root);
@@ -538,6 +546,13 @@ export class GameView {
         this.zoom = zoom;
       }
     }
+    // Back layer (H01 §18.13): the camera follows the actor in and closes in a little.
+    const BL = L.backLayer;
+    const depth = this.back ? this.back.depth(game) : 0;
+    if (BL && depth > 0 && !this.closeup) {
+      target = new THREE.Vector3(lerp(target.x, p.x * 0.5, depth), lerp(target.y, p.y + 0.55, depth), BL.z * depth);
+      zoom = lerp(zoom, BL.zoom, depth);
+    }
     this.lookAt.lerp(target, dt ? k(this.endT >= 0 && !this.endingDone ? 3 : 8) : 1);
     this.zoom = lerp(this.zoom, zoom, dt ? k(4) : 1);
     this.placeCamera();
@@ -611,10 +626,13 @@ export class GameView {
     this.updateTug(game, dt);
     this.updatePassage(game, dt);
     const passing = this.exitWalk !== 0 || this.enterX !== 0;
-    const moving = passing ? 1 : Math.min(1, Math.abs(p.vx) / 2) * (p.grounded ? 1 : 0.2);
-    a.root.position.set(p.x + this.tugBack + this.exitWalk + this.enterX, p.y, 0);
+    const stepping = s.layerMove;
+    const moving = passing || stepping ? 1 : Math.min(1, Math.abs(p.vx) / 2) * (p.grounded ? 1 : 0.2);
+    a.root.position.set(p.x + this.tugBack + this.exitWalk + this.enterX, p.y, this.back ? this.back.z(game) : 0);
     const facing = this.exitWalk ? this.exitDir : this.enterX ? this.enterDir : p.facing;
-    a.root.rotation.y = lerp(a.root.rotation.y, facing * 0.6, k(10));
+    // Stepping in: turn to walk into the depth (back to the camera); stepping out: face the camera.
+    const yaw = stepping ? (stepping.to === 1 ? Math.PI * Math.sign(facing || 1) : 0) : facing * 0.6;
+    a.root.rotation.y = lerp(a.root.rotation.y, yaw, k(10));
     this.updateLanding(game, dt);
     a.body.position.y = Math.abs(Math.sin(p.walk)) * 0.03 * moving;
     // Lean back while pulling the thread taut, feet planted.
@@ -684,6 +702,8 @@ export class GameView {
       (this.focusRing.material as THREE.MeshBasicMaterial).opacity = 0.45 + 0.25 * pulse;
       this.focusRing.scale.set(1 + 0.05 * pulse, 0.7 + 0.035 * pulse, 1);
     }
+    // Fade what stands in front of the back room while the actor is in there.
+    this.back?.fade(this.scene, [this.actor.root, this.focusRing, this.residents.root], depth);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -1665,11 +1685,11 @@ export class GameView {
   }
 
   /** Where a CSS pixel position meets the play plane (Z = 0), in world units. */
-  worldAt(px: number, py: number): { x: number; y: number } | null {
+  worldAt(px: number, py: number, z = 0): { x: number; y: number } | null {
     const ndc = new THREE.Vector2((px / this.width) * 2 - 1, -(py / this.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
     const hit = new THREE.Vector3();
-    return this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), hit)
+    return this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -z), hit)
       ? { x: hit.x, y: hit.y }
       : null;
   }

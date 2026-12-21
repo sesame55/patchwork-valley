@@ -110,6 +110,8 @@ export function doorBlocked(g: Game, door: DoorDef, finished: ReadonlySet<string
 
 const inZone = (g: Game, d: DoorDef) => {
   const p = g.state.player;
+  // Doors are in the play plane only (H01 §18.13): never from the back layer or while stepping.
+  if (g.state.layer || g.state.layerMove) return false;
   return Math.abs(p.y - d.zone.y) < 0.1 && p.x >= d.zone.minX && p.x <= d.zone.maxX;
 };
 

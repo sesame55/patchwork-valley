@@ -85,8 +85,8 @@ export const patchShop: LevelData = {
     placesSpool: true,
   },
   cartTrial: { x: 2.6, y: 0.42, z: -0.75, distance: 0.9 },
-  // H01 §17.7, §18.11: the patcher's errand. They stand where the patcher model stands (and walk to
-  // the rack with it); the thimble under the rack is the find `shop-thimble`.
+  // H01 §17.7, §18.11, §18.13: the patcher's errand. They stand where the patcher model stands (and
+  // walk to the rack with it). The errand is in the back workroom (phase E): the tape measure there.
   residents: [
     {
       id: 'shop-patcher',
@@ -94,14 +94,14 @@ export const patchShop: LevelData = {
       at: { x: 5.1, y: 2.5, z: -0.6 },
       follows: 'patcher',
       reach: 0.75,
-      quest: { wants: 'shop-thimble', itemName: '架底頂針' },
+      quest: { wants: 'shop-tape', itemName: '捲尺' },
       lines: {
-        first: '我的銅頂針掉進工具架最底下了。架子太重，我一個人抬不起來。',
-        waiting: '頂針還壓在工具架底下的木條裡。架子抬到頂，木條就會鬆開。',
-        done: '就是它！裡面刻的字你看到了吧？你收著，哪天去襯裡渡口替我還給他們。工作台我來顧。',
-        already: '這枚頂針……內側刻著「襯裡渡口．借用」，是我的沒錯。你收著，替我帶去河那邊。工作台我來顧。',
-        thanks: '工作台又轉起來了。你師傅的針插上那兩根斜針，是他出門前插的，誰也沒動過。',
-        after: '後門開了，工作台也轉著。你師傅插在針插上的兩根斜針，指的就是城裡的方向。',
+        first: '我把捲尺忘在後面的小工作間了。左岸布簾那裡按 W 就能進去，檯子上那卷就是。',
+        waiting: '捲尺在後面工作間的檯子上。左岸布簾那裡按 W 進去，按 S 出來。',
+        done: '對，就是這卷！你收著，量布用得到。工作台我來顧。',
+        already: '你身上那卷捲尺……是我忘在工作間的那卷！你收著，量布用得到。工作台我來顧。',
+        thanks: '工作台又轉起來了。工作間牆上那個舊針插是你師傅的，兩根斜針是他出門前插的，誰也沒動過。',
+        after: '後門開了，工作台也轉著。你師傅插在針插上的兩根斜針，交叉起來像一扇歪窗。',
       },
       change: { kind: 'workbench', x: 4.35, y: 2.5, z: -0.8 },
     },
@@ -125,6 +125,18 @@ export const patchShop: LevelData = {
     ],
     doneText: '線團鼠蹲在補丁匠的針插旁，嘴裡叼著一段剛拆下來的線。你把它捲回牠背上的線團。',
     yarn: { part: 2, line: '工坊的針插上還留著師傅試縫的針腳，這段線就是從那裡拆下來的。' },
+  },
+  // H01 §18.13: a small workroom behind the left bank, through the curtain beside the spool stall.
+  // Optional only: the patcher's tape measure and the master's old pincushion. Nothing on the main
+  // line is here, and nothing here touches the cloth or the mechanisms.
+  backLayer: {
+    name: '後面的小工作間',
+    z: -1.15,
+    solids: [{ minX: -5.35, maxX: -2.45, top: TOP, bottom: -1.2, region: 'back', style: 'floor' }],
+    bounds: { minX: -5.1, maxX: -2.7 },
+    portal: { x: -3.35, y: TOP, reach: 0.32 },
+    zoom: 1.12,
+    room: { minX: -5.35, maxX: -2.45, height: 1.5 },
   },
   toggles: [
     {
@@ -158,6 +170,36 @@ export const patchShop: LevelData = {
       collect: 'shop-sewing-box',
       visual: 'curio',
       look: { shape: 'box', color: '#8e3423', z: -0.75 },
+    },
+    {
+      // Back layer (H01 §18.13): the patcher's errand. Left on the workroom bench.
+      id: 'backTape',
+      name: '補丁匠的捲尺',
+      label: '拿起檯子上的捲尺',
+      spot: { x: -4.55, y: TOP, radius: 0.35 },
+      missing: '',
+      doneText: '一卷布面捲尺，刻度停在一尺半。補丁匠量完最後一塊布，就把它忘在工作間了。',
+      optional: true,
+      curio: true,
+      collect: 'shop-tape',
+      visual: 'curio',
+      look: { shape: 'bead', color: '#e2c27a', z: -1.35 },
+      layer: 1,
+    },
+    {
+      // Back layer: something the master left (H01 §17.7 師傅的痕跡: the pincushion's two slanted pins).
+      id: 'backPincushion',
+      name: '師傅的舊針插',
+      label: '看看牆上的舊針插',
+      spot: { x: -3.0, y: TOP, radius: 0.32 },
+      missing: '',
+      doneText: '牆上的舊針插斜插著兩根針，交叉成一扇歪窗的形狀。背面縫著師傅的針腳，和你身上的紅線一樣。',
+      optional: true,
+      curio: true,
+      collect: 'shop-pincushion',
+      visual: 'curio',
+      look: { shape: 'button', color: '#a8352a', z: -1.4, glintY: 0.75 },
+      layer: 1,
     },
   ],
 };

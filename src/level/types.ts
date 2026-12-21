@@ -11,6 +11,8 @@ export interface Range {
 
 /** Where the player stands; guidance and win checks read it. */
 export type RegionTag =
+  // 2.5D back layer (H01 §18.13)
+  | 'back'
   | 'left'
   | 'right'
   | 'valley'
@@ -140,6 +142,12 @@ export interface LevelData {
     /** Level 4: the new station sign with one cell per collectible. */
     sign?: { x: number; y: number; z: number };
   };
+  /**
+   * 2.5D back layer (H01 §18.13): a separate strip of floor behind the play plane, entered with W/↑
+   * at `portal` and left with S/↓ from the same x. Its own solids and bounds; the cloth, eyelets,
+   * mechanisms and doors exist only in front. Only optional content lives there.
+   */
+  backLayer?: BackLayer;
   /** Residents with optional errands (H01 §17.7, §18.11). Data only; the view draws them. */
   residents?: Resident[];
   /** No cloth bridge in this level: the cloth and eyelets are neither drawn nor usable (level 5). */
@@ -438,6 +446,8 @@ export interface Toggle {
   adds?: Solid;
   /** Progress id recorded when done (patch board collectibles). */
   collect?: string;
+  /** 1: lives in the level's back layer (H01 §18.13); reachable only from there. */
+  layer?: 1;
   /** Toggle id that must be done first (an item the player carries). */
   needs?: string;
   /** Shown when F is pressed before `needs` is met. */
@@ -511,4 +521,18 @@ export interface Resident {
   /** After the errand: they walk here (x) and the change in `change` shows (H01 §18.11). */
   doneMoveTo?: number;
   change: { kind: 'flag' | 'workbench'; x: number; y: number; z: number };
+}
+
+export interface BackLayer {
+  name: string;
+  /** Depth of the walkable strip (the actor's z while there). */
+  z: number;
+  solids: Solid[];
+  bounds: { minX: number; maxX: number };
+  /** Where you step in (front, feet y) and out (back); `reach` in x. */
+  portal: { x: number; y: number; reach: number };
+  /** Camera zoom while there (1 = unchanged). */
+  zoom: number;
+  /** Greybox room: x range and height of its walls (the view draws it). */
+  room: { minX: number; maxX: number; height: number };
 }

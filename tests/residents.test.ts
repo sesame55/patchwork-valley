@@ -37,9 +37,9 @@ describe('residents: data', () => {
     expect(pocket.doneText).not.toContain('鈕扣');
   });
 
-  it('the patcher wants the thimble under the rack (shop-thimble)', () => {
-    expect(patcher.quest?.wants).toBe('shop-thimble');
-    expect(patchShop.toggles!.some((t) => t.collect === 'shop-thimble')).toBe(true);
+  it('the patcher wants the tape measure left in the back workroom (shop-tape, H01 §18.13)', () => {
+    expect(patcher.quest?.wants).toBe('shop-tape');
+    expect(patchShop.toggles!.find((t) => t.collect === 'shop-tape')?.layer).toBe(1);
   });
 
   it('every errand asks for a real exploration item, and ids are unique', () => {
@@ -75,7 +75,7 @@ describe('residents: errand states', () => {
   });
 
   it('found before ever talking: the first talk completes it', () => {
-    const t = talkTo(patcher, undefined, has(['shop-thimble']), false);
+    const t = talkTo(patcher, undefined, has(['shop-tape']), false);
     expect(t).toEqual({ line: patcher.lines.already, quest: 'done' });
   });
 
@@ -110,7 +110,7 @@ describe('residents in play', () => {
     expect(talk(g, 'valley-kid')).toBe(kid.lines.after);
     const g2 = new Game(patchShop);
     g2.quests = { 'shop-patcher': 'met' };
-    g2.known = new Set(['shop-thimble']);
+    g2.known = new Set(['shop-tape']);
     standBy(g2, g2.residentX(patcher), patcher.at.y);
     expect(talk(g2, 'shop-patcher')).toBe(patcher.lines.done);
     expect(g2.quests['shop-patcher']).toBe('done');

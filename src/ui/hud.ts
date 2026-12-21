@@ -148,10 +148,15 @@ export class Hud {
     const actor: Rect = { l: lo.x, r: hi.x, t: hi.y, b: lo.y };
     const pinU = $('pin-upper');
     const pinL = $('pin-lower');
-    const rects = [
-      placePin(pinU, this.view.eyeletScreen('upper'), actor),
-      placePin(pinL, this.view.eyeletScreen('lower'), actor),
-    ].filter((r): r is Rect => r !== null);
+    // In the back layer (H01 §18.13) the eyelets are out of reach: no labels.
+    const away = !!g.state.layer || !!g.state.layerMove;
+    pinU.classList.toggle('away', away);
+    pinL.classList.toggle('away', away);
+    const rects = away
+      ? []
+      : [placePin(pinU, this.view.eyeletScreen('upper'), actor), placePin(pinL, this.view.eyeletScreen('lower'), actor)].filter(
+          (r): r is Rect => r !== null,
+        );
 
     const guide = guidance(g);
     this.cues.update(guide);

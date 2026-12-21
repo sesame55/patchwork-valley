@@ -48,7 +48,7 @@ function winning(g: Game, id: string): boolean {
 export function capture(g: Game): Checkpoint | null {
   const s = g.state;
   const L = g.level;
-  if (s.won || s.climb || !g.settled) return null;
+  if (s.won || s.climb || s.layerMove || !g.settled) return null;
   if (Math.abs(s.sagVelocity) > 0.05) return null;
   if (Math.abs(s.reel.anim - s.reel.teeth) > 1e-3) return null;
   if (s.ferry.riding) return null;
