@@ -3,6 +3,7 @@ import { DOORS, DOOR_SETTLE, DoorSense, arrivalDoor, doorBlocked, doorsOf, place
 import { Game, type Input } from '../src/game/game';
 import { applyRepaired, capture, restore } from '../src/game/save';
 import { LEVELS } from '../src/level';
+import { raftDocked } from '../src/game/reel';
 
 /*
  * H01 §18.24 item 2: walking 02 ↔ 03 ↔ 04 through paired doors (01 ↔ 02 is in doors.test.ts).
@@ -38,12 +39,12 @@ function arrive(levelId: string, from: string | null, finished: Set<string>, che
 }
 
 describe('02 ↔ 03 ↔ 04 door table', () => {
-  it('the new doors pair up in both directions, and 04 has no door on to 05', () => {
+  it('the new doors pair up in both directions (04 → 05: see the 04 ↔ 05 block)', () => {
     expect(door('shop-east').to.door).toBe('lane-west');
     expect(door('lane-west').to.door).toBe('shop-east');
     expect(door('lane-east').to.door).toBe('plaza-west');
     expect(door('plaza-west').to.door).toBe('lane-east');
-    expect(doorsOf(PLAZA).map((d) => d.id)).toEqual(['plaza-west']);
+    expect(doorsOf(PLAZA).map((d) => d.id).sort()).toEqual(['plaza-east', 'plaza-west']);
     expect(doorsOf(SHOP).map((d) => d.id).sort()).toEqual(['shop-east', 'shop-west']);
     expect(doorsOf(LANE).map((d) => d.id).sort()).toEqual(['lane-east', 'lane-west']);
   });
@@ -145,7 +146,7 @@ describe('02 ↔ 03 ↔ 04: using the doors', () => {
     expect(g.residentStage(patcher)).toBe(stage);
     expect(g.quests[patcher.id]).toBe('done');
     // Standing in each new door zone: nothing of the level's own is in F's reach there.
-    for (const id of ['shop-east', 'lane-west', 'lane-east', 'plaza-west']) {
+    for (const id of ['shop-east', 'lane-west', 'lane-east', 'plaza-west', 'plaza-east', 'ferry-west']) {
       const d = door(id);
       const lv = new Game(LEVELS[d.level]);
       lv.afterReset = applyRepaired;
@@ -237,5 +238,90 @@ describe('02 ↔ 03 ↔ 04: walking the whole way on a revisit (no key but walki
   it('04: in from 03, the station deck is the way back', () => {
     const { g, sense } = arrive(PLAZA, 'lane-east', all);
     expect(walk(g, sense, 5, -1)?.id).toBe('plaza-west');
+  });
+});
+
+/* H01 §18.28: 04 ↔ 05 on foot, down the river steps (batch 15's film plays in main.ts). */
+const FERRY = 'return-ferry';
+
+describe('04 ↔ 05 door', () => {
+  it('pairs both ways; only the 04 side plays the river trip; 04 → 05 waits for 04’s win', () => {
+    expect(door('plaza-east').to.door).toBe('ferry-west');
+    expect(door('ferry-west').to.door).toBe('plaza-east');
+    expect(door('plaza-east').trip).toBe('river');
+    expect(door('ferry-west').trip).toBeUndefined();
+    expect(door('plaza-east').afterWin).toBe(true);
+    const g = new Game(LEVELS[PLAZA]);
+    expect(doorBlocked(g, door('plaza-east'), new Set([LANE]))).toBe('這段路還沒修通');
+    expect(doorBlocked(g, door('plaza-east'), new Set([LANE, PLAZA]))).toBe('先走完這一關');
+  });
+
+  it('no crossing into chapter 2 before 04 is finished, whatever ?from says', () => {
+    expect(arrivalDoor(FERRY, 'plaza-east', new Set([SHOP, LANE]))).toBeUndefined();
+    expect(arrivalDoor(PLAZA, 'ferry-west', new Set([SHOP, LANE]))).toBeUndefined();
+    expect(arrivalDoor(FERRY, 'lane-east', new Set([LANE, PLAZA]))).toBeUndefined();
+    expect(arrivalDoor(FERRY, 'plaza-east', new Set([PLAZA]))?.id).toBe('ferry-west');
+    expect(arrivalDoor(PLAZA, 'ferry-west', new Set([PLAZA]))?.id).toBe('plaza-east');
+  });
+
+  it('05 arrival stands on the bank wherever the raft is, finished or not', () => {
+    const F = LEVELS[FERRY].ferry!;
+    for (const fin of [[PLAZA], [PLAZA, FERRY]])
+      for (const x of F.xs) {
+        const { g, door: d } = arrive(FERRY, 'plaza-east', new Set(fin));
+        expect(d?.id).toBe('ferry-west');
+        Object.assign(g.state.ferry, { raftX: x, target: x });
+        for (let i = 0; i < 240; i++) g.update(DT, { move: 0, jump: false });
+        expect(g.state.player.grounded).toBe(true);
+        expect(g.state.player.y).toBeCloseTo(d!.arrive.y, 5);
+        expect(g.state.player.x).toBeCloseTo(d!.arrive.x, 5);
+        expect(g.state.won).toBe(fin.includes(FERRY));
+      }
+  });
+
+  it('04 from 05: dock arrival, the handover is not played back, nothing received twice', () => {
+    const fin = new Set([SHOP, LANE, PLAZA]);
+    const { g, sense } = arrive(PLAZA, 'ferry-west', fin);
+    expect(g.state.won && g.state.delivered).toBe(true);
+    const before = { ...g.state.toggles };
+    expect(walk(g, sense, DOOR_SETTLE + 1.5, 0)).toBeUndefined();
+    expect(walk(g, sense, 1, -1)).toBeUndefined(); // walking into the plaza, away from the door
+    expect(g.state.toggles).toEqual(before);
+    expect(g.state.cart).toBe(1);
+    expect(g.interactions().some((i) => i.toggle === 'receive' && i.ready)).toBe(false);
+  });
+
+  it('05 unfinished, reached on foot: the raft can still be recalled with the bell', () => {
+    const F = LEVELS[FERRY].ferry!;
+    const { g } = arrive(FERRY, 'plaza-east', new Set([PLAZA]));
+    Object.assign(g.state.ferry, { basket: 'raft', raftX: F.xs[0], target: F.xs[0] });
+    expect(raftDocked(g, 'far')).toBe(true);
+    Object.assign(g.state.player, { x: F.bell.x, y: F.bell.y, vx: 0 });
+    g.update(DT, { move: 0, jump: false });
+    const bell = g.interactions().find((i) => i.id === 'bell');
+    expect(bell?.ready).toBe(true);
+    g.setFocus(bell);
+    expect(g.interact()).toBe(true);
+    for (let i = 0; i < Math.round((F.rideSeconds + 0.5) / DT); i++) g.update(DT, { move: 0, jump: false });
+    expect(raftDocked(g, 'near')).toBe(true);
+  });
+
+  it('three round trips 04 ↔ 05 (both finished), and the whole of 04 on foot', () => {
+    const fin = new Set(['old-sheet-valley', SHOP, LANE, PLAZA, FERRY]);
+    let at = PLAZA;
+    let via = 'ferry-west';
+    for (let i = 0; i < 6; i++) {
+      const { g, door: d, sense } = arrive(at, via, fin);
+      const out = walk(g, sense, 8, d!.dir);
+      expect(out, `${at} trip ${i}`).toBeDefined();
+      expect(g.state.won).toBe(true);
+      via = out!.id;
+      at = out!.to.level;
+    }
+    // 03 → 04 station → bridge → safe deck → dock → hut door, and back the same way.
+    const a = arrive(PLAZA, 'lane-east', fin);
+    expect(walk(a.g, a.sense, 25, 1)?.id, `stopped at x=${a.g.state.player.x.toFixed(2)}`).toBe('plaza-east');
+    const b = arrive(PLAZA, 'ferry-west', fin);
+    expect(walk(b.g, b.sense, 25, -1)?.id, `stopped at x=${b.g.state.player.x.toFixed(2)}`).toBe('plaza-west');
   });
 });

@@ -3,8 +3,8 @@ import type { Game } from './game';
 /**
  * Walking between neighbouring levels (H01 §18.2 保留橫向操作，讓路可以走回去). One level is loaded at a
  * time; a door at a level's edge leads to the paired door of the next level, which places the actor
- * on safe ground beside it, facing away from it. 01↔02↔03↔04 (H01 §18.24); 04→05 waits for batch 15's
- * own crossing, and the back layers (02 workroom, 04 lane) are not doors.
+ * on safe ground beside it, facing away from it. 01↔02↔03↔04↔05 (H01 §18.24, §18.28): 04→05 plays
+ * batch 15's river steps on the way (`trip`); the back layers (02 workroom, 04 lane) are not doors.
  *
  * The table is its own list (never derived from X or nextLevel). Each door names where it is, which
  * finished level opened that stretch of road, and where you stand when you come in through it.
@@ -32,6 +32,11 @@ export interface DoorDef {
   afterWin?: boolean;
   /** Anchor of the sign over the door. */
   sign: { x: number; y: number };
+  /**
+   * A crossing with its own film on the way (main.ts): 'river' plays batch 15's river steps (H01 §18.27),
+   * full the first time, short on a revisit, instead of the plain walk-out alone.
+   */
+  trip?: 'river';
 }
 
 export const DOORS: DoorDef[] = [
@@ -115,6 +120,36 @@ export const DOORS: DoorDef[] = [
     label: '回 03 雙層曬布巷',
     opensWhen: 'laundry-lane',
     sign: { x: -5.75, y: 3.35 },
+  },
+  {
+    // 04 收件台: through the hut door on the dock (the old sign there points down to the ferry), down
+    // the river steps to the far side of the quilt. Clear of the old sign's reach (5.15–5.65).
+    id: 'plaza-east',
+    level: 'patchwork-plaza',
+    dir: 1,
+    zone: { minX: 5.7, maxX: 5.95, y: 3.2 },
+    to: { level: 'return-ferry', door: 'ferry-west' },
+    // On the dock, right of the receiving spot (4.75), short of the old sign.
+    arrive: { x: 5.05, y: 3.2 },
+    label: '往 05 回線渡口（河階）',
+    opensWhen: 'patchwork-plaza',
+    afterWin: true,
+    sign: { x: 5.8, y: 4.35 },
+    trip: 'river',
+  },
+  {
+    // 05 left bank, its far end: back up the river steps to the plaza's dock.
+    id: 'ferry-west',
+    level: 'return-ferry',
+    dir: -1,
+    zone: { minX: -5.5, maxX: -5.15, y: 2 },
+    to: { level: 'patchwork-plaza', door: 'plaza-east' },
+    // The usual spawn, on solid bank: clear of the foot pad and check (−4.9…−3.8), the raft never
+    // reaches it, so it holds wherever the raft is.
+    arrive: { x: -3, y: 2 },
+    label: '回 04 百衲布廣場（河階）',
+    opensWhen: 'patchwork-plaza',
+    sign: { x: -5.3, y: 3.05 },
   },
 ];
 

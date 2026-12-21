@@ -119,7 +119,10 @@ export function riverTrip(hero: GLTF|null, short: boolean, go:()=>void) {
     if(!e.repeat && ['Escape','Enter',' '].includes(e.key))finish();
   }
   window.addEventListener('keydown',key,true);
-  root.addEventListener('click',finish);
+  // A double click on 「跟著布籃走」 lands its second click here: clicks count as a skip only after
+  // 0.4 s, so the film is never skipped by the click that started it (H01 §18.28). Keys skip at once.
+  const opened=performance.now();
+  root.addEventListener('click',()=>{if(performance.now()-opened>400)finish()});
   skip.focus();
   timer=window.setTimeout(finish,short?800:3500);
   if(short){root.classList.add('short');return}

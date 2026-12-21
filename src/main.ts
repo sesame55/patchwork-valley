@@ -264,7 +264,14 @@ async function start() {
     jump = false;
     view.doorOut(d.dir, () => {
       const to = levelUrl(target, location.search);
-      location.assign(to + (to.includes('?') ? '&' : '?') + 'from=' + encodeURIComponent(d.id));
+      const go = () => location.assign(to + (to.includes('?') ? '&' : '?') + 'from=' + encodeURIComponent(d.id));
+      // 04 → 05 on foot (H01 §18.28): the same river steps as 「跟著布籃走」, full the first time (this
+      // visit finished 04), short on a revisit; the game stays paused under it and leaves once.
+      if (d.trip === 'river') {
+        if (onRiver) return;
+        onRiver = true;
+        riverTrip(assets.character, game.finishedBefore, go);
+      } else go();
     });
   };
 

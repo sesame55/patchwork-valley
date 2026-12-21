@@ -216,7 +216,8 @@ export const patchworkPlaza: LevelData = {
       id: 'oldSign',
       name: '小屋門邊的舊站牌',
       label: '看看門邊的舊站牌',
-      spot: { x: 5.5, y: UPPER_TOP, radius: 0.3 },
+      // Narrowed (was 5.5 ± 0.3) to stay clear of the hut door to 05 (5.7…5.95, H01 §18.28).
+      spot: { x: 5.4, y: UPPER_TOP, radius: 0.25 },
       needs: 'station',
       waitHint: '小屋門口太暗了',
       missing: '收件台小屋的門口黑黑的，好像靠著一塊板子。先把收件台的燈點亮。',
