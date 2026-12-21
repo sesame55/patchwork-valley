@@ -1,3 +1,4 @@
+import { mountFold } from './fold16';
 import * as THREE from 'three';
 import type { LevelData } from '../level/types';
 import type { SceneryHandles } from './placeholders';
@@ -127,6 +128,7 @@ interface Binding {
 }
 
 export class ModelBinding {
+  private readonly animateFold?: () => void;
   private readonly bindings: Binding[] = [];
   /** station_lamp: the model's glowing materials and the placeholder lamp they mirror. */
   private lamp: { mats: THREE.MeshStandardMaterial[]; from: THREE.MeshStandardMaterial } | null = null;
@@ -134,6 +136,7 @@ export class ModelBinding {
   readonly bound: string[] = [];
 
   constructor(props: THREE.Object3D, handles: SceneryHandles, level: LevelData) {
+    if (level.cover) this.animateFold = mountFold(props, level.id, level.cover.openAngle);
     props.traverse((node) => {
       let entry = BINDINGS[node.name];
       // Level 2 on: any `curio_<toggle id>` node of a 'curio' find shows until it is taken.
@@ -199,6 +202,7 @@ export class ModelBinding {
         node.scale.set(n.scale.x * from.scale.x, n.scale.y * from.scale.y, n.scale.z * from.scale.z);
       if (modes.includes('v')) node.visible = from.visible;
     }
+    this.animateFold?.();
     if (this.lamp) for (const m of this.lamp.mats) m.emissiveIntensity = this.lamp.from.emissiveIntensity;
   }
 }

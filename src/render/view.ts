@@ -1,3 +1,4 @@
+import { startJob } from './work17';
 import { makeQuiltFold } from './quiltFold';
 import { attachFinale } from './finale';
 import * as THREE from 'three';
@@ -140,6 +141,7 @@ export class GameView {
   private readonly socketPos = new THREE.Vector3();
   /** Levels 2–4: Codex's mechanism models following the placeholder parts. */
   private propsRoot?: THREE.Object3D;
+  private readonly job17?: ReturnType<typeof startJob>;
   private patcherMixer?: THREE.AnimationMixer;
   /** Levels 5–6 props: handle_tug (0.45 s, reel_handle only) played once per tooth pulled (H01 §15.11 I). */
   private propsMixer?: THREE.AnimationMixer;
@@ -255,6 +257,7 @@ export class GameView {
     fill.position.set(2, 1, 7);
     this.scene.add(fill);
 
+    this.job17 = startJob(this.scene, level.id);
     this.scenery = buildScenery(level);
     this.scene.add(this.scenery.root);
 
@@ -725,6 +728,7 @@ export class GameView {
     }
     // After the actor pose is final, so the body line leaves from this frame's socket.
     this.finale?.(game, this.endT);
+    this.job17?.(game, dt);
     this.drawBodyLine(game, dt);
     this.drawTensionLine(game);
 
