@@ -161,6 +161,11 @@ export class GameView {
   /** Seconds since befriended this run, and where it is while it follows the actor. */
   private followT = 0;
   private follow = { x: 0, y: 0, facing: 1 };
+  /**
+   * The following mouse's hop to another level (a ledge, the bridge, across a gap): an arc from
+   * `from` to `to` over `dur` seconds. It never walks where there is no ground under it.
+   */
+  private followHop: { from: { x: number; y: number }; to: { x: number; y: number }; t: number; dur: number } | null = null;
   private patcherMotion = '';
   private lowRim?: THREE.MeshStandardMaterial;
   private binding: ModelBinding | null = null;
@@ -1160,23 +1165,13 @@ export class GameView {
     }
     // 線團鼠 (H01 §15.5): after a moment of joy it follows the actor, a step behind, hopping.
     if (!c.found) this.followT = 0;
-    else if (this.followT === 0) this.follow = { x: m.position.x, y: C.spots[c.at].y, facing: 1 };
+    else if (this.followT === 0) {
+      this.follow = { x: m.position.x, y: C.spots[c.at].y, facing: 1 };
+      this.followHop = null;
+    }
     if (c.found) this.followT += dt;
     const following = c.found && this.followT > FOLLOW_DELAY;
-    let moving = false;
-    if (following) {
-      const f = this.follow;
-      const tx = p.x - p.facing * 0.5;
-      if (p.grounded) f.y = p.y;
-      const dx = tx - f.x;
-      // Far behind (a ladder, a long fall): catch up at once rather than crossing the air.
-      if (Math.abs(dx) > 4 || Math.abs(m.position.y - f.y) > 2.5) f.x = tx;
-      else if (Math.abs(dx) > 0.06) {
-        f.x += Math.sign(dx) * Math.min(Math.abs(dx), FOLLOW_SPEED * dt);
-        f.facing = dx > 0 ? 1 : -1;
-        moving = true;
-      }
-    }
+    const moving = following ? this.stepFollow(game, dt) : false;
 
     // Model clips (H03 §04.13): hop while running, happy once befriended, idle otherwise. The run
     // arc, facing and happy bounce stay here (copied onto the model by the binding), not in the clips.
@@ -1201,8 +1196,15 @@ export class GameView {
     if (c.found && !following) m.position.y = b.y + Math.abs(Math.sin(time * 4)) * 0.06;
     if (following) {
       const f = this.follow;
-      m.position.x = f.x;
-      m.position.y = lerp(m.position.y, f.y, Math.min(1, dt * 12)) + (moving ? Math.abs(Math.sin(time * 9)) * 0.08 : 0);
+      const h = this.followHop;
+      if (h) {
+        const u = Math.min(1, h.t / h.dur);
+        m.position.x = lerp(h.from.x, h.to.x, u);
+        m.position.y = lerp(h.from.y, h.to.y, u) + Math.sin(Math.PI * u) * (0.35 + 0.3 * Math.abs(h.to.y - h.from.y));
+      } else {
+        m.position.x = f.x;
+        m.position.y = f.y + (moving ? Math.abs(Math.sin(time * 9)) * 0.08 : 0);
+      }
       m.rotation.y = f.facing > 0 ? 0 : Math.PI;
     }
     if (this.companionRoot) {
@@ -1211,6 +1213,69 @@ export class GameView {
     }
     this.animateCritterTrail(game, m);
     this.animateYarn(game, dt);
+  }
+
+  /**
+   * The befriended mouse follows a step behind the actor, on real ground only (H01 §15.5): it walks
+   * along its own level, and hops in an arc when the actor is on another level (a ledge, the bridge)
+   * or when the next step has no ground under it (a gap). Returns whether it is moving (hop clip).
+   */
+  private stepFollow(game: Game, dt: number): boolean {
+    const s = game.state;
+    const p = s.player;
+    const f = this.follow;
+    const h = this.followHop;
+    if (h) {
+      h.t += dt;
+      f.facing = h.to.x >= h.from.x ? 1 : -1;
+      if (h.t >= h.dur) {
+        f.x = h.to.x;
+        f.y = h.to.y;
+        this.followHop = null;
+      }
+      return true;
+    }
+    // In the back room (level 2) or mid-air the mouse waits where it is.
+    if (s.layer) return false;
+    // Nearest walkable height to `y` at `x`, within `tol`.
+    const near = (x: number, y: number, tol: number) => {
+      let best: number | null = null;
+      for (const top of game.surfacesAt(x)) if (Math.abs(top - y) <= tol && (best === null || Math.abs(top - y) < Math.abs(best - y))) best = top;
+      return best;
+    };
+    // Stay on the surface it stands on (the bridge sags and springs).
+    const here = near(f.x, f.y, 0.3);
+    if (here !== null) f.y = here;
+    if (!p.grounded) return false;
+    // A step behind the actor, if there is ground there at the actor's height; else at the actor.
+    let tx = p.x - p.facing * 0.5;
+    let ty = near(tx, p.y, 0.15);
+    if (ty === null) {
+      tx = p.x;
+      ty = p.y;
+    }
+    const dx = tx - f.x;
+    // Far behind (a ladder, a long fall, a reset): catch up at once.
+    if (Math.abs(dx) > 4 || Math.abs(ty - f.y) > 2.5 || here === null) {
+      f.x = tx;
+      f.y = ty;
+      return false;
+    }
+    const hop = (x: number, y: number) => {
+      this.followHop = { from: { x: f.x, y: f.y }, to: { x, y }, t: 0, dur: 0.4 + 0.12 * Math.abs(y - f.y) };
+      return true;
+    };
+    // The actor is on another level: hop up or down to them.
+    if (Math.abs(ty - f.y) > 0.15) return hop(tx, ty);
+    if (Math.abs(dx) <= 0.06) return false;
+    const nx = f.x + Math.sign(dx) * Math.min(Math.abs(dx), FOLLOW_SPEED * dt);
+    const ny = near(nx, f.y, 0.15);
+    f.facing = dx > 0 ? 1 : -1;
+    // No ground for the next step (a gap at the same height): hop across to the target.
+    if (ny === null) return hop(tx, ty);
+    f.x = nx;
+    f.y = ny;
+    return true;
   }
 
   /**
