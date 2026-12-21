@@ -1,3 +1,4 @@
+import { warmRiver, riverTrip } from './render/riverFold';
 import { mountGate } from './render/gates';
 import { Game } from './game/game';
 import { TENSION_STEP } from './game/game';
@@ -187,18 +188,26 @@ async function start() {
   resize();
 
   const next = nextLevel(level);
+  const river = level.id === 'patchwork-plaza' && next?.id === 'return-ferry';
+  let onRiver = false;
+  if (river) window.addEventListener("pageshow", e => { if (e.persisted) onRiver = false; });
   const nextButton = document.getElementById('next-level') as HTMLButtonElement;
   if (next) {
     nextButton.hidden = false;
     // H01 §11: chapter 1 ends at the plaza; the basket leads into chapter 2.
     nextButton.textContent = level.delivery ? `跟著布籃走：${next.name}` : `前往下一關：${next.name}`;
-    // H01 §15.6: the route stitches on to the next station on the map (≈1.5 s, any key or click skips).
+    // H01 §18.27: follow the basket at the chapter boundary, otherwise stitch the map.
     nextButton.addEventListener('click', () => {
       book.toggle(false);
-      city.travel(next, () => {
+      const navigate = () => {
         const to = levelUrl(next, location.search);
         location.assign(to + (to.includes('?') ? '&' : '?') + 'enter');
-      });
+      };
+      if (river) {
+        if (onRiver) return;
+        onRiver = true;
+        riverTrip(assets.character, game.finishedBefore, navigate);
+      } else city.travel(next, navigate);
     });
     if (level.delivery) {
       const first = LEVEL_ORDER[0];
@@ -474,6 +483,8 @@ async function start() {
   /** Level 8: the map's last stitch (08 → 01) has been shown for this win. */
   let loopShown = false;
   const frame = (now: number) => {
+    if (onRiver) { requestAnimationFrame(frame); return; }
+    if (river && game.state.won && !game.finishedBefore) warmRiver();
     const real = last ? (now - last) / 1000 : 0;
     const dt = Math.min(MAX_FRAME, real);
     last = now;
