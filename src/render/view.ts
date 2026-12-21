@@ -413,7 +413,8 @@ export class GameView {
     this.scene.add(this.thread);
     if (level.backLayer) {
       this.back = new BackLayerView(level.backLayer, room => {
-        for (const id of ['backTape', 'backPincushion']) {
+        // Back-layer finds take the model's curio_<id> node when it has one (02 workroom, 04 lane).
+        for (const id of (level.toggles ?? []).filter((t) => t.layer).map((t) => t.id)) {
           const parts = this.scenery.toggles[id];
           const item = room.getObjectByName('curio_' + id);
           if (!parts || !item) continue;

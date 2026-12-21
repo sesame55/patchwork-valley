@@ -540,4 +540,15 @@ export interface BackLayer {
   zoom: number;
   /** Greybox room: x range and height of its walls (the view draws it). */
   room: { minX: number; maxX: number; height: number };
+  /** What the greybox is: 'room' (level 2's workroom, default) or 'lane' (level 4's boardwalk by the cart track). */
+  kind?: 'room' | 'lane';
+  /** What the front is called from the back (F target, step-out line). Default 工坊前面. */
+  front?: string;
+  /** Said when a front mechanism is tried from the back. Default BACK_BLOCKED (the workroom's). */
+  blocked?: string;
+  /**
+   * Codex's model under public/assets/models/ replacing the greybox (node `back_room`, or `back_lane` for
+   * a lane). Default shop_back.glb for a room; a lane keeps its greybox until one is set (H05 §13).
+   */
+  model?: string;
 }

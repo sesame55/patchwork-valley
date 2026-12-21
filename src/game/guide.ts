@@ -51,7 +51,7 @@ export function guidance(game: Game): Guidance {
     return {
       ...g,
       title: `（可選）${BL.name}`,
-      text: `這裡只放可選的東西，主線都在前面。看完按 S（或 ↓）回到工坊前面，繼續「${g.title}」。`,
+      text: `這裡只放可選的東西，主線都在前面。看完按 S（或 ↓）回到${BL.front ?? '工坊前面'}，繼續「${g.title}」。`,
       hint: interactionHint(game),
     };
   }

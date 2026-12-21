@@ -453,7 +453,7 @@ export class Game {
   /** In (or stepping to) the back layer: the bridge and mechanisms are out of reach; says so. */
   private awayFromPlane(): boolean {
     if (!this.state.layer && !this.state.layerMove) return false;
-    this.say(BACK_BLOCKED);
+    this.say(this.level.backLayer?.blocked ?? BACK_BLOCKED);
     return true;
   }
 
@@ -492,7 +492,7 @@ export class Game {
     const p = s.player;
     p.vx = 0;
     p.x = B.portal.x;
-    this.say(dir === 1 ? `走進${B.name}。按 S（或 ↓）回到前面。` : '回到工坊前面。');
+    this.say(dir === 1 ? `走進${B.name}。按 S（或 ↓）回到前面。` : `回到${B.front ?? '工坊前面'}。`);
     return true;
   }
 
@@ -789,7 +789,7 @@ export class Game {
       const why = this.layerBlocked();
       out.push({
         id: 'layer', kind: 'entrance', key: inBack ? 'out' : 'in',
-        name: inBack ? '工坊前面' : BL.name, at: { x: BL.portal.x, y: BL.portal.y },
+        name: inBack ? (BL.front ?? '工坊前面') : BL.name, at: { x: BL.portal.x, y: BL.portal.y },
         label: inBack ? '回到前面（S／↓）' : '走進去（W／↑）', ready: !why, reason: why,
         distance: Math.abs(p.x - BL.portal.x),
       });

@@ -6,7 +6,8 @@ import type { BackLayer } from '../level/types';
 /**
  * The 2.5D back layer in the scene (H01 §18.13), greybox: a small room behind the play plane, how
  * deep the actor is (0 front … 1 back), and fading whatever in front would hide them there.
- * Reads the game only. Codex's model replaces the room through the node `back_room` (H01 §18.13).
+ * Reads the game only. Codex's model replaces the room through the node `back_room` (H01 §18.13),
+ * or level 4's lane through `back_lane` once `BackLayer.model` names its file (H05 §13).
  */
 const std = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
 const smooth = (u: number) => u * u * (3 - 2 * u);
@@ -62,6 +63,44 @@ function buildRoom(B: BackLayer): THREE.Group {
   return g;
 }
 
+/**
+ * Level 4's lane (H05 §13), greybox: a plank walk along the cart track, a few lamp posts between it and
+ * the track (the space under the station is dark), and the arch you came through. No back wall: the
+ * track and the cart stay in sight behind it.
+ */
+function buildLane(B: BackLayer): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'back_lane';
+  const { minX, maxX } = B.room;
+  const y = B.portal.y;
+  const z = B.z;
+  const plank = std('#a3774c');
+  const seam = std('#6b4a2e');
+  const walk = new THREE.Mesh(new THREE.BoxGeometry(maxX - minX, 0.04, 0.42), plank);
+  walk.position.set((minX + maxX) / 2, y - 0.01, z);
+  g.add(walk);
+  // Board seams across the walk, so it reads as planks laid one by one.
+  for (let x = minX + 0.3; x < maxX - 0.1; x += 0.3) {
+    const s = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.045, 0.42), seam);
+    s.position.set(x, y - 0.005, z);
+    g.add(s);
+  }
+  // Lamp posts on the track side, every ~2: warm emissive heads, no extra light.
+  const head = new THREE.MeshStandardMaterial({ color: '#ffe2a0', emissive: '#ffcf79', emissiveIntensity: 0.9 });
+  for (let x = minX + 0.5; x < maxX; x += 2.1) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.9, 8), std('#6b4426'));
+    post.position.set(x, y + 0.45, z - 0.24);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), head);
+    lamp.position.set(x, y + 0.93, z - 0.24);
+    g.add(post, lamp);
+  }
+  // The way in: a framed gap at the portal, between the front floor and the walk.
+  const frame = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.02, 6, 24, Math.PI), std('#b98a52'));
+  frame.position.set(B.portal.x, y + 0.6, z + 0.3);
+  g.add(frame);
+  return g;
+}
+
 interface Faded {
   mesh: THREE.Mesh;
   own: THREE.Material | THREE.Material[];
@@ -74,9 +113,13 @@ export class BackLayerView {
   private shown = 0;
 
   constructor(private readonly B: BackLayer, onRoom: (room: THREE.Object3D) => void) {
-    this.root = buildRoom(B);
-    new GLTFLoader().load(import.meta.env.BASE_URL + 'assets/models/shop_back.glb', ({scene}) => {
-      const room = scene.getObjectByName('back_room');
+    const lane = B.kind === 'lane';
+    this.root = lane ? buildLane(B) : buildRoom(B);
+    // A lane keeps its greybox until Codex's file is set in the level data (H05 §13).
+    const file = B.model ?? (lane ? null : 'shop_back.glb');
+    if (!file) return;
+    new GLTFLoader().load(import.meta.env.BASE_URL + 'assets/models/' + file, ({scene}) => {
+      const room = scene.getObjectByName(lane ? 'back_lane' : 'back_room');
       if (!room) return;
       room.position.set((B.room.minX + B.room.maxX) / 2, B.portal.y, B.z);
       room.traverse(o => { if (o instanceof THREE.Mesh) o.receiveShadow = true; });
@@ -84,7 +127,7 @@ export class BackLayerView {
       this.root.name = 'room_mount';
       this.root.add(room);
       onRoom(room);
-    }, undefined, e => console.warn('shop_back', e));
+    }, undefined, e => console.warn(file, e));
   }
 
   /** How far into the back the actor is: 0 front, 1 back, eased while stepping. */
@@ -131,6 +174,8 @@ export class BackLayerView {
       if (!mesh.isMesh || skip.has(o) || !o.visible) return;
       box.setFromObject(mesh);
       if (box.isEmpty() || box.max.z < this.B.z - 0.31 || !box.intersectsBox(area)) return;
+      // A lane has no back wall: the track, cart and rack behind it (or level with it) stay solid.
+      if (this.B.kind === 'lane' && box.max.z < this.B.z + 0.35) return;
       const copy = (m: THREE.Material) => {
         const c = m.clone();
         c.userData.baseOpacity = m.transparent ? m.opacity : 1;

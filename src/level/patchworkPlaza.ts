@@ -10,6 +10,10 @@ import type { LevelData, Solid } from './types';
  *   Up top: 安全平臺 (safe: upper eyelet, check latch, 廣場掛布 hanging down over the yard)
  *   → 收件台 (dock: lamp, basket).
  *
+ * Behind the low floor (H05 §13): W at the foot of the stairs steps onto the plank walk along the cart
+ * track, which runs left under the station to where the cart waits. Optional only; it stops short of
+ * the trench, so it never gets around the board.
+ *
  * The cart rides a rear lane behind the play plane. It sets off once the 送貨架 is latched up,
  * the 廣場掛布 is flipped, the 承托板 is laid and the 收件台 is lit, in any order, and only once.
  * The basket then rises to the dock; F there receives it and ends the level.
@@ -132,6 +136,22 @@ export const patchworkPlaza: LevelData = {
     doneText: '線團鼠趴在空地上，豎起耳朵聽溝壁後面的水聲，腳邊的一段線一直往河那邊延伸。你把它捲回牠背上的線團。',
     yarn: { part: 4, line: '廣場的老裁縫說，師傅每天傍晚都從這裡經過，往河邊走。' },
   },
+  // H05 §13 (option A): the plank walk beside the cart track, reached from the low floor past the foot
+  // of the stairs. It runs left under the station (shut off from the front by the stairs) to the cart's
+  // stop, and ends at 0.6, short of the trench (0.8): no way round the board. One find there.
+  backLayer: {
+    name: '軌道邊的木板道',
+    kind: 'lane',
+    front: '廣場前面',
+    blocked: '在軌道邊的木板道上碰不到布橋和機關。按 S（或 ↓）回到前面。',
+    z: -1.1,
+    solids: [{ minX: -5.6, maxX: 0.7, top: LOW_TOP, bottom: -1.2, region: 'back', style: 'floor' }],
+    bounds: { minX: -5.3, maxX: 0.55 },
+    portal: { x: 0.25, y: LOW_TOP, reach: 0.3 },
+    zoom: 1.1,
+    // Height kept under the station deck (bottom 2.0), so the deck and the patcher above never fade.
+    room: { minX: -5.6, maxX: 0.7, height: 1.15 },
+  },
   toggles: [
     {
       id: 'board',
@@ -206,6 +226,22 @@ export const patchworkPlaza: LevelData = {
       visual: 'curio',
       // The model has no lettering (H05 §11.4): the words are drawn by the program above the arrow.
       look: { shape: 'card', color: '#d9c7a3', z: -0.75, label: '往襯裡．渡口' },
+    },
+    {
+      // Back layer (H05 §13): under the station, at the cart's stop. A trace of the master (H01 §17.7):
+      // the tally he kept of evenings walked to the river, stopped halfway, and the crossed-pins window.
+      id: 'laneChalk',
+      name: '枕木上的粉筆記號',
+      label: '看看枕木上的粉筆記號',
+      spot: { x: -4.75, y: LOW_TOP, radius: 0.35 },
+      missing: '',
+      doneText: '小車停靠處的枕木上，有人用粉筆畫了一排「正」字，畫到一半就停了。最後一筆旁邊畫著兩根交叉的針，像一扇歪窗，箭頭指向河那邊。',
+      optional: true,
+      curio: true,
+      collect: 'plaza-lane-chalk',
+      visual: 'curio',
+      look: { shape: 'card', color: '#ece4cf', z: -1.32, glintY: 0.35 },
+      layer: 1,
     },
   ],
   patcher: {
