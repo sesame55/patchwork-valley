@@ -41,7 +41,8 @@ export const patchShop: LevelData = {
     maxX: 2.04,
     bottomY: 0.3,
     z: 0.55,
-    openAngle: 2.45,
+    // ≈166°: nearly upright once open (was 2.45, which slanted back through the actor, §16 item 16).
+    openAngle: 2.9,
     triggers: [
       // Upper: the cover's pull cord ends at a toggle on the platform.
       { minX: 3.4, maxX: 4.2, y: TOP },

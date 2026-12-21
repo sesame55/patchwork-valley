@@ -50,7 +50,7 @@ const BINDINGS: Record<string, [Pick, Modes]> = {
   icon_window: [(h) => h.sorterIcons?.window, 'v'],
   sort_basket: [(h) => h.sorterBasket, 'pv'],
   sort_sign: [toggleBy('ticket', 'main'), 'r'],
-  flap: [(h) => h.flapPivot, 'r'],
+  flap: [(h) => h.flapPivot, 'rp'],
   latch_ring: [(h) => h.latchRing, 'pr'],
   door_panel: [(h) => h.doorPanel, 's'],
   back_door_roll: [(h) => h.doorRoll, 'sv'],
@@ -58,7 +58,7 @@ const BINDINGS: Record<string, [Pick, Modes]> = {
   rack_spool: [(h) => h.patcherSpool, 'v'],
   patcher: [(h) => h.patcher, 'pr'],
   // 補丁工坊
-  cover: [(h) => h.flapPivot, 'r'],
+  cover: [(h) => h.flapPivot, 'rp'],
   cover_toggle: [(h) => h.coverCords[0], 'v'],
   aux_rope: [(h) => h.coverCords[1], 'v'],
   door_bar: [(h) => h.doorBar, 'p'],
@@ -75,7 +75,7 @@ const BINDINGS: Record<string, [Pick, Modes]> = {
   seat_clip_new: [toggleBy('seat', 'extra'), 'v'],
   patterned_cloth: [toggleBy('seat', 'main'), 'prs'],
   // 百衲布廣場
-  plaza_cloth: [(h) => h.flapPivot, 'r'],
+  plaza_cloth: [(h) => h.flapPivot, 'rp'],
   plaza_cloth_toggle: [(h) => h.coverCords[0], 'v'],
   support_board: [toggleBy('board', 'main'), 'r'],
   board_pull: [toggleBy('board', 'extra'), 'v'],

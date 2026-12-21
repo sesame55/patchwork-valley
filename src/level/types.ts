@@ -96,6 +96,11 @@ export interface LevelData {
     z: number;
     /** Angle (radians, around X) once flipped up. */
     openAngle: number;
+    /**
+     * Depth the hinge slides back to while flipping (default −0.3): the open cloth stands up behind
+     * the play plane instead of slanting through the actor standing under it (H01 §16 item 16).
+     */
+    openZ?: number;
     /** Where it can be flipped from. */
     triggers: Zone[];
     /** Optional pull handle drawn on a trigger (level 2: cord along the platform, valley rope). */

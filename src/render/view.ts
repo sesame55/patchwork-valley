@@ -589,7 +589,11 @@ export class GameView {
 
     // Cover, latch, door, workshop props.
     const sc = this.scenery;
-    if (L.cover) sc.flapPivot.rotation.x = L.cover.openAngle * s.flap;
+    if (L.cover) {
+      // Flip up and slide back: open, the cloth stands behind the actor, not through them.
+      sc.flapPivot.rotation.x = L.cover.openAngle * s.flap;
+      sc.flapPivot.position.z = lerp(L.cover.z, L.cover.openZ ?? -0.3, smooth(0, 0.6, s.flap));
+    }
     for (const c of sc.coverCords) c.visible = !s.flipped;
     if (sc.latchRing) {
       sc.latchRing.position.y = lerp(sc.latchRing.position.y, s.unlocked ? 0.75 : 0.42, k(5));
