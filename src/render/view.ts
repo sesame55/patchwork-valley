@@ -1,3 +1,5 @@
+import { makeQuiltFold } from './quiltFold';
+import { attachFinale } from './finale';
 import * as THREE from 'three';
 import { lerp, pointAt } from '../game/cloth';
 import type { Game } from '../game/game';
@@ -189,6 +191,8 @@ export class GameView {
   private readonly lookAt = LOOK_AT.clone();
   private zoom = 1;
   /** Seconds since the level-4 ending began (−1: not running). */
+  private fold?: ReturnType<typeof makeQuiltFold>;
+  private finale: ReturnType<typeof attachFinale>;
   private endT = -1;
   /** The ending was skipped (level 8: no map loop afterwards). */
   endingSkipped = false;
@@ -258,6 +262,7 @@ export class GameView {
       // All levels: static set + mechanism models; placeholders stay as hidden animation drivers.
       const props = assets.props.scene;
       this.propsRoot = props;
+      this.finale = attachFinale(props, level.id);
       const patcher = props.getObjectByName('patcher');
       if (patcher) {
         this.patcherMixer = new THREE.AnimationMixer(patcher);
@@ -668,6 +673,11 @@ export class GameView {
       this.mixer.update(dt);
     }
     this.animateFlipEnding(game);
+    if (L.flipEnding && s.won && !s.roaming && this.endT >= 3.82 && this.endT < 5.98 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.fold ??= makeQuiltFold(this.scene);
+      this.fold(this.camera, this.endT);
+      this.ending.veil = 0;
+    } else this.fold?.(this.camera, -1);
     this.passageVeil(game);
     if (L.flipEnding && this.propsRoot) {
       this.binding?.update();
@@ -684,7 +694,7 @@ export class GameView {
           const hand = front.getObjectByName('ending_child_arm_' + side);
           if (foot) foot.rotation.x = direction * stride * 0.52;
           if (hand) {
-            hand.rotation.x = -direction * stride * 0.42 + clip * 1.15;
+            hand.rotation.x = -direction * stride * 0.42 - clip * 1.15;
             hand.rotation.z = -direction * clip * 0.52;
           }
         }
@@ -709,6 +719,7 @@ export class GameView {
       }
     }
     // After the actor pose is final, so the body line leaves from this frame's socket.
+    this.finale?.(game, this.endT);
     this.drawBodyLine(game, dt);
     this.drawTensionLine(game);
 
@@ -1544,8 +1555,8 @@ export class GameView {
       a.root.position.set(FE.actorAt.x, FE.actorAt.y, 0);
       a.root.rotation.y = 0.6;
       const c = smooth(FLIP.CHILD[0], FLIP.CHILD[1], t);
-      h.child.position.x = lerp(FE.child.fromX, FE.child.toX, c);
-      h.child.rotation.y = c < 1 ? -Math.PI / 2 : 0;
+      h.child.position.x = lerp(FE.child.fromX, FE.child.toX, c) + 0.34 * smooth(8.31, 8.94, t);
+      h.child.rotation.y = -Math.PI / 2 * (1 - smooth(7.68, 8.08, t));
       h.patch.visible = t >= FLIP.CLIP;
       const y = smooth(FLIP.YARN[0], FLIP.YARN[1], t);
       h.yarn.position.x = lerp(FE.yarn.from.x, FE.yarn.to.x, y);
