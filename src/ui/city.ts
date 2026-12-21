@@ -1,3 +1,4 @@
+import { cityFaces } from './cityFaces';
 import { allStationsDone, exploreItems, loadProgress } from '../game/progress';
 import { LEVEL_ORDER, levelUrl } from '../level';
 import type { LevelData } from '../level/types';
@@ -84,6 +85,7 @@ export class CityMap {
   private readonly root: HTMLElement;
   open = false;
   /** Travel transition: index of the segment being stitched, or −1. */
+  private disposeFaces?: () => void;
   private travelling = -1;
 
   constructor(private readonly current: LevelData) {
@@ -100,6 +102,8 @@ export class CityMap {
   }
 
   toggle(open = !this.open): void {
+    this.disposeFaces?.();
+    this.disposeFaces = undefined;
     this.open = open;
     this.root.hidden = !open;
     if (open) this.render();
@@ -221,7 +225,12 @@ export class CityMap {
       : '上排是被單正面，下排是襯裡。紅線是已修通的路，點站名前往那一關。';
     card.append(head, map, note);
     this.root.replaceChildren(card);
-    (map.querySelector<HTMLElement>('.city-station.here') ?? close).focus();
+    if (!travelTo) {
+      this.disposeFaces = cityFaces(card, map, note, LEVEL_ORDER.indexOf(this.current),
+        i => this.station(i, 0, 0, finished, found), ICONS);
+    }
+    (card.querySelector<HTMLElement>('.atlas-labels .city-station.here') ??
+      map.querySelector<HTMLElement>('.city-station.here') ?? close).focus();
   }
 
   private station(i: number, x: number, y: number, finished: Set<string>, found: Set<string>): HTMLElement {
@@ -264,7 +273,7 @@ export class CityMap {
   /** ← → move between the open stations in route order. */
   private arrowKeys(e: KeyboardEvent): void {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    const list = [...this.root.querySelectorAll<HTMLButtonElement>('.city-station:not(:disabled)')];
+    const list = [...this.root.querySelectorAll<HTMLButtonElement>('.city-station:not(:disabled)')].filter(el => !el.closest('[hidden], [inert]'));
     if (!list.length) return;
     e.preventDefault();
     const at = list.indexOf(document.activeElement as HTMLButtonElement);
