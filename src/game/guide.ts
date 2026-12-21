@@ -1,6 +1,6 @@
 import { STIFF } from './cloth';
 import type { LevelData } from '../level/types';
-import type { Game } from './game';
+import type { Game, Interaction } from './game';
 import { lineSnag, onPad, raftDocked, settled, snagAdvice } from './reel';
 
 export interface Guidance {
@@ -82,9 +82,15 @@ function levelGuidance(game: Game): Guidance {
 
 /** Context hint for F interactions: what F would do here, or what is still missing. */
 function interactionHint(game: Game): string {
-  const it = game.interactions()[0];
+  const it = game.focus;
   if (!it) return '';
   if (it.ready) return `按 F ${it.label}`;
+  return missingHint(game, it);
+}
+
+/** Short reason the interaction can't be done yet (the selection tag and the hint line). */
+export function missingHint(game: Game, it: Interaction): string {
+  if (it.run || it.id === 'ladder') return it.reason;
   if (it.id === 'check') return `${game.rackName}還沒升到頂`;
   if (it.id === 'doorBar') return game.state.latched ? '拉環還鬆著' : '工具架還沒扣住';
   if (it.id === 'reelCheck') return game.reelDef?.texts?.notReady ?? '渡筏還沒靠岸';

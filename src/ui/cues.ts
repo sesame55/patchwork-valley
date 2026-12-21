@@ -229,7 +229,7 @@ export class Cues {
       return;
     }
     const key = /按 ?([12EQFX])/.exec(guide.text)?.[1] ?? /按 ?([12EQFX])/.exec(guide.title)?.[1] ?? null;
-    const ready = g.interactions()[0]?.ready ?? false;
+    const ready = g.focus?.ready ?? false;
     // F only glows when something in reach can actually be operated.
     const lit: HTMLElement[] = [];
     if (key && (key !== 'F' || ready)) lit.push(document.getElementById(BUTTONS[key])!);

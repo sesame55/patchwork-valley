@@ -131,10 +131,32 @@ export interface GameState {
 }
 
 export type InteractionId =
-  | 'cover' | 'check' | 'doorBar' | 'sample' | 'toggle' | 'hook' | 'reelCheck' | 'winder' | 'bell' | 'post' | 'critter' | 'place';
+  | 'cover' | 'check' | 'doorBar' | 'sample' | 'toggle' | 'hook' | 'reelCheck' | 'winder' | 'bell' | 'post' | 'critter' | 'place'
+  | 'ladder' | 'entrance' | 'resident';
+
+/**
+ * What kind of thing an interaction is (H01 §18.10). The kind sets its tier: F goes to the lowest
+ * tier in reach, nearest first, so a level's mechanisms are never taken over by a find or a chat.
+ */
+export type InteractKind = 'mechanism' | 'delivery' | 'bodyLine' | 'ladder' | 'entrance' | 'critter' | 'find' | 'resident';
+export const KIND_TIER: Record<InteractKind, number> = {
+  mechanism: 0,
+  delivery: 0,
+  bodyLine: 0,
+  ladder: 1,
+  entrance: 1,
+  critter: 2,
+  find: 2,
+  resident: 3,
+};
 
 export interface Interaction {
   id: InteractionId;
+  kind: InteractKind;
+  /** The thing itself, shown on the selection tag, e.g. 「止回扣」. */
+  name: string;
+  /** Where the selection ring sits (world x, feet y of the thing). */
+  at: { x: number; y: number };
   /** Verb phrase for the hint, e.g. “扣住工具架”. */
   label: string;
   ready: boolean;
@@ -143,7 +165,14 @@ export interface Interaction {
   distance: number;
   /** For id 'toggle': which toggle. */
   toggle?: string;
+  /** Interactions from outside the simulation (doors, residents): what F does. */
+  run?: () => boolean;
+  /** Extra key for outside interactions with the same id (door id, resident id). */
+  key?: string;
 }
+
+/** Stable identity of an interaction, for the Tab selection. */
+export const interactionKey = (it: Interaction): string => it.id + ':' + (it.toggle ?? it.key ?? '');
 
 const near = (p: Player, spot: Spot) =>
   p.grounded && !p.onCloth && Math.abs(p.y - spot.y) < 0.1 && Math.abs(p.x - spot.x) <= spot.radius;
@@ -505,11 +534,25 @@ export class Game {
     const L = this.level;
     const p = s.player;
     const out: Interaction[] = [];
+    for (const l of L.ladders ?? []) {
+      // Return ladders start by walking into them; F (or the tag) climbs too.
+      if (l.afterStage !== undefined && s.stage < l.afterStage) continue;
+      if (!p.grounded || Math.abs(p.y - l.y) > 0.05 || Math.abs(p.x - l.x) > l.reach) continue;
+      if (Math.sign(p.x - l.x) === l.dir) continue;
+      out.push({
+        id: 'ladder', kind: 'ladder', name: '回程梯', at: { x: l.x, y: l.y }, key: `${l.x},${l.y}`,
+        label: `爬上去（或往${l.dir === 1 ? '右' : '左'}走）`, ready: true, reason: '', distance: Math.abs(p.x - l.x),
+      });
+    }
+    for (const extra of this.extraInteractions) out.push(...extra());
     if (L.cover && this.canFlip()) {
       const z = L.cover.triggers.find((t) => Math.abs(p.y - t.y) < 0.3 && p.x >= t.minX && p.x <= t.maxX)!;
       const stuck = !!L.cover.needsReelLatch && !s.reel.latched;
       out.push({
         id: 'cover',
+        kind: 'mechanism',
+        name: L.cover.name,
+        at: { x: (z.minX + z.maxX) / 2, y: z.y },
         label: `翻開${L.cover.name}`,
         ready: !stuck,
         reason: stuck ? L.cover.needsReelLatch! : '',
@@ -519,6 +562,9 @@ export class Game {
     if (L.rack && !s.latched && near(p, L.rack.check)) {
       out.push({
         id: 'check',
+        kind: 'mechanism',
+        name: `${this.rackName}止回扣`,
+        at: { x: L.rack.check.x, y: L.rack.check.y },
         label: `扣住${this.rackName}`,
         ready: this.rackAtTop,
         reason: `${this.rackName}還沒抬到頂，止回扣卡不上。把上扣眼的橋收緊到 60% 以上。`,
@@ -529,6 +575,9 @@ export class Game {
       const ready = s.latched && s.anchor === 'lower' && this.settled;
       out.push({
         id: 'doorBar',
+        kind: 'mechanism',
+        name: '門栓',
+        at: { x: L.doorBar.x, y: L.doorBar.y },
         label: '拉開門栓',
         ready,
         reason: !s.latched
@@ -549,13 +598,19 @@ export class Game {
       p.y >= S.minY &&
       p.y <= S.maxY
     ) {
-      out.push({ id: 'sample', label: '取下樣片', ready: true, reason: '', distance: Math.abs(p.x - S.at.x) });
+      out.push({
+        id: 'sample', kind: 'mechanism', name: '補丁樣片', at: { x: S.at.x, y: S.minY },
+        label: '取下樣片', ready: true, reason: '', distance: Math.abs(p.x - S.at.x),
+      });
     }
     const C = L.critter;
     if (C && !s.critter.found && s.critter.t >= 1 && s.critter.at === C.spots.length - 1) {
       const c = C.spots[s.critter.at];
       if (near(p, { ...c, radius: 0.45 }))
-        out.push({ id: 'critter', label: C.label, ready: true, reason: '', distance: Math.abs(p.x - c.x) });
+        out.push({
+          id: 'critter', kind: 'critter', name: '線團鼠', at: { x: c.x, y: c.y },
+          label: C.label, ready: true, reason: '', distance: Math.abs(p.x - c.x),
+        });
     }
     out.push(...reelInteractions(this));
     const SO = L.sorter;
@@ -565,6 +620,9 @@ export class Game {
       const up = s.reel.latched && s.reel.teeth < 0;
       out.push({
         id: 'place',
+        kind: 'delivery',
+        name: '接籃架',
+        at: { x: SO.tray.x, y: SO.tray.y },
         label: '把練習郵包放上接籃架',
         ready: !busy && s.latched && up,
         reason: busy ? SO.texts.busy : !s.latched ? SO.texts.notLatched : SO.texts.practiceUp,
@@ -574,6 +632,9 @@ export class Game {
       const sorted = s.reel.latched && Math.abs(s.reel.teeth) >= (L.reel?.teeth ?? 1);
       out.push({
         id: 'place',
+        kind: 'delivery',
+        name: '接籃架',
+        at: { x: SO.tray.x, y: SO.tray.y },
         label: '把布籃放上接籃架',
         ready: s.sorter.basket === 'tray' && s.latched && sorted,
         reason: s.sorter.basket !== 'tray' ? SO.texts.busy : !s.latched ? SO.texts.notLatched : SO.texts.notSorted,
@@ -586,6 +647,9 @@ export class Game {
       const ready = (!t.needs || s.toggles[t.needs]) && (!receive || s.delivered) && toggleReady(this, t);
       out.push({
         id: 'toggle',
+        kind: t.curio ? 'find' : receive ? 'delivery' : 'mechanism',
+        name: t.name,
+        at: { x: t.spot.x, y: t.spot.y },
         toggle: t.id,
         label: t.label,
         ready,
@@ -594,14 +658,44 @@ export class Game {
         distance: Math.abs(p.x - t.spot.x) + (t.curio && !ready ? 1 : 0),
       });
     }
-    return out.sort((a, b) => a.distance - b.distance);
+    return out.sort((a, b) => KIND_TIER[a.kind] - KIND_TIER[b.kind] || a.distance - b.distance);
+  }
+
+  /**
+   * Interactions supplied from outside the simulation (main.ts doors, residents): each returns what
+   * is in reach now, with `run` for F. Not saved; set again on every page load.
+   */
+  extraInteractions: (() => Interaction[])[] = [];
+  /** The Tab selection (interactionKey), kept only while that thing stays in reach. */
+  private focusKey = '';
+
+  /** What F acts on: the Tab selection if still in reach, else the first by tier and distance. */
+  get focus(): Interaction | undefined {
+    const all = this.interactions();
+    return all.find((i) => interactionKey(i) === this.focusKey) ?? all[0];
+  }
+
+  /** Tab: select the next thing in reach (wraps). Returns it, or undefined when nothing is. */
+  cycleFocus(): Interaction | undefined {
+    const all = this.interactions();
+    if (!all.length) return undefined;
+    // Nothing selected yet means the first is: Tab moves on to the second.
+    const at = Math.max(0, all.findIndex((i) => interactionKey(i) === this.focusKey));
+    const next = all[(at + 1) % all.length];
+    this.focusKey = interactionKey(next);
+    return next;
+  }
+
+  /** Select one thing (a click on it). */
+  setFocus(it: Interaction | undefined): void {
+    this.focusKey = it ? interactionKey(it) : '';
   }
 
   /** F: act on the nearest thing in reach, or explain what is missing. */
   interact(): boolean {
     const s = this.state;
     if (this.frozen) return false;
-    const it = this.interactions()[0];
+    const it = this.focus;
     if (!it) {
       if (this.level.rack || this.level.doorBar || this.level.toggles || !this.level.cover)
         this.say('附近沒有可以用 F 操作的東西。');
@@ -617,7 +711,10 @@ export class Game {
     }
     s.fails = 0;
     s.failKey = '';
+    if (it.run) return it.run();
     switch (it.id) {
+      case 'ladder':
+        return this.climbLadder();
       case 'cover':
         return this.flip();
       case 'check':
@@ -651,6 +748,25 @@ export class Game {
       default:
         return reelAct(this, it);
     }
+  }
+
+  /**
+   * Start up a return ladder whose foot the player stands at: walking into it (`move` = its
+   * direction) or F on it (no `move`). Returns whether a climb started.
+   */
+  climbLadder(move?: number): boolean {
+    const s = this.state;
+    const p = s.player;
+    for (const l of this.level.ladders ?? []) {
+      if (l.afterStage !== undefined && s.stage < l.afterStage) continue;
+      if (!p.grounded || (move !== undefined && move !== l.dir) || Math.abs(p.y - l.y) > 0.05) continue;
+      if (Math.abs(p.x - l.x) > l.reach || Math.sign(p.x - l.x) === l.dir) continue;
+      if (s.reel.hooked && !l.keepLine) reelRetract(this, '爬梯前先把線收回腰側。');
+      s.climb = { t: 0, from: { x: p.x, y: p.y }, to: { ...l.top } };
+      p.grounded = false;
+      return true;
+    }
+    return false;
   }
 
   /** Why the basket can't be received yet. */
@@ -947,15 +1063,7 @@ export class Game {
     p.walk += Math.abs(p.vx) * dt * 8;
 
     // Walking into a return ladder from its foot starts the climb.
-    for (const l of L.ladders ?? []) {
-      if (l.afterStage !== undefined && s.stage < l.afterStage) continue;
-      if (!p.grounded || move !== l.dir || Math.abs(p.y - l.y) > 0.05) continue;
-      if (Math.abs(p.x - l.x) > l.reach || Math.sign(p.x - l.x) === l.dir) continue;
-      if (s.reel.hooked && !l.keepLine) reelRetract(this, '爬梯前先把線收回腰側。');
-      s.climb = { t: 0, from: { x: p.x, y: p.y }, to: { ...l.top } };
-      p.grounded = false;
-      break;
-    }
+    if (move) this.climbLadder(move);
 
     this.critterStep(dt);
 

@@ -339,7 +339,7 @@ export class Hud {
       this.still = { title: guide.title, x: p.x, since: now };
     }
     // Two failures on the thing still in reach: name what is missing.
-    const it = g.interactions()[0];
+    const it = g.focus;
     if (s.fails >= 2 && it && !it.ready && it.id + (it.toggle ?? '') === s.failKey)
       return `缺的是：${it.reason.replace(/。.*$/, '')}`;
     if (now - this.still.since < 8) return '';

@@ -3,6 +3,8 @@ import { TENSION_STEP } from './game/game';
 import { exploreItems, loadProgress, saveCheckpoint, setLastLevel, setLastViewed, storageAvailable } from './game/progress';
 import { applyRepaired, capture, restore } from './game/save';
 import { DoorSense, arrivalDoor, placeAtDoor, type DoorDef } from './game/doors';
+import { interactionKey } from './game/game';
+import { missingHint } from './game/guide';
 import { Book } from './ui/book';
 import { CityMap, ICONS } from './ui/city';
 import { LEVELS, LEVEL_ORDER, levelFromUrl, levelUrl, nextLevel } from './level';
@@ -207,6 +209,13 @@ async function start() {
   const finishedNow = new Set([...finishedBase, level.id]);
   const doors = new DoorSense(game, () => (game.state.won ? finishedNow : finishedBase));
   const doorSign = document.getElementById('door-sign')!;
+  const focusTag = document.getElementById('focus-tag') as HTMLButtonElement;
+  // Clicking the tag does what F does.
+  focusTag.addEventListener('click', () => {
+    act('flip');
+    focusTag.blur();
+    canvas.focus?.();
+  });
   const leaveThrough = (d: DoorDef) => {
     const target = LEVELS[d.to.level];
     if (!target) return;
@@ -225,7 +234,37 @@ async function start() {
 
   /** Actions that change the level (not view toggles, book or map): they count as playing it. */
   const PLAY_ACTIONS = new Set(['thread-upper', 'thread-lower', 'tighten', 'loosen', 'flip', 'cut', 'jump', 'reset']);
+  /**
+   * No interaction while a dialog is open or a scene plays by itself: the book or map, a door
+   * walk-out or walk-in, a level's ending before its win card (H01 §18.10).
+   */
+  const inputBlocked = () =>
+    modalOpen() || view.leaving || view.entering || (game.state.won && !game.state.roaming && !view.endingDone);
+  // The door in reach is one of F's targets too (kind 'entrance'): F walks through, like walking in.
+  game.extraInteractions.push(() => {
+    const d = doors.near;
+    if (!d) return [];
+    return [
+      {
+        id: 'entrance',
+        kind: 'entrance',
+        key: d.id,
+        name: d.label,
+        at: { x: (d.zone.minX + d.zone.maxX) / 2, y: d.zone.y },
+        label: `走進去（${d.dir === 1 ? '→' : '←'}）`,
+        ready: !doors.blocked,
+        reason: doors.blocked,
+        distance: Math.abs(game.state.player.x - (d.zone.minX + d.zone.maxX) / 2),
+        run: () => {
+          if (doors.blocked || view.leaving) return false;
+          leaveThrough(d);
+          return true;
+        },
+      },
+    ];
+  });
   const act = (action: string) => {
+    if ((action === 'flip' || action === 'focus-next') && inputBlocked()) return;
     if (PLAY_ACTIONS.has(action)) markPlayed();
     switch (action) {
       case 'thread-upper': game.thread('upper'); break;
@@ -233,6 +272,7 @@ async function start() {
       case 'tighten': game.adjustTension(TENSION_STEP); break;
       case 'loosen': game.adjustTension(-TENSION_STEP); break;
       case 'flip': game.interact(); break;
+      case 'focus-next': game.cycleFocus(); break;
       case 'cut': game.cut(); break;
       case 'jump': jump = true; break;
       case 'oblique': view.oblique = !view.oblique; break;
@@ -300,6 +340,12 @@ async function start() {
         e.preventDefault();
         act(keyActions[key]);
       }
+      return;
+    }
+    // Tab: next thing in reach (only when there is more than one, so Tab still moves page focus).
+    if (key === 'tab' && !e.shiftKey && game.interactions().length > 1) {
+      e.preventDefault();
+      if (!e.repeat) act('focus-next');
       return;
     }
     const d = direction(key);
@@ -417,9 +463,26 @@ async function start() {
       jump = false;
       acc -= STEP;
     }
-    // The door sign: where it leads, or what still stops you.
+    // The selected interaction: ring on the floor and a tag with its name and action.
+    const focus = inputBlocked() ? undefined : game.focus;
+    view.showFocus(focus ? focus.at : null, focus?.ready);
+    focusTag.hidden = !focus;
+    if (focus) {
+      const all = game.interactions();
+      const i = all.findIndex((x) => interactionKey(x) === interactionKey(focus));
+      const what = focus.ready ? `<span class="k">F</span>${focus.label}` : missingHint(game, focus) || focus.reason;
+      const html = `<b>${focus.name}</b>｜${what}` + (all.length > 1 ? `<span class="n"><span class="k">Tab</span>${i + 1}/${all.length}</span>` : '');
+      if (focusTag.innerHTML !== html) focusTag.innerHTML = html;
+      focusTag.classList.toggle('blocked', !focus.ready);
+      // Just under the floor line at the thing, clear of the hint labels and speech above; kept on screen.
+      const at = view.project(focus.at.x, focus.at.y, 0);
+      const half = focusTag.offsetWidth / 2 + 6;
+      focusTag.style.left = `${Math.max(half, Math.min(canvas.clientWidth - half, at.x))}px`;
+      focusTag.style.top = `${Math.min(canvas.clientHeight - focusTag.offsetHeight - 6, at.y + 10)}px`;
+    }
+    // The door sign: where it leads, or what still stops you (the tag says it when the door is selected).
     const near = doors.near;
-    doorSign.hidden = !near || view.leaving;
+    doorSign.hidden = !near || view.leaving || focus?.id === 'entrance';
     if (near && !view.leaving) {
       const arrow = near.dir === 1 ? '→' : '←';
       const text = doors.blocked ? `${near.label}（${doors.blocked}）` : near.dir === 1 ? `${near.label} ${arrow}` : `${arrow} ${near.label}`;

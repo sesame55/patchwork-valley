@@ -187,3 +187,10 @@ main{height:auto;padding:6px;gap:8px}
 .door-sign.blocked{background:#eadcc0;color:#6b5a45;font-weight:600}
 /* Developer performance panel (?debug or the ` key, H01 §18.9): not part of the player's UI. */
 .perf-panel{position:fixed;left:8px;bottom:8px;z-index:50;margin:0;padding:8px 10px;max-width:min(560px,calc(100vw - 16px));background:rgba(14,18,34,.86);color:#d9f2d0;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;border-radius:6px;pointer-events:none;white-space:pre-wrap}
+/* Selected interaction (H01 §18.10): name, action, Tab count; click = F. */
+.focus-tag{position:absolute;z-index:7;transform:translateX(-50%);white-space:nowrap;font:600 13px/1.3 system-ui;color:#3b2617;background:rgba(255,246,222,.94);border:1px solid #b98a52;border-radius:8px;padding:3px 9px;box-shadow:0 2px rgba(125,85,47,.55);cursor:pointer}
+.focus-tag b{font-weight:800}
+.focus-tag .k{display:inline-block;min-width:1.2em;margin:0 2px;padding:0 4px;border:1px solid #9a6a3a;border-radius:4px;background:#fff;font:700 11px/1.35 system-ui;text-align:center}
+.focus-tag .n{color:#8a6a48;font-weight:500;margin-left:6px}
+.focus-tag.blocked{background:rgba(234,220,192,.94);color:#6b5a45}
+.view.quilt-ending .focus-tag{display:none}

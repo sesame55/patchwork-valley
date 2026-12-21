@@ -195,6 +195,11 @@ export class GameView {
   private signFilledAfterWin = false;
   private width = 1;
   private height = 1;
+  /** Selection ring (showFocus). */
+  private readonly focusRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.3, 0.345, 48),
+    new THREE.MeshBasicMaterial({ color: '#ffe3a0', transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }),
+  );
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -390,6 +395,12 @@ export class GameView {
     this.thread = new THREE.Line(tg, new THREE.LineBasicMaterial({ color: '#f6e3b8' }));
     this.thread.frustumCulled = false;
     this.scene.add(this.thread);
+    // Flat on the floor; squashed in depth so it reads as a ring round the thing, not a disc.
+    this.focusRing.rotation.x = -Math.PI / 2;
+    this.focusRing.scale.set(1, 0.7, 1);
+    this.focusRing.renderOrder = 5;
+    this.focusRing.visible = false;
+    this.scene.add(this.focusRing);
 
     // Generous invisible click targets around the eyelets.
     const hitMat = new THREE.MeshBasicMaterial({ visible: false });
@@ -661,6 +672,11 @@ export class GameView {
     this.drawBodyLine(game, dt);
     this.drawTensionLine(game);
 
+    if (this.focusRing.visible) {
+      const pulse = 0.5 + 0.5 * Math.sin(s.uiTime * 3.2);
+      (this.focusRing.material as THREE.MeshBasicMaterial).opacity = 0.45 + 0.25 * pulse;
+      this.focusRing.scale.set(1 + 0.05 * pulse, 0.7 + 0.035 * pulse, 1);
+    }
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -938,6 +954,23 @@ export class GameView {
     this.doorT = 0;
     this.doorDir = dir;
     this.doorDone = then;
+  }
+
+  /** The first steps of a walk-in (F and Tab wait until the actor stands at the arrival point). */
+  get entering(): boolean {
+    return this.enterT >= 0 && this.enterT < ENTER.SECONDS;
+  }
+
+  /**
+   * The ring under the selected interaction (H01 §18.10): a thin flat ring on the floor at `at`,
+   * warm when F would work, grey when something is still missing; null hides it.
+   */
+  showFocus(at: { x: number; y: number; z?: number } | null, ready = true): void {
+    const r = this.focusRing;
+    r.visible = !!at;
+    if (!at) return;
+    r.position.set(at.x, at.y + 0.02, at.z ?? 0);
+    (r.material as THREE.MeshBasicMaterial).color.set(ready ? '#ffe3a0' : '#aab3c8');
   }
 
   /** A door walk-out is running (input is ignored meanwhile). */

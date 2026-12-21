@@ -160,7 +160,10 @@ export function reelInteractions(g: Game): Interaction[] {
     p.grounded && !p.onCloth && Math.abs(p.y - y) < 0.1 && Math.abs(p.x - x) <= r;
 
   if (!s.reel.hooked && (!R.needs || s.toggles[R.needs]) && near(R.handle.x, R.handle.y, R.handle.radius)) {
-    out.push({ id: 'hook', label: '掛上身線', ready: true, reason: '', distance: Math.abs(p.x - R.handle.x) + 0.05 });
+    out.push({
+      id: 'hook', kind: 'bodyLine', name: '拉柄', at: { x: R.handle.x, y: R.handle.y },
+      label: '掛上身線', ready: true, reason: '', distance: Math.abs(p.x - R.handle.x) + 0.05,
+    });
   }
   const P = R.post;
   if (P && (!P.needs || s.toggles[P.needs]) && near(P.spot.x, P.spot.y, P.spot.radius)) {
@@ -168,6 +171,9 @@ export function reelInteractions(g: Game): Interaction[] {
     const straightBlocked = wrapped && !!lineSnag(g, false);
     out.push({
       id: 'post',
+      kind: 'bodyLine',
+      name: '導柱',
+      at: { x: P.spot.x, y: P.spot.y },
       label: wrapped ? '從導柱解開身線' : '把身線繞上導柱',
       ready: s.reel.hooked && !straightBlocked,
       reason: !s.reel.hooked
@@ -183,6 +189,9 @@ export function reelInteractions(g: Game): Interaction[] {
     const ready = latched ? !s.ferry.riding && !moving : Math.abs(s.reel.teeth) >= R.teeth && settled(g);
     out.push({
       id: 'reelCheck',
+      kind: 'mechanism',
+      name: '止回扣',
+      at: { x: R.check.x, y: R.check.y },
       label: latched ? '解開止回扣' : '扣住止回扣',
       ready,
       reason: latched
@@ -199,6 +208,9 @@ export function reelInteractions(g: Game): Interaction[] {
     if (region === 'raft' && !s.ferry.riding && (raftDocked(g, 'near') || raftDocked(g, 'far'))) {
       out.push({
         id: 'winder',
+        kind: 'mechanism',
+        name: '筏上發條',
+        at: { x: s.ferry.raftX, y: p.y },
         label: raftDocked(g, 'near') ? '轉動發條，渡河' : '轉動發條，回左岸',
         ready: !s.reel.hooked,
         reason: '身線還掛著，渡筏走不了。先按 X 收回身線。',
@@ -209,6 +221,9 @@ export function reelInteractions(g: Game): Interaction[] {
       const away = !raftDocked(g, 'near') && !s.ferry.riding;
       out.push({
         id: 'bell',
+        kind: 'mechanism',
+        name: '召回鈴',
+        at: { x: F.bell.x, y: F.bell.y },
         label: '搖鈴召回渡筏',
         ready: away && s.ferry.basket === 'raft' && !s.reel.hooked,
         reason: s.ferry.riding
