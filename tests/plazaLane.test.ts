@@ -44,6 +44,16 @@ describe('plaza lane: where it is', () => {
     expect(g.region()).toBe('back');
   });
 
+  it('from the far right end of the lane, S still steps back out', () => {
+    const g = new Game(L);
+    goBack(g);
+    walk(g, 1, 3);
+    expect(g.atPortal).toBe(true);
+    expect(g.stepLayer(-1)).toBe(true);
+    tick(g, LAYER_SECONDS + 0.05);
+    expect(g.state.layer).toBe(0);
+  });
+
   it('it runs left under the station, which the front cannot reach (the stairs wall it off)', () => {
     const g = new Game(L);
     goBack(g);

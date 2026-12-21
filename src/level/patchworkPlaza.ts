@@ -146,7 +146,8 @@ export const patchworkPlaza: LevelData = {
     blocked: '在軌道邊的木板道上碰不到布橋和機關。按 S（或 ↓）回到前面。',
     z: -1.1,
     solids: [{ minX: -5.6, maxX: 0.7, top: LOW_TOP, bottom: -1.2, region: 'back', style: 'floor' }],
-    bounds: { minX: -5.3, maxX: 0.55 },
+    // Right end kept inside the portal's reach (0.25 ± 0.3), so S works from the very end too.
+    bounds: { minX: -5.3, maxX: 0.5 },
     portal: { x: 0.25, y: LOW_TOP, reach: 0.3 },
     zoom: 1.1,
     // Height kept under the station deck (bottom 2.0), so the deck and the patcher above never fade.
