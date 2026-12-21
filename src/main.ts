@@ -1,16 +1,24 @@
 import { Game } from './game/game';
 import { TENSION_STEP } from './game/game';
-import { exploreItems, loadProgress, saveCheckpoint, setLastLevel, storageAvailable } from './game/progress';
+import { exploreItems, loadProgress, saveCheckpoint, setLastLevel, setLastViewed, storageAvailable } from './game/progress';
 import { applyRepaired, capture, restore } from './game/save';
 import { DoorSense, arrivalDoor, placeAtDoor, type DoorDef } from './game/doors';
 import { Book } from './ui/book';
 import { CityMap, ICONS } from './ui/city';
 import { LEVELS, LEVEL_ORDER, levelFromUrl, levelUrl, nextLevel } from './level';
 import { loadAssets } from './render/assets';
+import { QualityGuard, qualityMode } from './render/quality';
 import { GameView } from './render/view';
 import { Hud } from './ui/hud';
+import { PerfPanel } from './ui/perf';
 
 const STEP = 1 / 120;
+/**
+ * Longest real frame the simulation catches up on. 0.25 s keeps the game in real time down to 4 FPS
+ * (a 0.35 s door hold stays 0.35 s), while a tab switch or long stall still can't jump the world far.
+ * A step costs about 5 µs, so 30 steps in one frame are nothing next to drawing it (H01 §18.9).
+ */
+const MAX_FRAME = 0.25;
 
 async function start() {
   // index.html adds ?fresh= when it reloaded past a stale cached page; keep the address clean.
@@ -45,16 +53,23 @@ async function start() {
     restore(game, checkpoint);
     game.say(`從上次停下的地方繼續：修好的機關都還在。按 R 從頭開始。${level.lines?.opening ?? ''}`);
   }
-  // Only a legal neighbour's door counts; anything else starts at the usual spawn.
-  const arrival = arrivalDoor(level.id, fromDoor);
+  // Only a legal neighbour's door on a mended road counts; anything else starts at the usual spawn.
+  const arrival = arrivalDoor(level.id, fromDoor, new Set(saved.levels));
   if (arrival) {
     placeAtDoor(game, arrival);
     const fromName = LEVELS[arrival.to.level]?.name ?? '';
     if (revisit) game.say(`從${fromName}沿著修好的路走回${level.name}。往${arrival.dir === 1 ? '右' : '左'}走進門口，就回${fromName}。`);
     else if (!checkpoint) game.say(level.lines?.opening ?? '');
   }
+  // 繼續 points at the level last actually played; opening, refreshing or browsing only sets lastViewed.
   const lastBefore = saved.lastLevel;
-  setLastLevel(level.id);
+  setLastViewed(level.id);
+  let played = false;
+  const markPlayed = () => {
+    if (played) return;
+    played = true;
+    setLastLevel(level.id);
+  };
   document.title = `世界從接縫打開｜${level.name}`;
   document.querySelector('header .kicker')!.textContent = level.kicker;
   // Character and cloth texture are shared; each level has its own scene (levels 2–4 also a props file).
@@ -122,9 +137,16 @@ async function start() {
     return;
   }
   view.closeup = new URLSearchParams(location.search).has('closeup');
+  // Shadows off on a software renderer or when FPS stays low; ?quality=high|low overrides (H01 §18.9).
+  const quality = new QualityGuard(qualityMode(location.search), view.gpu, (step) => {
+    view.setShadows(step === 0);
+    view.setPixelRatio(step === 2 ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+  });
+  const perf = new PerfPanel(game, view, assets, quality, new URLSearchParams(location.search).has('debug'));
   if (arrival) view.walkIn(arrival.arrive, arrival.dir === 1 ? -1 : 1, true);
   else if (entering) view.walkIn();
   const hud = new Hud(game, view);
+  hud.played = () => played;
   /** Book and map are modal: the game does not step while either is open. */
   const modalOpen = () => book.open || city.open;
   /** Focus before a modal opened, given back when it closes. */
@@ -201,7 +223,10 @@ async function start() {
     });
   };
 
+  /** Actions that change the level (not view toggles, book or map): they count as playing it. */
+  const PLAY_ACTIONS = new Set(['thread-upper', 'thread-lower', 'tighten', 'loosen', 'flip', 'cut', 'jump', 'reset']);
   const act = (action: string) => {
+    if (PLAY_ACTIONS.has(action)) markPlayed();
     switch (action) {
       case 'thread-upper': game.thread('upper'); break;
       case 'thread-lower': game.thread('lower'); break;
@@ -252,6 +277,12 @@ async function start() {
 
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // ` toggles the developer performance panel, anywhere (H01 §18.9).
+    if (e.code === 'Backquote') {
+      e.preventDefault();
+      if (!e.repeat) perf.toggle();
+      return;
+    }
     // Any key skips the level-4 ending sweep straight to the win card.
     if (game.state.won && !game.state.roaming && !view.endingDone) {
       e.preventDefault();
@@ -354,7 +385,8 @@ async function start() {
   /** Level 8: the map's last stitch (08 → 01) has been shown for this win. */
   let loopShown = false;
   const frame = (now: number) => {
-    const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
+    const real = last ? (now - last) / 1000 : 0;
+    const dt = Math.min(MAX_FRAME, real);
     last = now;
     // Paused under the book or map; no catch-up afterwards.
     acc = modalOpen() ? 0 : acc + dt;
@@ -372,6 +404,7 @@ async function start() {
           if (stuckTicks > 30) walkTarget = null;
         }
       }
+      if (move || jump) markPlayed();
       // A door walk-out is under way: no more input.
       if (view.leaving) {
         move = 0;
@@ -413,13 +446,15 @@ async function start() {
       marker.style.left = `${m.x}px`;
       marker.style.top = `${m.y}px`;
     }
+    quality.frame(real);
+    perf.frame(real * 1000, now);
     canvas.dataset.frames = String(++frames);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
 
   // Exposed for automated playtests (scripts/playtest.mjs) and debugging in the console.
-  (window as unknown as { __pv: unknown }).__pv = { game, view };
+  (window as unknown as { __pv: unknown }).__pv = { game, view, perf, quality };
 }
 
 start();

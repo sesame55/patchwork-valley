@@ -4,7 +4,7 @@ import type { Game } from '../game/game';
 import { loadProgress, yarnPieces } from '../game/progress';
 import { WAIST, lineLength, linePoints, lineSnag, toggleReady } from '../game/reel';
 import type { LevelData } from '../level/types';
-import { type LoadedAssets, fitToHeight, propsCritter } from './assets';
+import { type LoadedAssets, fitToHeight, propsCritter, setShadows } from './assets';
 import { ClothMesh } from './clothMesh';
 import { HIDDEN_LAYER, ModelBinding, hidePlaceholders } from './modelBinding';
 import { type ActorHandles, type SceneryHandles, buildActor, buildScenery } from './placeholders';
@@ -306,19 +306,14 @@ export class GameView {
       // (hidePlaceholders keeps lines inside props for the shared pull cords).
       const critter = propsCritter(props);
       if (critter && this.scenery.critter) this.setupCritterModel(critter, assets.props.animations);
-      for (const gltf of [assets.scene, assets.props])
-        gltf.scene.traverse((o) => {
-          // Text plates are see-through: no square shadow.
-          if ((o as THREE.Mesh).isMesh && !o.userData.curioLabel) o.castShadow = o.receiveShadow = true;
-        });
+      // Text plates are see-through: no square shadow.
+      for (const gltf of [assets.scene, assets.props]) setShadows(gltf.scene, (o) => !!o.userData.curioLabel);
       this.scene.add(assets.scene.scene, assets.props.scene);
       this.binding = new ModelBinding(assets.props.scene, this.scenery, level);
     } else if (assets.scene) {
       const keep = new Set<THREE.Object3D>(this.scenery.props);
       for (const child of this.scenery.root.children) if (!keep.has(child)) child.visible = false;
-      assets.scene.scene.traverse((o) => {
-        if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
-      });
+      setShadows(assets.scene.scene);
       this.scene.add(assets.scene.scene);
     }
 
@@ -373,9 +368,7 @@ export class GameView {
     // placeholder's position and turn each frame (animateCritter), not through the props binding.
     if (assets.companion && this.scenery.critter && !this.critterMixer) {
       const model = assets.companion.scene;
-      model.traverse((o) => {
-        if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
-      });
+      setShadows(model);
       this.scene.add(model);
       this.companionRoot = model;
       this.setupCritterModel(model.getObjectByName('critter') ?? model, assets.companion.animations);
@@ -405,6 +398,36 @@ export class GameView {
     this.hitLower = new THREE.Mesh(new THREE.SphereGeometry(0.32), hitMat);
     this.hitLower.position.copy(this.scenery.lowerEyelet.position);
     this.scene.add(this.hitUpper, this.hitLower);
+  }
+
+  /** The WebGL renderer behind the canvas (unmasked when the browser allows it), for the debug panel. */
+  get gpu(): string {
+    const gl = this.renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    return String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  }
+
+  get shadows(): boolean {
+    return this.renderer.shadowMap.enabled;
+  }
+
+  /**
+   * Shadows on or off (quality fallback, H01 §18.9). Models keep their castShadow flags; only the
+   * shadow pass is skipped, so turning it back on restores the same look.
+   */
+  setShadows(on: boolean): void {
+    if (this.renderer.shadowMap.enabled === on) return;
+    this.renderer.shadowMap.enabled = on;
+    this.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      if (m) for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true;
+    });
+  }
+
+  setPixelRatio(r: number): void {
+    if (this.renderer.getPixelRatio() === r) return;
+    this.renderer.setPixelRatio(r);
+    this.renderer.setSize(this.width, this.height, false);
   }
 
   resize(width: number, height: number): void {

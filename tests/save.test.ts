@@ -7,6 +7,7 @@ import {
   record,
   saveCheckpoint,
   setLastLevel,
+  setLastViewed,
   setQuest,
   storageAvailable,
 } from '../src/game/progress';
@@ -58,6 +59,7 @@ describe('save format: old saves keep everything', () => {
       levels: ['old-sheet-valley'],
       found: ['shop-sample', 'valley-mouse'],
       lastLevel: null,
+      lastViewed: null,
       quests: {},
       checkpoints: {},
       seen: [],
@@ -91,6 +93,20 @@ describe('save format: old saves keep everything', () => {
     expect(p.quests['valley-kid']).toBe('done');
     expect(p.seen).toEqual(['story-cards']);
     expect(storageAvailable()).toBe(true);
+  });
+
+  it('opening, refreshing or browsing a level never moves 繼續 (lastLevel); only playing does', () => {
+    setLastLevel('patch-shop'); // played 02
+    setLastViewed('old-sheet-valley'); // home page opens 01
+    setLastViewed('laundry-lane'); // browsed 03 from the picker
+    setLastViewed('laundry-lane'); // refreshed
+    let p = loadProgress();
+    expect(p.lastLevel).toBe('patch-shop');
+    expect(p.lastViewed).toBe('laundry-lane');
+    setLastLevel('laundry-lane'); // then really played 03
+    p = loadProgress();
+    expect(p.lastLevel).toBe('laundry-lane');
+    expect(parseProgress(JSON.stringify({ lastViewed: 4 })).lastViewed).toBeNull();
   });
 
   it('without storage nothing throws and the run goes on', () => {

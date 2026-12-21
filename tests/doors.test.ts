@@ -29,13 +29,26 @@ function arrive(levelId: string, from: string | null, finished: Set<string>) {
     g.afterReset = applyRepaired;
     g.reset();
   }
-  const door = arrivalDoor(levelId, from);
+  const door = arrivalDoor(levelId, from, finished);
   if (door) placeAtDoor(g, door);
   const fin = new Set([...finished, ...(g.state.won ? [levelId] : [])]);
   return { g, door, sense: new DoorSense(g, () => fin) };
 }
 
 describe('door table', () => {
+  it('a hand-typed ?from never skips progress: the road must already be mended', () => {
+    // Nothing finished: neither side of 01↔02 is open, so both fall back to the usual spawn.
+    expect(arrivalDoor('patch-shop', 'valley-east', new Set())).toBeUndefined();
+    expect(arrivalDoor('old-sheet-valley', 'shop-west', new Set())).toBeUndefined();
+    // Another level finished does not open this road.
+    expect(arrivalDoor('patch-shop', 'valley-east', new Set(['patch-shop', 'laundry-lane']))).toBeUndefined();
+    // A fresh save opening 02 with ?from=valley-east starts at the spawn, not won, nothing filled in.
+    const { g, door } = arrive('patch-shop', 'valley-east', new Set());
+    expect(door).toBeUndefined();
+    expect(g.state.won).toBe(false);
+    expect(g.state.player.x).toBeCloseTo(LEVELS['patch-shop'].spawn.x);
+  });
+
   it('every door pairs with a door that pairs back', () => {
     for (const d of DOORS) {
       const other = DOORS.find((o) => o.id === d.to.door)!;
@@ -48,12 +61,13 @@ describe('door table', () => {
   });
 
   it('only a legal neighbour counts as an arrival', () => {
-    expect(arrivalDoor('patch-shop', 'valley-east')?.id).toBe('shop-west');
-    expect(arrivalDoor('old-sheet-valley', 'shop-west')?.id).toBe('valley-east');
-    expect(arrivalDoor('laundry-lane', 'valley-east')).toBeUndefined();
-    expect(arrivalDoor('patch-shop', 'shop-west')).toBeUndefined();
-    expect(arrivalDoor('patch-shop', 'nowhere')).toBeUndefined();
-    expect(arrivalDoor('patch-shop', null)).toBeUndefined();
+    const open = new Set(['old-sheet-valley']);
+    expect(arrivalDoor('patch-shop', 'valley-east', open)?.id).toBe('shop-west');
+    expect(arrivalDoor('old-sheet-valley', 'shop-west', open)?.id).toBe('valley-east');
+    expect(arrivalDoor('laundry-lane', 'valley-east', open)).toBeUndefined();
+    expect(arrivalDoor('patch-shop', 'shop-west', open)).toBeUndefined();
+    expect(arrivalDoor('patch-shop', 'nowhere', open)).toBeUndefined();
+    expect(arrivalDoor('patch-shop', null, open)).toBeUndefined();
   });
 
   it('every arrival point is safe ground outside its door, facing into the level', () => {

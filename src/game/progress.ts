@@ -20,8 +20,13 @@ export type QuestState = 'met' | 'done';
 export interface Progress {
   levels: string[];
   found: string[];
-  /** Level id last opened (for 繼續). */
+  /**
+   * Level last actually played: set on the first real input in a level (move, jump, a mechanism),
+   * never by just opening, refreshing or browsing it. 繼續 goes here (H01 §18.9).
+   */
   lastLevel: string | null;
+  /** Level last opened, played or not (only for reference; 繼續 never uses it). */
+  lastViewed: string | null;
   quests: Record<string, QuestState>;
   /** Stable checkpoint of each unfinished level (save.ts). */
   checkpoints: Record<string, Checkpoint>;
@@ -103,7 +108,7 @@ const strings = (x: unknown): string[] => (Array.isArray(x) ? x.filter((v): v is
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 
 function emptyProgress(): Progress {
-  return { levels: [], found: [], lastLevel: null, quests: {}, checkpoints: {}, seen: [] };
+  return { levels: [], found: [], lastLevel: null, lastViewed: null, quests: {}, checkpoints: {}, seen: [] };
 }
 
 /** Parse a stored save, keeping whatever is valid; unknown or broken fields fall back to defaults. */
@@ -121,6 +126,7 @@ export function parseProgress(raw: string | null | undefined): Progress {
   out.found = strings(p.found);
   out.seen = strings(p.seen);
   if (typeof p.lastLevel === 'string') out.lastLevel = p.lastLevel;
+  if (typeof p.lastViewed === 'string') out.lastViewed = p.lastViewed;
   if (isObject(p.quests))
     for (const [k, v] of Object.entries(p.quests)) if (v === 'met' || v === 'done') out.quests[k] = v;
   if (isObject(p.checkpoints))
@@ -173,6 +179,15 @@ export function record(kind: 'levels' | 'found' | 'seen', id: string): boolean {
   });
 }
 
+/** The level just opened (browsing, refreshing or the home page count; 繼續 does not use it). */
+export function setLastViewed(id: string): void {
+  update((p) => {
+    if (p.lastViewed === id) return false;
+    p.lastViewed = id;
+  });
+}
+
+/** The level being actually played (call on the first real input there, not on load). */
 export function setLastLevel(id: string): void {
   update((p) => {
     if (p.lastLevel === id) return false;

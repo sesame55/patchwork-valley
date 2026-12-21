@@ -30,7 +30,7 @@ describe('第一章 · progress', () => {
 
   it('broken stored data falls back to empty progress', () => {
     localStorage.setItem('patchwork-valley.progress.v1', '{not json');
-    expect(loadProgress()).toEqual({ levels: [], found: [], lastLevel: null, quests: {}, checkpoints: {}, seen: [] });
+    expect(loadProgress()).toEqual({ levels: [], found: [], lastLevel: null, lastViewed: null, quests: {}, checkpoints: {}, seen: [] });
   });
 });
 

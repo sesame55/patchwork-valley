@@ -30,6 +30,8 @@ export interface LoadedAssets {
   clothTexture: THREE.Texture | null;
   /** Human-readable status per slot, shown in the debug line. */
   status: Record<'character' | 'scene' | 'props' | 'companion' | 'clothTexture', string>;
+  /** Milliseconds each slot took to fetch and parse (debug panel, H01 §18.9); `total` is the whole load. */
+  timings: Partial<Record<'manifest' | 'character' | 'scene' | 'props' | 'companion' | 'clothTexture' | 'total', number>>;
 }
 
 const BASE = `${import.meta.env.BASE_URL}assets/`;
@@ -46,11 +48,15 @@ export async function loadAssets(levelId: string, levelOneScene: boolean, wantsC
     companion: null,
     clothTexture: null,
     status: { character: '暫代', scene: '灰盒', props: '灰盒', companion: '暫代', clothTexture: '暫代' },
+    timings: {},
   };
+  const t0 = performance.now();
+  const since = (t: number) => Math.round(performance.now() - t);
   let manifest: AssetManifest;
   try {
     const res = await fetch(`${BASE}manifest.json`, { cache: 'no-cache' });
     manifest = (await res.json()) as AssetManifest;
+    result.timings.manifest = since(t0);
   } catch {
     return result;
   }
@@ -65,9 +71,11 @@ export async function loadAssets(levelId: string, levelOneScene: boolean, wantsC
   const tryGLB = async (slot: 'character' | 'scene' | 'props' | 'companion') => {
     const path = paths[slot];
     if (!path) return;
+    const t = performance.now();
     try {
       result[slot] = await gltf.loadAsync(BASE + path);
       result.status[slot] = path;
+      result.timings[slot] = since(t);
     } catch (e) {
       console.warn(`[assets] ${slot} 載入失敗，改用暫代：`, e);
       result.status[slot] = '載入失敗，暫代';
@@ -75,9 +83,11 @@ export async function loadAssets(levelId: string, levelOneScene: boolean, wantsC
   };
   const tryTexture = async () => {
     if (!manifest.clothTexture) return;
+    const t = performance.now();
     try {
       result.clothTexture = await new THREE.TextureLoader().loadAsync(BASE + manifest.clothTexture);
       result.status.clothTexture = manifest.clothTexture;
+      result.timings.clothTexture = since(t);
     } catch (e) {
       console.warn('[assets] clothTexture 載入失敗，改用暫代：', e);
       result.status.clothTexture = '載入失敗，暫代';
@@ -87,6 +97,7 @@ export async function loadAssets(levelId: string, levelOneScene: boolean, wantsC
   const own = result.props && propsCritter(result.props.scene);
   if (wantsCompanion && !own) await tryGLB('companion');
   else if (own) result.status.companion = '機關包內';
+  result.timings.total = since(t0);
   return result;
 }
 
@@ -117,7 +128,21 @@ export function fitToHeight(obj: THREE.Object3D, height: number): void {
   obj.position.x -= c.x;
   obj.position.z -= c.z;
   obj.position.y -= box2.min.y;
-  obj.traverse((o) => {
-    if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
-  });
+  setShadows(obj);
+}
+
+/**
+ * Every mesh of a model casts and receives shadows, except one (or the meshes under a node) whose
+ * glTF extras say `castShadow: false` (H01 §18.9: far backdrops, floors); `skip` leaves some out.
+ */
+export function setShadows(root: THREE.Object3D, skip?: (o: THREE.Object3D) => boolean): void {
+  const walk = (o: THREE.Object3D, cast: boolean) => {
+    const c = cast && o.userData.castShadow !== false;
+    if ((o as THREE.Mesh).isMesh && !skip?.(o)) {
+      o.castShadow = c;
+      o.receiveShadow = true;
+    }
+    for (const child of o.children) walk(child, c);
+  };
+  walk(root, true);
 }

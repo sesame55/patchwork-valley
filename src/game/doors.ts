@@ -67,14 +67,19 @@ export const doorsOf = (levelId: string): DoorDef[] => DOORS.filter((d) => d.lev
 
 /**
  * Coming in through `fromDoor` (?from=): the door of this level it pairs with, or undefined when the
- * source is not a legal neighbour (then the level starts at its usual spawn).
+ * source is not a legal neighbour, or the road between them is not mended yet in `finished` (then the
+ * level starts at its usual spawn: a hand-typed ?from never skips progress, H01 §18.9).
  */
-export function arrivalDoor(levelId: string, fromDoor: string | null): DoorDef | undefined {
+export function arrivalDoor(levelId: string, fromDoor: string | null, finished: ReadonlySet<string>): DoorDef | undefined {
   if (!fromDoor) return undefined;
   const from = DOORS.find((d) => d.id === fromDoor);
   if (!from || from.to.level !== levelId) return undefined;
   const here = DOORS.find((d) => d.id === from.to.door && d.level === levelId);
-  return here && here.to.door === from.id ? here : undefined;
+  if (!here || here.to.door !== from.id) return undefined;
+  // The source door must have been usable: its road mended, and (afterWin) its own level finished.
+  if (!finished.has(from.opensWhen) || !finished.has(here.opensWhen)) return undefined;
+  if (from.afterWin && !finished.has(from.level)) return undefined;
+  return here;
 }
 
 /** Stand at the arrival point of a door (safe ground, facing into the level). */

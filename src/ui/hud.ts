@@ -453,6 +453,9 @@ export class Hud {
     return `\n✦ 探索 ${n}/${items.length}：${items.map((i) => `${i.name}${has(i.id) ? '✓' : '？'}`).join('　')}`;
   }
 
+  /** Whether the player has done anything in this level yet (main.ts sets it; H01 §18.9). */
+  played: () => boolean = () => true;
+
   /** Remember finished levels and found collectibles (H01 §07). */
   private recordProgress(): void {
     const g = this.game;
@@ -462,7 +465,9 @@ export class Hud {
     for (const t of g.level.toggles ?? []) if (t.collect && s.toggles[t.id]) record('found', t.collect);
     if (g.level.critter && s.critter.found) record('found', g.level.critter.id);
     if (g.level.sorter && s.sorter.postmark) record('found', g.level.sorter.collect);
-    // A stable checkpoint while the level is unfinished (nothing moving; see save.ts).
+    // A stable checkpoint while the level is unfinished (nothing moving; see save.ts), once the level
+    // has actually been played: just opening it must not leave a "continue from here" behind.
+    if (!this.played()) return;
     const c = capture(g);
     if (c) saveCheckpoint(g.level.id, c);
   }
