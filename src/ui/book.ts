@@ -41,6 +41,8 @@ const entry = (id: string, name: string): Entry => {
 export class Book {
   private readonly root: HTMLElement;
   open = false;
+  /** Set by main.ts: close the book and play the opening story cards. */
+  onReplayStory?: () => void;
 
   constructor(private readonly current: LevelData) {
     this.root = document.createElement('div');
@@ -92,7 +94,16 @@ export class Book {
     const close = document.createElement('button');
     close.innerHTML = '關閉 <kbd>B</kbd>';
     close.addEventListener('click', () => this.toggle(false));
-    head.append(h, close);
+    head.append(h);
+    // H01 §17.6: the opening cards can be read again from here.
+    if (this.onReplayStory) {
+      const replay = document.createElement('button');
+      replay.className = 'replay';
+      replay.textContent = '重看開場';
+      replay.addEventListener('click', () => this.onReplayStory?.());
+      head.append(replay);
+    }
+    head.append(close);
     card.append(head);
 
     const filters = document.createElement('div');

@@ -1,6 +1,6 @@
 import { Game } from './game/game';
 import { TENSION_STEP } from './game/game';
-import { exploreItems, loadProgress, saveCheckpoint, setLastLevel, setLastViewed, setQuest, storageAvailable } from './game/progress';
+import { exploreItems, loadProgress, record, saveCheckpoint, setLastLevel, setLastViewed, setQuest, storageAvailable } from './game/progress';
 import { applyRepaired, capture, restore } from './game/save';
 import { DoorSense, arrivalDoor, placeAtDoor, type DoorDef } from './game/doors';
 import { interactionKey } from './game/game';
@@ -13,6 +13,7 @@ import { QualityGuard, qualityMode } from './render/quality';
 import { GameView } from './render/view';
 import { Hud } from './ui/hud';
 import { PerfPanel } from './ui/perf';
+import { STORY_SEEN, StoryCards, storyOnEntry } from './ui/story';
 
 const STEP = 1 / 120;
 /**
@@ -131,6 +132,16 @@ async function start() {
 
   const book = new Book(level);
   const city = new CityMap(level);
+  const story = new StoryCards();
+  const firstEntry = storyOnEntry({
+    levelParam: new URLSearchParams(location.search).has('level'),
+    firstLevel: level === LEVEL_ORDER[0],
+    arrival: !!arrival,
+    entering,
+    retry,
+    storage: storageAvailable(),
+    save: saved,
+  });
   let view: GameView;
   try {
     view = new GameView(canvas, level, assets);
@@ -153,8 +164,17 @@ async function start() {
   else if (entering) view.walkIn();
   const hud = new Hud(game, view);
   hud.played = () => played;
-  /** Book and map are modal: the game does not step while either is open. */
-  const modalOpen = () => book.open || city.open;
+  /** Book, map and story cards are modal: the game does not step while one is open. */
+  const modalOpen = () => book.open || city.open || story.open;
+  const storyClosed = () => {
+    record('seen', STORY_SEEN);
+    canvas.focus?.();
+  };
+  book.onReplayStory = () => {
+    book.toggle(false);
+    story.show(storyClosed);
+  };
+  if (firstEntry) story.show(storyClosed);
   /** Focus before a modal opened, given back when it closes. */
   let focusBack: HTMLElement | null = null;
 
@@ -321,6 +341,11 @@ async function start() {
 
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // Story cards take every key while open (Esc skips; Enter, Space, → turn the page).
+    if (story.open) {
+      story.key(e);
+      return;
+    }
     // ` toggles the developer performance panel, anywhere (H01 §18.9).
     if (e.code === 'Backquote') {
       e.preventDefault();
