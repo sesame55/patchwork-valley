@@ -1,3 +1,4 @@
+import { districtLife } from './district';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as THREE from 'three';
 import type { Game } from '../game/game';
@@ -128,8 +129,11 @@ export class ResidentsView {
   readonly root = new THREE.Group();
   private readonly placed: Placed[] = [];
 
+  private readonly district: ReturnType<typeof districtLife>;
+
   constructor(level: LevelData) {
     this.root.name = 'residents';
+    this.district = districtLife(this.root, level.id);
     for (const r of level.residents ?? []) {
       const p: Placed = { r, change: r.change.kind === 'flag' ? buildFlag(r.id) : buildWorkbench(r.id), shown: 0 };
       if (r.follows !== 'patcher') {
@@ -159,6 +163,7 @@ export class ResidentsView {
   }
 
   update(game: Game, dt: number): void {
+    this.district?.(game);
     const t = game.state.uiTime;
     for (const p of this.placed) {
       const done = game.quests[p.r.id] === 'done';

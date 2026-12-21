@@ -1154,7 +1154,6 @@ export class GameView {
     if (!C || !m) return;
     const s = game.state;
     const c = s.critter;
-    const p = s.player;
     // Level 8: once the ending turns to the front, its own mouse (ending_yarn) takes over.
     const away = !!this.scenery.flipEnding?.front.visible;
     m.visible = !away;
