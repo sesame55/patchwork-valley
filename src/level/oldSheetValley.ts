@@ -55,6 +55,27 @@ export const oldSheetValley: LevelData = {
     gate: { minX: 4.95, maxX: 5.65, top: BANK_TOP + 1.2, bottom: BANK_TOP, style: 'wall' },
   },
   touchLatch: { x: -0.5, y: FLOOR, radius: 0.3 },
+  // H01 §17.7, §18.11: the yellow-hat child on the right bank, by the crooked-window house. The old
+  // button is the one the 線團鼠 leaves when you catch it (valley-mouse), not the pocket's ticket.
+  residents: [
+    {
+      id: 'valley-kid',
+      name: '黃帽孩子',
+      at: { x: 3.95, y: BANK_TOP, z: -0.45 },
+      reach: 0.55,
+      quest: { wants: 'valley-mouse', itemName: '舊鈕扣' },
+      lines: {
+        first: '你有看到一顆舊鈕扣嗎？我外套上掉了一顆，好像被線團鼠叼到谷底去了。',
+        waiting: '線團鼠最愛把亮亮的東西藏進線團。牠跑下谷底了，你跟過去看看？',
+        done: '就是這顆！你留著吧，掛在線軸上剛好。我去橋頭插一面小旗，等橋修好，大家一看就知道路通了。',
+        already: '咦，你身上那顆舊鈕扣……是我外套上的！你留著吧。我去橋頭插一面小旗。',
+        thanks: '小旗插好了。歪窗那戶的燈還沒亮，你師傅是不是也往那邊去了？',
+        after: '路修好了，小旗也插上了。等廣場開市，我也要沿著這條路去看看。',
+      },
+      doneMoveTo: 2.75,
+      change: { kind: 'flag', x: 2.3, y: BANK_TOP, z: -0.35 },
+    },
+  ],
   // 探索: a thread mouse that leads you down into the valley and back to the far end of the left bank.
   critter: {
     id: 'valley-mouse',

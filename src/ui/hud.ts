@@ -7,6 +7,8 @@ import type { GameView } from '../render/view';
 import { Cues } from './cues';
 import { lineLength, lineSnag, raftDocked } from '../game/reel';
 
+/** Seconds a resident's reply stays over their head. */
+const TALK_SECONDS = 6;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 interface Rect {
@@ -355,12 +357,20 @@ export class Hud {
     return key ? `按 ${key}：${guide.title}` : guide.title;
   }
 
-  /** 補丁匠's line while the player is near them (same layer, within ~1.6 units). */
+  /** 補丁匠's line while the player is near them (same layer, within ~1.6 units), or a resident's reply. */
   private placeSpeech(actor: Rect): void {
     const g = this.game;
     const P = g.level.patcher;
     const el = $('speech');
     const p = g.state.player;
+    // A resident just talked to (H01 §18.11): their line, for TALK_SECONDS or until you walk away.
+    const talk = g.state.talk;
+    const talkAt = talk && this.view.residentPosition(talk.id);
+    if (talk && talkAt && g.state.uiTime - talk.at < TALK_SECONDS && Math.abs(p.x - talkAt.x) < 2.2) {
+      el.dataset.who = g.level.residents?.find((r) => r.id === talk.id)?.name ?? '';
+      this.showSpeech(el, talk.line, talkAt, actor);
+      return;
+    }
     const at = this.view.patcherPosition();
     const near = !!P && !!at && Math.abs(p.x - at.x) < 1.6 && Math.abs(p.y - at.y) < 0.6;
     const ending = !!P && g.state.won && P.after?.when === 'won' && this.view.endingDone;
@@ -368,7 +378,11 @@ export class Hud {
       el.hidden = true;
       return;
     }
-    const line = g.patcherAfter && P.after ? P.after.line : P.line;
+    el.dataset.who = '補丁匠';
+    this.showSpeech(el, g.patcherAfter && P.after ? P.after.line : P.line, at, actor);
+  }
+
+  private showSpeech(el: HTMLElement, line: string, at: { x: number; y: number; z: number }, actor: Rect): void {
     if (el.textContent !== line) el.textContent = line;
     el.hidden = false;
     const pos = this.view.project(at.x, at.y + 1.15, at.z);

@@ -140,6 +140,8 @@ export interface LevelData {
     /** Level 4: the new station sign with one cell per collectible. */
     sign?: { x: number; y: number; z: number };
   };
+  /** Residents with optional errands (H01 §17.7, §18.11). Data only; the view draws them. */
+  residents?: Resident[];
   /** No cloth bridge in this level: the cloth and eyelets are neither drawn nor usable (level 5). */
   noBridge?: boolean;
   /**
@@ -476,3 +478,37 @@ export interface Decor {
 
 /** One body-line set-up (handle, pads, check, post…): a level's `reel` or one of its `reelStages`. */
 export type ReelDef = NonNullable<LevelData['reel']>;
+
+/**
+ * A resident (H01 §17.7, §18.11). Talking (F, lowest priority) moves the errand forward; nothing a
+ * resident says opens a main-line lock, and an errand never takes the item away.
+ */
+export interface Resident {
+  /** Saved errand id (progress.quests); the same id in another level is the same person. */
+  id: string;
+  name: string;
+  /** Where they stand (feet). With `follows: 'patcher'` the level's patcher position is used. */
+  at: { x: number; y: number; z: number };
+  follows?: 'patcher';
+  /** How close (x) the player must stand on the same floor to talk. */
+  reach: number;
+  /** The errand: bring news of a find (an exploration item id); the item is kept. */
+  quest?: { wants: string; itemName: string };
+  lines: {
+    /** First meeting: who they are and what they look for. */
+    first: string;
+    /** Errand under way, item not found yet. */
+    waiting: string;
+    /** Item found after the errand was given: errand done. */
+    done: string;
+    /** Item already found at the first meeting: errand done at once. */
+    already: string;
+    /** Errand done, level not finished yet (talking again). */
+    thanks: string;
+    /** Errand done and the level finished. */
+    after: string;
+  };
+  /** After the errand: they walk here (x) and the change in `change` shows (H01 §18.11). */
+  doneMoveTo?: number;
+  change: { kind: 'flag' | 'workbench'; x: number; y: number; z: number };
+}

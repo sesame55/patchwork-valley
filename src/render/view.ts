@@ -5,6 +5,7 @@ import { loadProgress, yarnPieces } from '../game/progress';
 import { WAIST, lineLength, linePoints, lineSnag, toggleReady } from '../game/reel';
 import type { LevelData } from '../level/types';
 import { type LoadedAssets, fitToHeight, propsCritter, setShadows } from './assets';
+import { ResidentsView } from './residents';
 import { ClothMesh } from './clothMesh';
 import { HIDDEN_LAYER, ModelBinding, hidePlaceholders } from './modelBinding';
 import { type ActorHandles, type SceneryHandles, buildActor, buildScenery } from './placeholders';
@@ -195,6 +196,8 @@ export class GameView {
   private signFilledAfterWin = false;
   private width = 1;
   private height = 1;
+  /** Residents (H01 §18.11): greybox people and what their errands change. */
+  readonly residents: ResidentsView;
   /** Selection ring (showFocus). */
   private readonly focusRing = new THREE.Mesh(
     new THREE.RingGeometry(0.3, 0.345, 48),
@@ -395,6 +398,9 @@ export class GameView {
     this.thread = new THREE.Line(tg, new THREE.LineBasicMaterial({ color: '#f6e3b8' }));
     this.thread.frustumCulled = false;
     this.scene.add(this.thread);
+    this.residents = new ResidentsView(level);
+    setShadows(this.residents.root);
+    this.scene.add(this.residents.root);
     // Flat on the floor; squashed in depth so it reads as a ring round the thing, not a disc.
     this.focusRing.rotation.x = -Math.PI / 2;
     this.focusRing.scale.set(1, 0.7, 1);
@@ -566,6 +572,7 @@ export class GameView {
     this.animateReel(game, k);
     this.animateCritter(game, dt);
     this.animatePatcher(game, dt);
+    this.residents.update(game, dt);
     this.updateHandleTug(game, dt);
 
     const R = L.rack;
@@ -1449,6 +1456,13 @@ export class GameView {
   }
 
   /** 補丁匠's current world position (they walk), or null. */
+  /** Where a resident's speech goes: their own body, or the patcher model they follow. */
+  residentPosition(id: string): { x: number; y: number; z: number } | null {
+    const r = this.level.residents?.find((x) => x.id === id);
+    if (!r) return null;
+    return r.follows === 'patcher' ? this.patcherPosition() : this.residents.position(id);
+  }
+
   patcherPosition(): { x: number; y: number; z: number } | null {
     const o = this.scenery.patcher;
     return o ? { x: o.position.x, y: this.level.patcher!.at.y, z: o.position.z } : null;
@@ -1485,12 +1499,16 @@ export class GameView {
       sc.patcher.rotation.y = step ? (step > 0 ? 0.9 : -0.9) : 0.25;
       sc.patcher.position.y = P.at.y + (step ? Math.abs(Math.sin(s.time * 9)) * 0.03 : 0);
       const task = P.sign ? 'sew' : 'place';
-      const motion = step ? 'walk' : after ? task : 'idle';
+      // Errand done (H01 §18.11): back at the workbench, sewing on repeat.
+      const errand = this.level.residents?.find((r) => r.follows === 'patcher');
+      const busy = !!errand && game.quests[errand.id] === 'done';
+      const motion = step ? 'walk' : busy ? 'sew' : after ? task : 'idle';
       if (motion !== this.patcherMotion) {
         this.patcherActions.get(this.patcherMotion)?.fadeOut(0.12);
         const action = this.patcherActions.get(motion);
         if (action) {
-          if (motion === task) action.setLoop(THREE.LoopOnce, 1);
+          if (motion === task && !busy) action.setLoop(THREE.LoopOnce, 1);
+          else if (busy && motion === 'sew') action.setLoop(THREE.LoopRepeat, Infinity);
           action.reset().fadeIn(0.12).play();
         }
         this.patcherMotion = motion;

@@ -1,7 +1,8 @@
 import { ICONS } from './city';
 import { BOOK_BACK, PATCH_BOARD, YARN_FULL_LINE, YARN_PARTS, exploreItems, loadProgress, yarnComplete, yarnPieces } from '../game/progress';
 import { LEVEL_ORDER, levelUrl } from '../level';
-import type { LevelData } from '../level/types';
+import type { LevelData, Resident } from '../level/types';
+import type { QuestState } from '../game/progress';
 
 /**
  * 收集冊 (H01 §12): every collectible of the game in one place — the chapter 1 patch board,
@@ -60,7 +61,8 @@ export class Book {
   }
 
   private render(): void {
-    const found = new Set(loadProgress().found);
+    const progress = loadProgress();
+    const found = new Set(progress.found);
     const sections: { title: string; note: string; entries: Entry[] }[] = [
       {
         title: '首章補丁板',
@@ -126,6 +128,11 @@ export class Book {
       addFilter(`${['補丁', '拓印', '探索'][i]} ${count}/${s.entries.length}`, sec, i === 0);
     }
     addFilter(`線團鼠 ${yarnPieces(found).length}/${YARN_PARTS}`, this.yarnStory(found));
+    const people = LEVEL_ORDER.flatMap((L) => (L.residents ?? []).map((r) => ({ r, L })));
+    if (people.length) {
+      const done = people.filter(({ r }) => progress.quests[r.id] === 'done').length;
+      addFilter(`居民 ${done}/${people.length}`, this.residentsPage(people, progress.quests, found));
+    }
     this.root.replaceChildren(card);
     close.focus();
   }
@@ -192,6 +199,47 @@ export class Book {
       list.append(li);
     }
     sec.append(side, list);
+    return sec;
+  }
+
+  /**
+   * 居民與委託 (H01 §17.7, §18.11): one card per resident. Not met yet: only the station and a
+   * silhouette name; met: the errand and whether its item is found; done: their thanks. Not counted
+   * in the book's total; nothing here is needed to finish a level.
+   */
+  private residentsPage(
+    people: { r: Resident; L: LevelData }[],
+    quests: Record<string, QuestState>,
+    found: Set<string>,
+  ): HTMLElement {
+    const sec = document.createElement('section');
+    sec.className = 'resident-page';
+    const t = document.createElement('h3');
+    t.textContent = '居民與委託';
+    const note = document.createElement('p');
+    note.className = 'book-note';
+    note.textContent = '路上遇到的人。委託都是可選的：找到東西後回去說一聲，東西仍然留在你身上。';
+    const grid = document.createElement('div');
+    grid.className = 'book-grid';
+    for (const { r, L } of people) {
+      const q = quests[r.id];
+      const e: Entry = { id: r.id, name: q ? r.name : '還沒見過的人', level: L, text: '' };
+      const cell = this.cell(e, !!q);
+      const status = document.createElement('span');
+      status.className = 'book-line';
+      const item = r.quest?.itemName ?? '';
+      status.textContent = !q
+        ? `到${L.name}走走，會遇到住在那裡的人。`
+        : q === 'done'
+          ? `✓ 委託完成：${item}。「${r.lines.thanks}」`
+          : r.quest && found.has(r.quest.wants)
+            ? `委託：${item}。已經找到了，回去告訴${r.name}。`
+            : `委託：找${item}。「${r.lines.waiting}」`;
+      cell.append(status);
+      cell.classList.toggle('done', q === 'done');
+      grid.append(cell);
+    }
+    sec.append(t, note, grid);
     return sec;
   }
 

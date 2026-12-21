@@ -1,4 +1,6 @@
-import type { LevelData, ReelDef, RegionTag, Solid, Spot, Toggle, Vec2 } from '../level/types';
+import type { LevelData, ReelDef, RegionTag, Resident, Solid, Spot, Toggle, Vec2 } from '../level/types';
+import type { QuestState } from './progress';
+import { residentStage, talkLabel, talkTo } from './residents';
 import { type Anchor, type ClothShape, STIFF, clamp, heightAtX, lerp, slopeAtX, targetSag } from './cloth';
 import { raftGround, raftWalls, reelAct, reelInteractions, reelLimit, reelPull, reelRetract, reelStep, toggleReady } from './reel';
 
@@ -128,6 +130,8 @@ export interface GameState {
   /** uiTime when the current notice was said. */
   noticeAt: number;
   player: Player;
+  /** A resident's last line, shown over them for a while (uiTime it was said). */
+  talk: { id: string; line: string; at: number } | null;
 }
 
 export type InteractionId =
@@ -205,7 +209,48 @@ export class Game {
 
   /** Found this run or in an earlier one. */
   hasFound(id: string): boolean {
-    return this.known.has(id);
+    if (this.known.has(id)) return true;
+    const s = this.state;
+    const L = this.level;
+    if (L.critter?.id === id && s.critter.found) return true;
+    if (id === 'shop-sample' && s.sample) return true;
+    if (L.sorter?.collect === id && s.sorter.postmark) return true;
+    return (L.toggles ?? []).some((t) => t.collect === id && s.toggles[t.id]);
+  }
+
+  /**
+   * Residents' errands (H01 §18.11): from the save (main.ts), kept across levels by resident id.
+   * `onQuest` stores a change; Game itself never writes the save.
+   */
+  quests: Record<string, QuestState> = {};
+  onQuest?: (id: string, state: QuestState) => void;
+  /** This level counts as finished: in the save already (main.ts), or won this run. */
+  finishedBefore = false;
+  get finished(): boolean {
+    return this.finishedBefore || this.state.won;
+  }
+
+  residentStage(r: Resident) {
+    return residentStage(r, this.quests[r.id], (id) => this.hasFound(id), this.finished);
+  }
+
+  /** Where a resident stands now (the patcher walks to the rack once latched; errands move some). */
+  residentX(r: Resident): number {
+    if (this.quests[r.id] === 'done' && r.doneMoveTo !== undefined) return r.doneMoveTo;
+    const P = this.level.patcher;
+    if (r.follows === 'patcher' && P) return this.patcherAfter && P.after?.moveTo !== undefined ? P.after.moveTo : P.at.x;
+    return r.at.x;
+  }
+
+  /** Talk to a resident: their line over their head, and the errand moved on if it should. */
+  talk(r: Resident): boolean {
+    const t = talkTo(r, this.quests[r.id], (id) => this.hasFound(id), this.finished);
+    if (t.quest && this.quests[r.id] !== 'done') {
+      this.quests = { ...this.quests, [r.id]: t.quest };
+      this.onQuest?.(r.id, t.quest);
+    }
+    this.state.talk = { id: r.id, line: t.line, at: this.state.uiTime };
+    return true;
   }
 
   /** Level 7: the postmark is still missing, this run and in the save. */
@@ -272,6 +317,7 @@ export class Game {
       noticeId,
       noticeAt: 0,
       player: { x: L.spawn.x, y: L.spawn.y, vx: 0, vy: 0, grounded: true, facing: 1, walk: 0, lean: 0, onCloth: false },
+      talk: null,
     };
     this.afterReset?.(this);
   }
@@ -545,6 +591,14 @@ export class Game {
       });
     }
     for (const extra of this.extraInteractions) out.push(...extra());
+    for (const r of L.residents ?? []) {
+      const x = this.residentX(r);
+      if (!p.grounded || Math.abs(p.y - r.at.y) > 0.15 || Math.abs(p.x - x) > r.reach) continue;
+      out.push({
+        id: 'resident', kind: 'resident', key: r.id, name: r.name, at: { x, y: r.at.y },
+        label: talkLabel(r, this.residentStage(r)), ready: true, reason: '', distance: Math.abs(p.x - x),
+      });
+    }
     if (L.cover && this.canFlip()) {
       const z = L.cover.triggers.find((t) => Math.abs(p.y - t.y) < 0.3 && p.x >= t.minX && p.x <= t.maxX)!;
       const stuck = !!L.cover.needsReelLatch && !s.reel.latched;
@@ -715,6 +769,10 @@ export class Game {
     switch (it.id) {
       case 'ladder':
         return this.climbLadder();
+      case 'resident': {
+        const r = this.level.residents?.find((x) => x.id === it.key);
+        return r ? this.talk(r) : false;
+      }
       case 'cover':
         return this.flip();
       case 'check':

@@ -85,6 +85,27 @@ export const patchShop: LevelData = {
     placesSpool: true,
   },
   cartTrial: { x: 2.6, y: 0.42, z: -0.75, distance: 0.9 },
+  // H01 §17.7, §18.11: the patcher's errand. They stand where the patcher model stands (and walk to
+  // the rack with it); the thimble under the rack is the find `shop-thimble`.
+  residents: [
+    {
+      id: 'shop-patcher',
+      name: '補丁匠',
+      at: { x: 5.1, y: 2.5, z: -0.6 },
+      follows: 'patcher',
+      reach: 0.75,
+      quest: { wants: 'shop-thimble', itemName: '架底頂針' },
+      lines: {
+        first: '我的銅頂針掉進工具架最底下了。架子太重，我一個人抬不起來。',
+        waiting: '頂針還壓在工具架底下的木條裡。架子抬到頂，木條就會鬆開。',
+        done: '就是它！裡面刻的字你看到了吧？你收著，哪天去襯裡渡口替我還給他們。工作台我來顧。',
+        already: '這枚頂針……內側刻著「襯裡渡口．借用」，是我的沒錯。你收著，替我帶去河那邊。工作台我來顧。',
+        thanks: '工作台又轉起來了。你師傅的針插上那兩根斜針，是他出門前插的，誰也沒動過。',
+        after: '後門開了，工作台也轉著。你師傅插在針插上的兩根斜針，指的就是城裡的方向。',
+      },
+      change: { kind: 'workbench', x: 4.35, y: 2.5, z: -0.8 },
+    },
+  ],
   // 線團鼠 (H01 §15.5, piece 2): got here first; runs down to the lower floor, then up to the patcher's
   // pin cushion on the right platform. Its last spot sits between the cover cord and the sewing box.
   critter: {

@@ -1,6 +1,6 @@
 import { Game } from './game/game';
 import { TENSION_STEP } from './game/game';
-import { exploreItems, loadProgress, saveCheckpoint, setLastLevel, setLastViewed, storageAvailable } from './game/progress';
+import { exploreItems, loadProgress, saveCheckpoint, setLastLevel, setLastViewed, setQuest, storageAvailable } from './game/progress';
 import { applyRepaired, capture, restore } from './game/save';
 import { DoorSense, arrivalDoor, placeAtDoor, type DoorDef } from './game/doors';
 import { interactionKey } from './game/game';
@@ -44,6 +44,10 @@ async function start() {
   const saved = loadProgress();
   // What earlier runs found (read-only here; the HUD records new finds).
   game.known = new Set(saved.found);
+  // Residents' errands carry across levels by resident id (H01 §18.11); talking stores them at once.
+  game.quests = { ...saved.quests };
+  game.finishedBefore = saved.levels.includes(level.id);
+  game.onQuest = (id, state) => setQuest(id, state);
   // H01 §18.2: a finished level opens mended (revisit; R keeps it mended); an unfinished one picks up
   // its last stable checkpoint (R starts over); ?retry always starts from scratch.
   const revisit = !retry && saved.levels.includes(level.id);
@@ -265,7 +269,7 @@ async function start() {
   });
   const act = (action: string) => {
     if ((action === 'flip' || action === 'focus-next') && inputBlocked()) return;
-    if (PLAY_ACTIONS.has(action)) markPlayed();
+    if (PLAY_ACTIONS.has(action) || action === 'flip') markPlayed();
     switch (action) {
       case 'thread-upper': game.thread('upper'); break;
       case 'thread-lower': game.thread('lower'); break;
