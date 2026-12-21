@@ -1,7 +1,8 @@
 import { STIFF } from '../game/cloth';
 import type { Game } from '../game/game';
 import { type Guidance, guidance, stepsFor } from '../game/guide';
-import { PATCH_BOARD, exploreItems, loadProgress, record } from '../game/progress';
+import { PATCH_BOARD, exploreItems, loadProgress, record, saveCheckpoint } from '../game/progress';
+import { capture } from '../game/save';
 import type { GameView } from '../render/view';
 import { Cues } from './cues';
 import { lineLength, lineSnag, raftDocked } from '../game/reel';
@@ -459,6 +460,9 @@ export class Hud {
     for (const t of g.level.toggles ?? []) if (t.collect && s.toggles[t.id]) record('found', t.collect);
     if (g.level.critter && s.critter.found) record('found', g.level.critter.id);
     if (g.level.sorter && s.sorter.postmark) record('found', g.level.sorter.collect);
+    // A stable checkpoint while the level is unfinished (nothing moving; see save.ts).
+    const c = capture(g);
+    if (c) saveCheckpoint(g.level.id, c);
   }
 
   /** Plaza ending: one cell per collectible from the whole chapter, found or missing. */

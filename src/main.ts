@@ -1,6 +1,7 @@
 import { Game } from './game/game';
 import { TENSION_STEP } from './game/game';
-import { exploreItems, loadProgress } from './game/progress';
+import { exploreItems, loadProgress, setLastLevel, storageAvailable } from './game/progress';
+import { applyRepaired, restore } from './game/save';
 import { Book } from './ui/book';
 import { CityMap, ICONS } from './ui/city';
 import { LEVEL_ORDER, levelFromUrl, levelUrl, nextLevel } from './level';
@@ -15,16 +16,33 @@ async function start() {
   const url = new URL(location.href);
   // ?enter: arrived through "前往下一關" (H01 §15.7), so the actor walks in; also kept out of the address.
   const entering = url.searchParams.has('enter');
-  if (url.searchParams.has('fresh') || entering) {
+  // ?retry: 重新挑戰 a finished level from scratch instead of revisiting it mended (H01 §18.2).
+  const retry = url.searchParams.has('retry');
+  if (url.searchParams.has('fresh') || entering || retry) {
     url.searchParams.delete('fresh');
     url.searchParams.delete('enter');
+    url.searchParams.delete('retry');
     history.replaceState(null, '', url.href);
   }
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   const level = levelFromUrl(location.search);
   const game = new Game(level);
+  const saved = loadProgress();
   // What earlier runs found (read-only here; the HUD records new finds).
-  game.known = new Set(loadProgress().found);
+  game.known = new Set(saved.found);
+  // H01 §18.2: a finished level opens mended (revisit; R keeps it mended); an unfinished one picks up
+  // its last stable checkpoint (R starts over); ?retry always starts from scratch.
+  const revisit = !retry && saved.levels.includes(level.id);
+  const checkpoint = !retry && !revisit ? saved.checkpoints[level.id] : undefined;
+  if (revisit) {
+    game.afterReset = applyRepaired;
+    game.reset();
+  } else if (checkpoint) {
+    restore(game, checkpoint);
+    game.say(`從上次停下的地方繼續：修好的機關都還在。按 R 從頭開始。${level.lines?.opening ?? ''}`);
+  }
+  const lastBefore = saved.lastLevel;
+  setLastLevel(level.id);
   document.title = `世界從接縫打開｜${level.name}`;
   document.querySelector('header .kicker')!.textContent = level.kicker;
   // Character and cloth texture are shared; each level has its own scene (levels 2–4 also a props file).
@@ -57,6 +75,26 @@ async function start() {
   document.body.classList.toggle('debug-assets', new URLSearchParams(location.search).has('debug'));
   document.body.classList.toggle('no-bridge', !!level.noBridge);
   picker.addEventListener('change', () => location.assign(picker.value));
+
+  // 繼續: back to the level played last time, when that is not this one.
+  const resume = LEVEL_ORDER.find((l) => l.id === lastBefore);
+  const continueButton = document.getElementById('continue') as HTMLButtonElement;
+  if (resume && resume !== level) {
+    continueButton.hidden = false;
+    continueButton.textContent = `繼續：${String(LEVEL_ORDER.indexOf(resume) + 1).padStart(2, '0')} ${resume.name}`;
+    continueButton.title = '回到上次玩到的關卡';
+    continueButton.addEventListener('click', () => location.assign(levelUrl(resume, location.search)));
+  }
+  // 重新挑戰: a mended level from scratch (the save keeps everything already found).
+  const retryButton = document.getElementById('retry') as HTMLButtonElement;
+  retryButton.hidden = !revisit;
+  retryButton.addEventListener('click', () => {
+    const to = levelUrl(level, location.search);
+    location.assign(to + (to.includes('?') ? '&' : '?') + 'retry');
+  });
+  // No storage (private mode, blocked): say so before the player relies on it.
+  const noSave = document.getElementById('no-save')!;
+  noSave.hidden = storageAvailable();
 
   const book = new Book(level);
   const city = new CityMap(level);

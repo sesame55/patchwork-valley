@@ -164,6 +164,12 @@ export class Game {
    */
   known: ReadonlySet<string> = new Set();
 
+  /**
+   * Applied after every reset, R included (set by main.ts): a revisit puts the mended world back
+   * (save.ts applyRepaired). Undefined: a plain fresh start.
+   */
+  afterReset?: (g: Game) => void;
+
   constructor(readonly level: LevelData) {
     this.reset();
   }
@@ -238,6 +244,7 @@ export class Game {
       noticeAt: 0,
       player: { x: L.spawn.x, y: L.spawn.y, vx: 0, vy: 0, grounded: true, facing: 1, walk: 0, lean: 0, onCloth: false },
     };
+    this.afterReset?.(this);
   }
 
   say(text: string): void {

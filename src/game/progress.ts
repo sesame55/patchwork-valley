@@ -1,17 +1,32 @@
 import type { LevelData } from '../level/types';
 import { LEVEL_ORDER } from '../level';
+import type { Checkpoint } from './save';
 
 /**
- * Chapter progress in localStorage (H01 §07): finished levels and found collectibles.
- * Written only when a level is finished or something is found; repeats are deduplicated by id.
+ * Chapter progress in localStorage (H01 §07, §18.2 存檔分層): finished levels and found
+ * collectibles, plus (v3.24) the last level played, resident errands, one stable checkpoint per
+ * unfinished level, and what has been seen once (story cards, endings, first win cards).
+ *
+ * Same key as before: an old save with only `levels` and `found` loads as is, the new fields get
+ * safe defaults, and nothing already recorded is ever removed. Repeats are deduplicated by id.
  * If storage is unavailable the game still plays; nothing is kept across reloads.
  */
 
 const KEY = 'patchwork-valley.progress.v1';
 
+/** A resident's errand (H01 §17.7): met (first line heard) or done. */
+export type QuestState = 'met' | 'done';
+
 export interface Progress {
   levels: string[];
   found: string[];
+  /** Level id last opened (for 繼續). */
+  lastLevel: string | null;
+  quests: Record<string, QuestState>;
+  /** Stable checkpoint of each unfinished level (save.ts). */
+  checkpoints: Record<string, Checkpoint>;
+  /** Seen once: story cards, endings, first win cards. */
+  seen: string[];
 }
 
 /** The plaza patch board: one cell per collectible (H01 §06.2). */
@@ -84,30 +99,106 @@ function storage(): Storage | null {
   }
 }
 
-export function loadProgress(): Progress {
-  const empty: Progress = { levels: [], found: [] };
+const strings = (x: unknown): string[] => (Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string') : []);
+const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+
+function emptyProgress(): Progress {
+  return { levels: [], found: [], lastLevel: null, quests: {}, checkpoints: {}, seen: [] };
+}
+
+/** Parse a stored save, keeping whatever is valid; unknown or broken fields fall back to defaults. */
+export function parseProgress(raw: string | null | undefined): Progress {
+  const out = emptyProgress();
+  if (!raw) return out;
+  let p: unknown;
   try {
-    const raw = storage()?.getItem(KEY);
-    if (!raw) return empty;
-    const p = JSON.parse(raw) as Partial<Progress>;
-    return {
-      levels: Array.isArray(p.levels) ? p.levels.filter((x) => typeof x === 'string') : [],
-      found: Array.isArray(p.found) ? p.found.filter((x) => typeof x === 'string') : [],
-    };
+    p = JSON.parse(raw);
   } catch {
-    return empty;
+    return out;
+  }
+  if (!isObject(p)) return out;
+  out.levels = strings(p.levels);
+  out.found = strings(p.found);
+  out.seen = strings(p.seen);
+  if (typeof p.lastLevel === 'string') out.lastLevel = p.lastLevel;
+  if (isObject(p.quests))
+    for (const [k, v] of Object.entries(p.quests)) if (v === 'met' || v === 'done') out.quests[k] = v;
+  if (isObject(p.checkpoints))
+    for (const [k, v] of Object.entries(p.checkpoints))
+      if (isObject(v) && v.v === 1 && Array.isArray(v.toggles)) out.checkpoints[k] = v as unknown as Checkpoint;
+  return out;
+}
+
+export function loadProgress(): Progress {
+  try {
+    return parseProgress(storage()?.getItem(KEY));
+  } catch {
+    return emptyProgress();
   }
 }
 
-/** Add an id to the list; returns true if it was new. */
-export function record(kind: keyof Progress, id: string): boolean {
-  const p = loadProgress();
-  if (p[kind].includes(id)) return false;
-  p[kind].push(id);
+/** Whether progress can be kept across reloads (H01 §18.2: say so before leaving a station). */
+export function storageAvailable(): boolean {
   try {
-    storage()?.setItem(KEY, JSON.stringify(p));
+    const st = storage();
+    if (!st) return false;
+    const k = `${KEY}.probe`;
+    st.setItem(k, '1');
+    st.removeItem(k);
+    return true;
   } catch {
-    // Storage full or blocked: this run still plays.
+    return false;
   }
-  return true;
+}
+
+/** Read, change, write back. Returns false when storage is blocked (this run still plays). */
+function update(change: (p: Progress) => boolean | void): boolean {
+  const st = storage();
+  if (!st) return false;
+  const p = loadProgress();
+  if (change(p) === false) return false;
+  try {
+    st.setItem(KEY, JSON.stringify(p));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Add an id to the list; returns true if it was new and is now stored. */
+export function record(kind: 'levels' | 'found' | 'seen', id: string): boolean {
+  return update((p) => {
+    if (p[kind].includes(id)) return false;
+    p[kind].push(id);
+  });
+}
+
+export function setLastLevel(id: string): void {
+  update((p) => {
+    if (p.lastLevel === id) return false;
+    p.lastLevel = id;
+  });
+}
+
+/** Errand progress only moves forward: met → done, never back. */
+export function setQuest(id: string, state: QuestState): void {
+  update((p) => {
+    if (p.quests[id] === 'done' || p.quests[id] === state) return false;
+    p.quests[id] = state;
+  });
+}
+
+/** Keep this level's stable checkpoint (written only when it changed). */
+export function saveCheckpoint(levelId: string, c: Checkpoint): void {
+  update((p) => {
+    if (JSON.stringify(p.checkpoints[levelId]) === JSON.stringify(c)) return false;
+    p.checkpoints[levelId] = c;
+  });
+}
+
+export function clearCheckpoint(levelId: string): void {
+  update((p) => {
+    if (!(levelId in p.checkpoints)) return false;
+    delete p.checkpoints[levelId];
+  });
 }

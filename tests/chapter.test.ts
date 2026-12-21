@@ -24,12 +24,13 @@ describe('第一章 · progress', () => {
     expect(record('found', 'shop-sample')).toBe(true);
     expect(record('found', 'shop-sample')).toBe(false);
     expect(record('levels', 'patch-shop')).toBe(true);
-    expect(loadProgress()).toEqual({ levels: ['patch-shop'], found: ['shop-sample'] });
+    // v3.24 added lastLevel, quests, checkpoints and seen (tests/save.test.ts); these two are unchanged.
+    expect(loadProgress()).toMatchObject({ levels: ['patch-shop'], found: ['shop-sample'], seen: [] });
   });
 
   it('broken stored data falls back to empty progress', () => {
     localStorage.setItem('patchwork-valley.progress.v1', '{not json');
-    expect(loadProgress()).toEqual({ levels: [], found: [] });
+    expect(loadProgress()).toEqual({ levels: [], found: [], lastLevel: null, quests: {}, checkpoints: {}, seen: [] });
   });
 });
 
