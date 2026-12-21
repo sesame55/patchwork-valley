@@ -192,7 +192,7 @@ main{height:auto;padding:6px;gap:8px}
 .focus-tag b{font-weight:800}
 .focus-tag .k{display:inline-block;min-width:1.2em;margin:0 2px;padding:0 4px;border:1px solid #9a6a3a;border-radius:4px;background:#fff;font:700 11px/1.35 system-ui;text-align:center}
 .focus-tag .n{color:#8a6a48;font-weight:500;margin-left:6px}
-.focus-tag.blocked{background:rgba(234,220,192,.94);color:#6b5a45}
+.focus-tag.blocked{background:rgba(234,220,192,.94);color:#6b5a45;pointer-events:none;cursor:default}
 .view.quilt-ending .focus-tag{display:none}
 /* Opening story cards (H01 §17.6, §18.12): cloth cards over a dim backdrop; click turns the page. */
 .story{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:rgba(9,20,26,.78);cursor:pointer}

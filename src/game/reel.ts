@@ -346,7 +346,12 @@ export function reelPull(g: Game, delta: number): boolean {
       return false;
     }
   }
-  if (!settled(g)) return false; // a tooth is still moving: ignore repeats
+  if (!settled(g)) {
+    // A tooth is still moving: keep one press and pull it as soon as this tooth lands, so a quick
+    // double press counts twice. Further presses during the same tooth are dropped.
+    g.reelQueued = delta;
+    return false;
+  }
   const snag = lineSnag(g);
   if (snag) {
     g.say(`線擦到${snag.name}（紅點處），拉不動。${snagAdvice(g)}`);
@@ -490,6 +495,13 @@ export function reelStep(g: Game, dt: number): void {
   const r = s.reel;
   const rate = dt / R.toothSeconds;
   r.anim = r.anim < r.teeth ? Math.min(r.teeth, r.anim + rate) : Math.max(r.teeth, r.anim - rate);
+  // A press made while the last tooth was still moving.
+  if (!r.hooked || g.frozen) g.reelQueued = 0;
+  else if (g.reelQueued && settled(g)) {
+    const d = g.reelQueued;
+    g.reelQueued = 0;
+    reelPull(g, d);
+  }
   // Level 8 finale: the residents sew while the last red line is pulled out and held.
   if (R.finale && r.hooked && r.teeth >= R.teeth && settled(g) && s.sew < 1) {
     s.sew = Math.min(1, s.sew + dt / R.finale.sewSeconds);

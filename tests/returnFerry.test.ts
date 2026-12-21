@@ -78,12 +78,38 @@ describe('回線渡口 · body line and reel', () => {
     expect(g.state.reel.teeth).toBe(0);
     walkTo(g, (R.pad.minX + R.pad.maxX) / 2);
     expect(g.adjustTension(0.2)).toBe(true);
-    expect(g.adjustTension(0.2)).toBe(false); // the first tooth is still moving
     tick(g, 0.6);
     expect(g.state.ferry.raftX).toBeCloseTo(F.xs[1], 2);
     expect(g.adjustTension(-0.2)).toBe(true); // unlatched: Q eases one tooth back
     tick(g, 0.6);
     expect(g.state.ferry.raftX).toBeCloseTo(F.xs[0], 2);
+  });
+
+  it('a quick second press while a tooth is still moving is pulled once that tooth lands', () => {
+    const g = new Game(L);
+    hook(g);
+    walkTo(g, (R.pad.minX + R.pad.maxX) / 2);
+    expect(g.adjustTension(0.2)).toBe(true);
+    expect(g.adjustTension(0.2)).toBe(false); // the first tooth is still moving: kept for later
+    expect(g.adjustTension(0.2)).toBe(false); // only one press is kept
+    expect(g.state.reel.teeth).toBe(1);
+    tick(g, 0.6);
+    expect(g.state.reel.teeth).toBe(2);
+    tick(g, 0.6);
+    expect(raftDocked(g, 'near')).toBe(true);
+    expect(g.reelQueued).toBe(0);
+  });
+
+  it('a kept press is dropped when the line is wound back', () => {
+    const g = new Game(L);
+    hook(g);
+    walkTo(g, (R.pad.minX + R.pad.maxX) / 2);
+    expect(g.adjustTension(0.2)).toBe(true);
+    expect(g.adjustTension(0.2)).toBe(false);
+    expect(g.cut()).toBe(true);
+    tick(g, 1.2);
+    expect(g.reelQueued).toBe(0);
+    expect(g.state.reel.teeth).toBe(0);
   });
 
   it('latches only at full teeth; the gate opens and the basket boards', () => {

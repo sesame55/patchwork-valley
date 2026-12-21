@@ -235,6 +235,8 @@ export class Game {
   onQuest?: (id: string, state: QuestState) => void;
   /** This level counts as finished: in the save already (main.ts), or won this run. */
   finishedBefore = false;
+  /** E/Q pressed while a reel tooth was still moving: pulled once that tooth lands (reel.ts). */
+  reelQueued = 0;
   get finished(): boolean {
     return this.finishedBefore || this.state.won;
   }
