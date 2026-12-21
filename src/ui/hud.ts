@@ -222,7 +222,9 @@ export class Hud {
     const exit = $('b-exit');
     const missing = g.missing();
     exit.textContent = s.won
-      ? '已抵達'
+      ? s.roaming
+        ? '已修通'
+        : '已抵達'
       : s.unlocked
         ? '已打開'
         : s.doorOpening

@@ -1,10 +1,11 @@
 import { Game } from './game/game';
 import { TENSION_STEP } from './game/game';
-import { exploreItems, loadProgress, setLastLevel, storageAvailable } from './game/progress';
-import { applyRepaired, restore } from './game/save';
+import { exploreItems, loadProgress, saveCheckpoint, setLastLevel, storageAvailable } from './game/progress';
+import { applyRepaired, capture, restore } from './game/save';
+import { DoorSense, arrivalDoor, placeAtDoor, type DoorDef } from './game/doors';
 import { Book } from './ui/book';
 import { CityMap, ICONS } from './ui/city';
-import { LEVEL_ORDER, levelFromUrl, levelUrl, nextLevel } from './level';
+import { LEVELS, LEVEL_ORDER, levelFromUrl, levelUrl, nextLevel } from './level';
 import { loadAssets } from './render/assets';
 import { GameView } from './render/view';
 import { Hud } from './ui/hud';
@@ -18,10 +19,13 @@ async function start() {
   const entering = url.searchParams.has('enter');
   // ?retry: 重新挑戰 a finished level from scratch instead of revisiting it mended (H01 §18.2).
   const retry = url.searchParams.has('retry');
-  if (url.searchParams.has('fresh') || entering || retry) {
+  // ?from=<door id>: walked in through a door of the neighbouring level (H01 §18.2), used once.
+  const fromDoor = url.searchParams.get('from');
+  if (url.searchParams.has('fresh') || entering || retry || fromDoor !== null) {
     url.searchParams.delete('fresh');
     url.searchParams.delete('enter');
     url.searchParams.delete('retry');
+    url.searchParams.delete('from');
     history.replaceState(null, '', url.href);
   }
   const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -40,6 +44,14 @@ async function start() {
   } else if (checkpoint) {
     restore(game, checkpoint);
     game.say(`從上次停下的地方繼續：修好的機關都還在。按 R 從頭開始。${level.lines?.opening ?? ''}`);
+  }
+  // Only a legal neighbour's door counts; anything else starts at the usual spawn.
+  const arrival = arrivalDoor(level.id, fromDoor);
+  if (arrival) {
+    placeAtDoor(game, arrival);
+    const fromName = LEVELS[arrival.to.level]?.name ?? '';
+    if (revisit) game.say(`從${fromName}沿著修好的路走回${level.name}。往${arrival.dir === 1 ? '右' : '左'}走進門口，就回${fromName}。`);
+    else if (!checkpoint) game.say(level.lines?.opening ?? '');
   }
   const lastBefore = saved.lastLevel;
   setLastLevel(level.id);
@@ -110,7 +122,8 @@ async function start() {
     return;
   }
   view.closeup = new URLSearchParams(location.search).has('closeup');
-  if (entering) view.walkIn();
+  if (arrival) view.walkIn(arrival.arrive, arrival.dir === 1 ? -1 : 1, true);
+  else if (entering) view.walkIn();
   const hud = new Hud(game, view);
   /** Book and map are modal: the game does not step while either is open. */
   const modalOpen = () => book.open || city.open;
@@ -161,6 +174,32 @@ async function start() {
   let walkTarget: { x: number; y: number } | null = null;
   let stuckTicks = 0;
   const marker = document.getElementById('walk-marker')!;
+  /**
+   * Arrived through a door: a direction key still held from the last page (key repeat) must not walk
+   * you anywhere; a fresh press or any key release unlocks it (H01 §18.2 進門先解除方向鍵).
+   */
+  let dirLock = !!arrival;
+
+  // ---------- doors to neighbouring levels (H01 §18.2, 01↔02 prototype) ----------
+  const finishedBase = new Set(saved.levels);
+  const finishedNow = new Set([...finishedBase, level.id]);
+  const doors = new DoorSense(game, () => (game.state.won ? finishedNow : finishedBase));
+  const doorSign = document.getElementById('door-sign')!;
+  const leaveThrough = (d: DoorDef) => {
+    const target = LEVELS[d.to.level];
+    if (!target) return;
+    // Save before switching: the stable checkpoint of an unfinished level (nothing moving, see save.ts).
+    const c = capture(game);
+    if (c) saveCheckpoint(level.id, c);
+    held.clear();
+    touch.clear();
+    walkTarget = null;
+    jump = false;
+    view.doorOut(d.dir, () => {
+      const to = levelUrl(target, location.search);
+      location.assign(to + (to.includes('?') ? '&' : '?') + 'from=' + encodeURIComponent(d.id));
+    });
+  };
 
   const act = (action: string) => {
     switch (action) {
@@ -214,7 +253,7 @@ async function start() {
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     // Any key skips the level-4 ending sweep straight to the win card.
-    if (game.state.won && !view.endingDone) {
+    if (game.state.won && !game.state.roaming && !view.endingDone) {
       e.preventDefault();
       view.skipEnding();
       return;
@@ -235,6 +274,8 @@ async function start() {
     const d = direction(key);
     if (d) {
       e.preventDefault();
+      if (dirLock && e.repeat) return;
+      dirLock = false;
       held.add(d);
       return;
     }
@@ -252,7 +293,10 @@ async function start() {
       act(action);
     }
   });
-  window.addEventListener('keyup', (e) => held.delete(direction(e.key.toLowerCase())));
+  window.addEventListener('keyup', (e) => {
+    dirLock = false;
+    held.delete(direction(e.key.toLowerCase()));
+  });
   window.addEventListener('blur', () => {
     held.clear();
     touch.clear();
@@ -278,7 +322,7 @@ async function start() {
       b.addEventListener(ev, () => touch.delete(d));
   });
   canvas.addEventListener('click', (e) => {
-    if (game.state.won && !view.endingDone) {
+    if (game.state.won && !game.state.roaming && !view.endingDone) {
       view.skipEnding();
       return;
     }
@@ -328,9 +372,29 @@ async function start() {
           if (stuckTicks > 30) walkTarget = null;
         }
       }
+      // A door walk-out is under way: no more input.
+      if (view.leaving) {
+        move = 0;
+        jump = false;
+      } else {
+        const out = doors.step(STEP, move);
+        if (out) leaveThrough(out);
+      }
       game.update(STEP, { move, jump });
       jump = false;
       acc -= STEP;
+    }
+    // The door sign: where it leads, or what still stops you.
+    const near = doors.near;
+    doorSign.hidden = !near || view.leaving;
+    if (near && !view.leaving) {
+      const arrow = near.dir === 1 ? '→' : '←';
+      const text = doors.blocked ? `${near.label}（${doors.blocked}）` : near.dir === 1 ? `${near.label} ${arrow}` : `${arrow} ${near.label}`;
+      if (doorSign.textContent !== text) doorSign.textContent = text;
+      doorSign.classList.toggle('blocked', !!doors.blocked);
+      const at = view.project(near.sign.x, near.sign.y, 0);
+      doorSign.style.left = `${at.x}px`;
+      doorSign.style.top = `${at.y}px`;
     }
     view.render(game, dt);
     // Level 8 ending, not skipped: the map closes the loop back to 01, then the win card shows.

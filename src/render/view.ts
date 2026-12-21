@@ -34,6 +34,11 @@ const ENDING_SECONDS = 3.2;
 const EXIT = { SECONDS: 1.9, WALK: [0, 1.3] as const, VEIL_IN: [1.0, 1.55] as const, VEIL_OUT: [1.6, 1.9] as const };
 /** Next level's opening after "前往下一關": the veil lifts while the actor walks in from the left. */
 const ENTER = { SECONDS: 1.1, FROM: 1.3, VEIL: 0.5 };
+/**
+ * H01 §18.2 door to a neighbouring level (revisits): a short walk into the door under a quick veil,
+ * no map or win card; arriving through a door eases the camera in from that side.
+ */
+const DOOR = { WALK: 0.45, VEIL: [0.1, 0.42] as const, DONE: 0.48, ZOOM: 1.3 };
 /** Jump / landing: squash-and-stretch length and the dust puffs at the feet. */
 const SQUASH_SECONDS = 0.2;
 const PUFFS = 8;
@@ -93,6 +98,15 @@ export class GameView {
   /** Walk-in at the start of a level reached through "前往下一關" (enterT counts up; < 0 off). */
   private enterT = -1;
   private enterX = 0;
+  /** Where the walk-in ends and which way it walks (a door on the right walks in leftward). */
+  private enterAt?: { x: number; y: number };
+  private enterDir: 1 | -1 = 1;
+  /** Arrived through a door: the camera starts framing that side. */
+  private enterCam = false;
+  /** Leaving through a door: progress (< 0 off), direction, what to do once the veil is shut. */
+  private doorT = -1;
+  private doorDir: 1 | -1 = 1;
+  private doorDone?: () => void;
   /** Jump / landing feedback: last frame's footing and fall speed, the squash pulse, the dust. */
   private wasGrounded = true;
   private fallVy = 0;
@@ -447,7 +461,8 @@ export class GameView {
         zoom = lerp(1, 1.45, e);
         this.yaw = lerp(this.yaw, (this.oblique ? OBLIQUE_YAW : 0) - 0.22 * Math.sign(E.x || 1), k(3));
       }
-      if (D && !this.endingDone) {
+      // Not while looking around: a revisit (H01 §18.2) opens already won and must not replay it.
+      if (D && !this.endingDone && !s.roaming) {
         const u = Math.min(1, this.endT / ENDING_SECONDS);
         const e = u * u * (3 - 2 * u);
         target = new THREE.Vector3(lerp(D.track.fromX, D.track.toX, e), lerp(1.2, 2.4, e), 0);
@@ -468,6 +483,20 @@ export class GameView {
     } else {
       this.endT = -1;
       this.endingSkipped = false;
+    }
+    // Doors (H01 §18.2): leaving closes in on the door; arriving starts on that side and eases out.
+    if (!this.closeup && this.doorT >= 0) {
+      const e = smooth(0, DOOR.WALK, this.doorT);
+      target = new THREE.Vector3(lerp(target.x, p.x * 0.55, e), lerp(target.y, p.y + 0.7, e), 0);
+      zoom = lerp(zoom, DOOR.ZOOM, e);
+    } else if (!this.closeup && this.enterCam && this.enterT >= 0 && this.enterAt) {
+      const e = 1 - smooth(0, ENTER.SECONDS + ENTER.VEIL, this.enterT);
+      target = new THREE.Vector3(lerp(target.x, this.enterAt.x * 0.55, e), lerp(target.y, this.enterAt.y + 0.7, e), 0);
+      zoom = lerp(zoom, DOOR.ZOOM, e);
+      if (this.enterT === 0) {
+        this.lookAt.copy(target);
+        this.zoom = zoom;
+      }
     }
     this.lookAt.lerp(target, dt ? k(this.endT >= 0 && !this.endingDone ? 3 : 8) : 1);
     this.zoom = lerp(this.zoom, zoom, dt ? k(4) : 1);
@@ -543,7 +572,7 @@ export class GameView {
     const passing = this.exitWalk !== 0 || this.enterX !== 0;
     const moving = passing ? 1 : Math.min(1, Math.abs(p.vx) / 2) * (p.grounded ? 1 : 0.2);
     a.root.position.set(p.x + this.tugBack + this.exitWalk + this.enterX, p.y, 0);
-    const facing = this.exitWalk ? this.exitDir : this.enterX ? 1 : p.facing;
+    const facing = this.exitWalk ? this.exitDir : this.enterX ? this.enterDir : p.facing;
     a.root.rotation.y = lerp(a.root.rotation.y, facing * 0.6, k(10));
     this.updateLanding(game, dt);
     a.body.position.y = Math.abs(Math.sin(p.walk)) * 0.03 * moving;
@@ -869,9 +898,28 @@ export class GameView {
     }
   }
 
-  /** Start the next level's walk-in (main.ts, after arriving through "前往下一關"). */
-  walkIn(): void {
+  /**
+   * Start the level's walk-in (main.ts): after "前往下一關" from the left to the spawn; through a
+   * door (H01 §18.2) to that door's arrival point, from the door's side, with the camera easing in.
+   */
+  walkIn(at?: { x: number; y: number }, dir: 1 | -1 = 1, door = false): void {
     this.enterT = 0;
+    this.enterAt = at;
+    this.enterDir = dir;
+    this.enterCam = door;
+  }
+
+  /** Walk out through a door (H01 §18.2): a quick veil, then `then` once (never twice). */
+  doorOut(dir: 1 | -1, then: () => void): void {
+    if (this.doorT >= 0) return;
+    this.doorT = 0;
+    this.doorDir = dir;
+    this.doorDone = then;
+  }
+
+  /** A door walk-out is running (input is ignored meanwhile). */
+  get leaving(): boolean {
+    return this.doorT >= 0;
   }
 
   /** Exit walk-out after the win, and the walk-in at a level's start: the actor's extra X. */
@@ -880,16 +928,26 @@ export class GameView {
     const p = s.player;
     const exiting = s.won && !s.roaming && !this.level.delivery && !this.level.flipEnding && this.exitDir !== 0;
     this.exitWalk = exiting && !this.endingDone ? this.exitDir * 0.9 * smooth(EXIT.WALK[0], EXIT.WALK[1], this.endT) : 0;
+    if (this.doorT >= 0) {
+      this.doorT += dt;
+      this.exitWalk = this.doorDir * 0.6 * smooth(0, DOOR.WALK, this.doorT);
+      this.exitDir = this.doorDir;
+      if (this.doorT >= DOOR.DONE && this.doorDone) {
+        const go = this.doorDone;
+        this.doorDone = undefined;
+        go();
+      }
+    }
     if (this.enterT < 0) {
       this.enterX = 0;
       return;
     }
     // Any move of the player's own ends it at once (the veil still lifts).
-    const S = this.level.spawn;
+    const S = this.enterAt ?? this.level.spawn;
     if (Math.abs(p.x - S.x) > 0.02 || !p.grounded) this.enterT = Math.max(this.enterT, ENTER.SECONDS);
     this.enterT += dt;
     const u = smooth(0, ENTER.SECONDS, this.enterT);
-    this.enterX = this.enterT < ENTER.SECONDS ? -ENTER.FROM * (1 - u) : 0;
+    this.enterX = this.enterT < ENTER.SECONDS ? -this.enterDir * ENTER.FROM * (1 - u) : 0;
     if (this.enterT > ENTER.SECONDS + ENTER.VEIL) this.enterT = -1;
   }
 
@@ -900,6 +958,7 @@ export class GameView {
     if (s.won && !s.roaming && !L.delivery && !L.flipEnding && this.endT >= 0 && !this.endingDone)
       this.ending.veil = smooth(EXIT.VEIL_IN[0], EXIT.VEIL_IN[1], this.endT) * (1 - smooth(EXIT.VEIL_OUT[0], EXIT.VEIL_OUT[1], this.endT));
     else if (this.enterT >= 0) this.ending.veil = 1 - smooth(0, ENTER.VEIL, this.enterT);
+    if (this.doorT >= 0) this.ending.veil = smooth(DOOR.VEIL[0], DOOR.VEIL[1], this.doorT);
   }
 
   /** Jump: a quick stretch; landing after a real fall: a squash and a puff of cloth dust at the feet. */
