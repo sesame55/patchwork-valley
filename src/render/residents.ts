@@ -1,9 +1,10 @@
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as THREE from 'three';
 import type { Game } from '../game/game';
 import type { LevelData, Resident } from '../level/types';
 
 /**
- * Residents in the scene (H01 §18.11), greybox until Codex's models arrive. Reads the game every
+ * Residents in the scene (H01 §18.11), greybox fallback while loading. Reads the game every
  * frame and changes nothing in it. Node names match the art request in H01 §18.11:
  * `resident_<id>` for a person, `resident_<id>_change` for what appears when their errand is done.
  * A resident that `follows: 'patcher'` uses the existing patcher model and gets only the change.
@@ -63,7 +64,7 @@ function buildFlag(id: string): THREE.Group {
   return g;
 }
 
-/** 02: the workbench wheel that turns again once the thimble is back. */
+/** 02: the workbench wheel that turns again once the measuring tape is back. */
 function buildWorkbench(id: string): THREE.Group {
   const g = new THREE.Group();
   g.name = `resident_${id}_change`;
@@ -89,7 +90,32 @@ function buildWorkbench(id: string): THREE.Group {
   return g;
 }
 
+// Keep the placement wrapper stable while the optional art loads.
+function swapArt(p: Placed, host: THREE.Group, file: string) {
+  new GLTFLoader().load(import.meta.env.BASE_URL + 'assets/models/' + file + '.glb', ({scene, animations}) => {
+    const model = scene.getObjectByName(host.name);
+    if (!model) return;
+    model.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = o.receiveShadow = true; });
+    host.clear();
+    host.add(...model.children.slice());
+    if (host !== p.body) return; // Flag and wheel are driven by the existing scene clock.
+    p.arm = host.getObjectByName('arm_R');
+    const mixer = new THREE.AnimationMixer(host);
+    const actions = new Map(animations.map(c => [c.name, mixer.clipAction(c)]));
+    let current: THREE.AnimationAction | undefined;
+    p.animate = (name, dt) => {
+      const next = actions.get(name);
+      if (next && next !== current) {
+        current?.fadeOut(0.1);
+        current = next.reset().fadeIn(0.1).play();
+      }
+      mixer.update(dt);
+    };
+  }, undefined, e => console.warn(file, e));
+}
+
 interface Placed {
+  animate?: (name: string, dt: number) => void;
   r: Resident;
   body?: THREE.Group;
   arm?: THREE.Object3D;
@@ -117,6 +143,12 @@ export class ResidentsView {
       p.change.visible = false;
       this.root.add(p.change);
       this.placed.push(p);
+      if (r.id === 'valley-kid' && p.body) {
+        swapArt(p, p.body, 'valley_kid');
+        p.change.position.x -= 0.15; // Keep the pennant clear of the hat brim.
+        swapArt(p, p.change, 'valley_flag');
+      }
+      if (r.id === 'shop-patcher') swapArt(p, p.change, 'shop_bench');
     }
   }
 
@@ -152,7 +184,10 @@ export class ResidentsView {
       p.body.position.y = p.r.at.y + (step ? Math.abs(Math.sin(t * 10)) * 0.03 : 0);
       // Done: waves now and then; otherwise the arm hangs.
       const wave = done && !step && Math.sin(t * 0.9) > 0;
-      if (p.arm) p.arm.rotation.z = wave ? 2.3 + Math.sin(t * 7) * 0.35 : 0;
+      const talk = game.state.talk;
+      const nod = talk?.id === p.r.id && t - talk.at < 0.8;
+      if (p.animate) p.animate(step ? 'walk' : nod ? 'talk' : wave ? 'wave' : 'idle', dt);
+      else if (p.arm) p.arm.rotation.z = wave ? 2.3 + Math.sin(t * 7) * 0.35 : 0;
     }
   }
 }

@@ -1,3 +1,4 @@
+import { mountGate } from './render/gates';
 import { Game } from './game/game';
 import { TENSION_STEP } from './game/game';
 import { exploreItems, loadProgress, record, saveCheckpoint, setLastLevel, setLastViewed, setQuest, storageAvailable } from './game/progress';
@@ -231,7 +232,9 @@ async function start() {
   // ---------- doors to neighbouring levels (H01 §18.2, 01↔02 prototype) ----------
   const finishedBase = new Set(saved.levels);
   const finishedNow = new Set([...finishedBase, level.id]);
-  const doors = new DoorSense(game, () => (game.state.won ? finishedNow : finishedBase));
+  const finishedForDoors = () => (game.state.won ? finishedNow : finishedBase);
+  const doors = new DoorSense(game, finishedForDoors);
+  const updateGate = mountGate(view.scene, game, finishedForDoors);
   const doorSign = document.getElementById('door-sign')!;
   const focusTag = document.getElementById('focus-tag') as HTMLButtonElement;
   // Clicking the tag does what F does.
@@ -521,6 +524,7 @@ async function start() {
       focusTag.style.top = `${Math.min(canvas.clientHeight - focusTag.offsetHeight - 6, at.y + 10)}px`;
     }
     // The door sign: where it leads, or what still stops you (the tag says it when the door is selected).
+    updateGate?.(inputBlocked());
     const near = doors.near;
     doorSign.hidden = !near || view.leaving || focus?.id === 'entrance';
     if (near && !view.leaving) {
