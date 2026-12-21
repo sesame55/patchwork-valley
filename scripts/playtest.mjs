@@ -16,16 +16,17 @@ await server.listen();
 const url = server.resolvedUrls.local[0];
 
 let browser;
-for (const channel of ['msedge', 'chrome']) {
+// Edge or Chrome on a desktop; the bundled Chromium (cloud containers, CI) as the last resort.
+for (const channel of ['msedge', 'chrome', undefined]) {
   try {
     browser = await chromium.launch({ channel, headless: !headed, args: ['--enable-unsafe-swiftshader'] });
-    console.log(`browser: ${channel}`);
+    console.log(`browser: ${channel ?? 'chromium'}`);
     break;
   } catch {
     /* try next */
   }
 }
-if (!browser) throw new Error('找不到 Edge 或 Chrome。');
+if (!browser) throw new Error('找不到 Edge、Chrome 或 Chromium。');
 
 const page = await browser.newPage({ viewport: { width: 1360, height: 900 }, deviceScaleFactor: 1 });
 const errors = [];

@@ -46,7 +46,17 @@ export function stepsFor(level: LevelData): string[] {
 export function guidance(game: Game): Guidance {
   const g = levelGuidance(game);
   // Looking around after the win: the won text stays, F hints come back.
-  return game.state.roaming ? { ...g, hint: interactionHint(game) } : g;
+  if (!game.state.roaming) return g;
+  if (game.practiceOffered) {
+    // Level 7 without its postmark (H01 §17.5 #1): an optional errand, never a gate.
+    return {
+      ...g,
+      title: '（可選）補蓋繞圈郵戳',
+      text: '郵差留了一個練習郵包在接籃架托盤。把分揀盤轉向上層（左邊腳墊）並扣住，再到托盤按 F 送出；繞一圈回來就蓋上郵戳。不做也不影響通關。',
+      hint: interactionHint(game),
+    };
+  }
+  return { ...g, hint: interactionHint(game) };
 }
 
 function levelGuidance(game: Game): Guidance {
@@ -82,6 +92,10 @@ function interactionHint(game: Game): string {
   if (it.id === 'cover') return '兩層布還黏著';
   if (it.id === 'place') {
     const s = game.state;
+    if (game.practiceOffered) {
+      if (s.sorter.practice >= 0) return '練習郵包還在分揀盤上';
+      return s.latched ? '分揀盤要轉向上層並扣住' : '接籃架還沒扣住';
+    }
     if (s.sorter.basket !== 'tray') return '布籃還在分揀盤上';
     return s.latched ? '分揀盤還沒扣住' : '接籃架還沒扣住';
   }

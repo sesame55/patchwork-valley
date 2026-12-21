@@ -46,12 +46,34 @@ export function yarnPieces(found: Iterable<string>): { part: number; level: Leve
 /** Pieces of the yarn story in all (one per level, H01 §15.5). */
 export const YARN_PARTS = 8;
 
+/**
+ * The yarn story's closing line, read only once all eight different parts are wound on, whichever
+ * came last (H01 §17.5 #2). Part 8 alone no longer says the ball is full.
+ */
+export const YARN_FULL_LINE = '線團滿了。牠把最後一段接上居民縫好的白線：原來師傅散在城裡的線，連起來就是回家的路。';
+
+/** All eight different yarn parts are found (checked by part number, not by list length). */
+export function yarnComplete(found: Iterable<string>): boolean {
+  const parts = new Set(yarnPieces(found).map((x) => x.part));
+  for (let part = 1; part <= YARN_PARTS; part++) if (!parts.has(part)) return false;
+  return true;
+}
+
 /** Exploration finds of one level (✦): its critter and its curio toggles, as found ids and names. */
 export function exploreItems(level: LevelData): { id: string; name: string }[] {
   const out: { id: string; name: string }[] = [];
   if (level.critter) out.push({ id: level.critter.id, name: level.critter.name });
   for (const t of level.toggles ?? []) if (t.curio && t.collect) out.push({ id: t.collect, name: t.name });
   return out;
+}
+
+/**
+ * Every station in LEVEL_ORDER is finished, checked one by one (never by counting the list: a save
+ * may hold ids of levels that no longer exist, or duplicates). H01 §17.5 #3.
+ */
+export function allStationsDone(levels: Iterable<string>): boolean {
+  const has = new Set(levels);
+  return LEVEL_ORDER.every((L) => has.has(L.id));
 }
 
 function storage(): Storage | null {

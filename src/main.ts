@@ -23,6 +23,8 @@ async function start() {
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   const level = levelFromUrl(location.search);
   const game = new Game(level);
+  // What earlier runs found (read-only here; the HUD records new finds).
+  game.known = new Set(loadProgress().found);
   document.title = `世界從接縫打開｜${level.name}`;
   document.querySelector('header .kicker')!.textContent = level.kicker;
   // Character and cloth texture are shared; each level has its own scene (levels 2–4 also a props file).

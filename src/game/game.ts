@@ -3,6 +3,8 @@ import { type Anchor, type ClothShape, STIFF, clamp, heightAtX, lerp, slopeAtX, 
 import { raftGround, raftWalls, reelAct, reelInteractions, reelLimit, reelPull, reelRetract, reelStep, toggleReady } from './reel';
 
 export const TENSION_STEP = 0.2;
+/** Seconds an event message stays before it fades. */
+export const NOTICE_SECONDS = 6;
 const START_TENSION = 0.2;
 const STEP_UP = 0.25;
 /** In the air the feet must clear a ledge (no stepping up into its side). */
@@ -95,8 +97,11 @@ export interface GameState {
   /**
    * Level 7 sorting disc: where the basket is ('tray', looping over the upper outlet, dropping through
    * the lower one, or delivered), its route progress 0..1, loops made, and the postmark (first loop).
+   * practice: after the win, while looking around without the postmark (H01 §17.5 #1), a practice
+   * mail bag rides the upper loop; its route progress 0..1, or −1 when none is on the disc. It never
+   * touches the delivered basket, the door or the win.
    */
-  sorter: { basket: 'tray' | 'loop' | 'down' | 'delivered'; t: number; loops: number; postmark: boolean };
+  sorter: { basket: 'tray' | 'loop' | 'down' | 'delivered'; t: number; loops: number; postmark: boolean; practice: number };
   /**
    * Level 8 body-line stages: how many are done (= the index of the current one), the tooth each done
    * stage was left at (for the view), and the residents' white-line sewing 0..1 on the last stage.
@@ -111,9 +116,17 @@ export interface GameState {
   /** Failed F presses in a row on the same thing (hint escalation, H01 §07). */
   fails: number;
   failKey: string;
+  /** Play time for the win card: stops at the win. */
   time: number;
+  /**
+   * Interface clock: keeps running after the win (looking around), so messages still fade
+   * (H01 §17.5 #4). Never shown as play time.
+   */
+  uiTime: number;
   notice: string;
   noticeId: number;
+  /** uiTime when the current notice was said. */
+  noticeAt: number;
   player: Player;
 }
 
@@ -145,8 +158,31 @@ const nearCurio = (p: Player, spot: Spot) =>
 export class Game {
   state!: GameState;
 
+  /**
+   * Found ids already in the save (set by main.ts from loadProgress): lets a level know what an
+   * earlier run collected, e.g. whether level 7 still owes the player its postmark. Never written here.
+   */
+  known: ReadonlySet<string> = new Set();
+
   constructor(readonly level: LevelData) {
     this.reset();
+  }
+
+  /** Found this run or in an earlier one. */
+  hasFound(id: string): boolean {
+    return this.known.has(id);
+  }
+
+  /** Level 7: the postmark is still missing, this run and in the save. */
+  get postmarkMissing(): boolean {
+    const SO = this.level.sorter;
+    return !!SO && !this.state.sorter.postmark && !this.hasFound(SO.collect);
+  }
+
+  /** Level 7, after the win while looking around: the practice mail bag is offered (H01 §17.5 #1). */
+  get practiceOffered(): boolean {
+    const s = this.state;
+    return !!this.level.sorter && s.won && s.roaming && s.sorter.basket === 'delivered' && this.postmarkMissing;
   }
 
   reset(): void {
@@ -187,7 +223,7 @@ export class Game {
         gate: 0,
         bellRung: -10,
       },
-      sorter: { basket: 'tray', t: 0, loops: 0, postmark: false },
+      sorter: { basket: 'tray', t: 0, loops: 0, postmark: false, practice: -1 },
       stage: 0,
       stageTeeth: [],
       sew: 0,
@@ -196,8 +232,10 @@ export class Game {
       fails: 0,
       failKey: '',
       time: 0,
+      uiTime: 0,
       notice: L.lines?.opening ?? '',
       noticeId,
+      noticeAt: 0,
       player: { x: L.spawn.x, y: L.spawn.y, vx: 0, vy: 0, grounded: true, facing: 1, walk: 0, lean: 0, onCloth: false },
     };
   }
@@ -205,6 +243,12 @@ export class Game {
   say(text: string): void {
     this.state.notice = text;
     this.state.noticeId++;
+    this.state.noticeAt = this.state.uiTime;
+  }
+
+  /** The event line has been up long enough to fade (H01 §17.5 #4: about six seconds, also after the win). */
+  get noticeFaded(): boolean {
+    return this.state.uiTime - this.state.noticeAt > NOTICE_SECONDS;
   }
 
   anchorPoint(anchor: Anchor): Vec2 {
@@ -508,7 +552,18 @@ export class Game {
     }
     out.push(...reelInteractions(this));
     const SO = L.sorter;
-    if (SO && s.sorter.basket !== 'delivered' && near(p, SO.tray)) {
+    if (SO && this.practiceOffered && near(p, SO.tray)) {
+      // Practice mail bag: only the upper loop, so it can never be delivered a second time.
+      const busy = s.sorter.practice >= 0;
+      const up = s.reel.latched && s.reel.teeth < 0;
+      out.push({
+        id: 'place',
+        label: '把練習郵包放上接籃架',
+        ready: !busy && s.latched && up,
+        reason: busy ? SO.texts.busy : !s.latched ? SO.texts.notLatched : SO.texts.practiceUp,
+        distance: Math.abs(p.x - SO.tray.x),
+      });
+    } else if (SO && s.sorter.basket !== 'delivered' && near(p, SO.tray)) {
       const sorted = s.reel.latched && Math.abs(s.reel.teeth) >= (L.reel?.teeth ?? 1);
       out.push({
         id: 'place',
@@ -577,6 +632,11 @@ export class Game {
         this.say(this.level.critter!.doneText);
         return true;
       case 'place':
+        if (s.sorter.basket === 'delivered') {
+          s.sorter.practice = 0;
+          this.say(this.level.sorter!.texts.practicePlace);
+          return true;
+        }
         s.sorter.basket = s.reel.teeth < 0 ? 'loop' : 'down';
         s.sorter.t = 0;
         this.say(this.level.sorter!.texts.place);
@@ -598,6 +658,15 @@ export class Game {
   private sorterStep(dt: number): void {
     const SO = this.level.sorter;
     const so = this.state.sorter;
+    if (SO && so.practice >= 0) {
+      so.practice = Math.min(1, so.practice + dt / SO.loopSeconds);
+      if (so.practice >= 1) {
+        so.practice = -1;
+        const first = !so.postmark;
+        so.postmark = true;
+        this.say(first ? SO.texts.practiceBack : SO.texts.loopAgain);
+      }
+    }
     if (!SO || (so.basket !== 'loop' && so.basket !== 'down')) return;
     so.t = Math.min(1, so.t + dt / (so.basket === 'loop' ? SO.loopSeconds : SO.dropSeconds));
     if (so.t < 1) return;
@@ -734,6 +803,7 @@ export class Game {
     const L = this.level;
     const p = s.player;
     s.time += s.won ? 0 : dt;
+    s.uiTime += dt;
 
     // Cloth end travels to its anchor; sag springs toward the tension target.
     s.transition = Math.min(1, s.transition + dt * THREAD_SPEED);

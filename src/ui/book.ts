@@ -1,5 +1,5 @@
 import { ICONS } from './city';
-import { BOOK_BACK, PATCH_BOARD, YARN_PARTS, exploreItems, loadProgress, yarnPieces } from '../game/progress';
+import { BOOK_BACK, PATCH_BOARD, YARN_FULL_LINE, YARN_PARTS, exploreItems, loadProgress, yarnComplete, yarnPieces } from '../game/progress';
 import { LEVEL_ORDER, levelUrl } from '../level';
 import type { LevelData } from '../level/types';
 
@@ -142,7 +142,7 @@ export class Book {
   private yarnStory(found: Set<string>): HTMLElement {
     const pieces = yarnPieces(found);
     const has = new Set(pieces.map((x) => x.part));
-    const full = has.size >= YARN_PARTS;
+    const full = yarnComplete(found);
     const sec = document.createElement('section');
     sec.className = 'yarn-page';
 
@@ -157,7 +157,7 @@ export class Book {
     const note = document.createElement('p');
     note.className = 'book-note';
     note.textContent = full
-      ? '線團滿了。八段線從舊被單谷出發，繞過整座城，又接回了家。'
+      ? YARN_FULL_LINE
       : '每一站摸摸線團鼠，就會捲回一段線。八段連起來是一個小故事。';
     side.append(ball, count, note);
 

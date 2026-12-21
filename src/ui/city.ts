@@ -1,4 +1,4 @@
-import { exploreItems, loadProgress } from '../game/progress';
+import { allStationsDone, exploreItems, loadProgress } from '../game/progress';
 import { LEVEL_ORDER, levelUrl } from '../level';
 import type { LevelData } from '../level/types';
 
@@ -66,6 +66,18 @@ function segment(i: number): [number, number][] {
     return [a, [LOOP_X, a[1]], [LOOP_X, first[1]], first];
   }
   return [a, b];
+}
+
+/**
+ * Title while 08 → 01 stitches on (H01 §17.5 #3). Only a city with every station mended is “one loop”;
+ * finishing 08 alone (levels can be picked directly) closes just that stretch, the gaps stay dashed.
+ */
+export function loopTitle(finished: Iterable<string>): string {
+  const first = LEVEL_ORDER[0];
+  const done = new Set(finished);
+  if (allStationsDone(done)) return `縫線繞回　01 ${first.name}：整座城連成一圈了`;
+  const left = LEVEL_ORDER.filter((L) => !done.has(L.id)).length;
+  return `縫線從 08 接回　01 ${first.name}：還有 ${left} 站的路沒修通`;
 }
 
 export class CityMap {
@@ -150,7 +162,7 @@ export class CityMap {
     const travelTo = this.travelling >= 0 ? LEVEL_ORDER[toIndex] : undefined;
     h.textContent = travelTo
       ? toIndex === 0
-        ? `縫線繞回　01 ${travelTo.name}：整座城連成一圈了`
+        ? loopTitle(finished)
         : `沿著縫線前往　${String(toIndex + 1).padStart(2, '0')} ${travelTo.name}`
       : `拼布城市　修通 ${LEVEL_ORDER.filter((l) => finished.has(l.id)).length} / ${NODES.length} 站`;
     const close = document.createElement('button');

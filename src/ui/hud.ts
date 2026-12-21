@@ -55,8 +55,6 @@ export class Hud {
   private readonly toggleBadges: { id: string; el: HTMLElement }[] = [];
   /** Level 5: body line and raft badges. */
   private reelBadges: { line: HTMLElement; raft: HTMLElement } | null = null;
-  private noticeId = -1;
-  private noticeAt = 0;
 
   constructor(
     private readonly game: Game,
@@ -138,11 +136,8 @@ export class Hud {
     caption.hidden = !end.caption;
     if (caption.textContent !== end.caption) caption.textContent = end.caption;
     // The event line sits over the scene, so it fades out a few seconds after each new message.
-    if (s.noticeId !== this.noticeId) {
-      this.noticeId = s.noticeId;
-      this.noticeAt = s.time;
-    }
-    $('note').classList.toggle('fade', s.time - this.noticeAt > 6);
+    // Game.noticeFaded runs on the interface clock, which keeps going after the win (H01 §17.5 #4).
+    $('note').classList.toggle('fade', g.noticeFaded);
 
     // Screen-space layout: eyelet labels step aside from the actor, the hint steps above labels.
     const lo = this.view.project(p.x - 0.26, p.y - 0.02, 0);

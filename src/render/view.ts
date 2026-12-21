@@ -1202,22 +1202,26 @@ export class GameView {
         if (stamp) stamp.visible = !!so.postmark;
         const basket = this.propsRoot?.getObjectByName('sort_basket');
         if (basket) {
-          const moving = so.basket === 'loop' || so.basket === 'down';
-          basket.rotation.z = moving ? 0.16 * Math.sin(so.t * Math.PI * 4) * Math.sin(so.t * Math.PI) : 0;
+          const t = so.practice >= 0 ? so.practice : so.t;
+          const moving = so.basket === 'loop' || so.basket === 'down' || so.practice >= 0;
+          basket.rotation.z = moving ? 0.16 * Math.sin(t * Math.PI * 4) * Math.sin(t * Math.PI) : 0;
         }
         const d = SO.disc;
         const tray = new THREE.Vector3(SO.tray.x, SO.tray.y + 0.05, -0.55);
         const inlet = new THREE.Vector3((R.pad.maxX + SO.tray.x) / 2, SO.tray.y + 1.1, -0.7);
         const hub = new THREE.Vector3(d.x, d.y, d.z + 0.3);
+        // After the win the practice mail bag (H01 §17.5 #1) rides the same upper loop in its place.
+        const practice = so.practice >= 0;
         const route =
-          so.basket === 'loop'
+          so.basket === 'loop' || practice
             ? [tray, inlet, hub, new THREE.Vector3(d.x - 1.5, d.y + 1.2, d.z), new THREE.Vector3(d.x, d.y + 2.4, d.z), tray]
             : [tray, inlet, hub, new THREE.Vector3(SO.door.x - 0.4, SO.door.y + 0.35, d.z + 0.3), new THREE.Vector3(SO.door.x, SO.door.y + 0.2, -0.3)];
-        b.visible = so.basket !== 'delivered';
-        if (so.basket === 'loop' || so.basket === 'down') {
+        b.visible = so.basket !== 'delivered' || practice || game.practiceOffered;
+        if (so.basket === 'loop' || so.basket === 'down' || practice) {
+          const routeT = practice ? so.practice : so.t;
           // Even speed along the polyline.
           const lens = route.slice(1).map((p, i) => p.distanceTo(route[i]));
-          let left = so.t * lens.reduce((x, y) => x + y, 0);
+          let left = routeT * lens.reduce((x, y) => x + y, 0);
           let i = 0;
           while (i < lens.length - 1 && left > lens[i]) left -= lens[i++];
           b.position.lerpVectors(route[i], route[i + 1], Math.min(1, left / (lens[i] || 1)));

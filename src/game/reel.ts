@@ -179,7 +179,7 @@ export function reelInteractions(g: Game): Interaction[] {
   if (!R.finale && near(R.check.x, R.check.y, R.check.radius)) {
     const latched = s.reel.latched;
     // Level 7: never let go of the disc while the basket is on its way.
-    const moving = s.sorter.basket === 'loop' || s.sorter.basket === 'down';
+    const moving = s.sorter.basket === 'loop' || s.sorter.basket === 'down' || s.sorter.practice >= 0;
     const ready = latched ? !s.ferry.riding && !moving : Math.abs(s.reel.teeth) >= R.teeth && settled(g);
     out.push({
       id: 'reelCheck',

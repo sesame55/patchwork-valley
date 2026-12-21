@@ -276,6 +276,10 @@ export interface LevelData {
       notLatched: string;
       notSorted: string;
       busy: string;
+      /** After the win, looking around without the postmark: the practice mail bag (H01 §17.5 #1). */
+      practicePlace: string;
+      practiceBack: string;
+      practiceUp: string;
     };
   };
   /**

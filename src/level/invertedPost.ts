@@ -119,6 +119,10 @@ export const invertedPost: LevelData = {
       notLatched: '接籃架還在低處，布籃對不上分揀盤的入口。用布橋把接籃架抬到頂，再扣住止回扣。',
       notSorted: '分揀盤還沒扣在任何出口上。到下層牽身線，選一邊拉到底再扣住。',
       busy: '布籃正在分揀盤上，等它停下來。',
+      practicePlace: '郵差留下一個練習郵包。把它推上接籃架，滑進分揀盤……',
+      practiceBack:
+        '練習郵包從上層出口繞過空郵袋回收架，回到托盤，袋口蓋上了一枚繞圈的郵戳（收進布冊背面）。',
+      practiceUp: '練習郵包只走上層。到下層解開分揀盤，站上左邊腳墊拉到底，再扣住。',
     },
   },
   // 線團鼠 (H01 §15.5, piece 7): peeking over the left bank's edge above the mailbag pile, it slides

@@ -189,8 +189,9 @@ export const quiltReverse: LevelData = {
       '線團鼠蹲在回程布頭後面，背上的線團鼓得滿滿的。一看到你，牠就從谷上一躍，跳到了右岸。',
       '線團鼠沿著右岸一路跑到最裡面，停在歪窗底下，回頭等你。',
     ],
-    doneText: '線團鼠在歪窗底下等你。牠背上的線團滿滿的，線頭朝著谷上那道白線。你摸摸牠，把最後一段線捲上去。',
-    yarn: { part: 8, line: '線團滿了。牠把最後一段接上居民縫好的白線：原來師傅散在城裡的線，連起來就是回家的路。' },
+    doneText: '線團鼠在歪窗底下等你，線頭朝著谷上那道白線。你摸摸牠，把這一段線捲上去。',
+    // Only its own piece: the full message waits for all eight parts (YARN_FULL_LINE, H01 §17.5 #2).
+    yarn: { part: 8, line: '白線拐過窗角，留了一個剛好能穿過紅線的圈。' },
   },
   toggles: [
     {
