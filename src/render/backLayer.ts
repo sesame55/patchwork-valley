@@ -1,3 +1,4 @@
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as THREE from 'three';
 import type { Game } from '../game/game';
 import type { BackLayer } from '../level/types';
@@ -11,7 +12,7 @@ const std = (color: string) => new THREE.MeshStandardMaterial({ color, roughness
 const smooth = (u: number) => u * u * (3 - 2 * u);
 
 /** Opacity of foreground things over the back room once you are fully inside. */
-export const BACK_FADE = 0.28;
+export const BACK_FADE = 0.025;
 
 function buildRoom(B: BackLayer): THREE.Group {
   const g = new THREE.Group();
@@ -72,8 +73,18 @@ export class BackLayerView {
   private faded: Faded[] | null = null;
   private shown = 0;
 
-  constructor(private readonly B: BackLayer) {
+  constructor(private readonly B: BackLayer, onRoom: (room: THREE.Object3D) => void) {
     this.root = buildRoom(B);
+    new GLTFLoader().load(import.meta.env.BASE_URL + 'assets/models/shop_back.glb', ({scene}) => {
+      const room = scene.getObjectByName('back_room');
+      if (!room) return;
+      room.position.set((B.room.minX + B.room.maxX) / 2, B.portal.y, B.z);
+      room.traverse(o => { if (o instanceof THREE.Mesh) o.receiveShadow = true; });
+      this.root.clear();
+      this.root.name = 'room_mount';
+      this.root.add(room);
+      onRoom(room);
+    }, undefined, e => console.warn('shop_back', e));
   }
 
   /** How far into the back the actor is: 0 front, 1 back, eased while stepping. */
@@ -119,11 +130,12 @@ export class BackLayerView {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh || skip.has(o) || !o.visible) return;
       box.setFromObject(mesh);
-      if (box.isEmpty() || box.max.z < this.B.z + 0.3 || !box.intersectsBox(area)) return;
+      if (box.isEmpty() || box.max.z < this.B.z - 0.31 || !box.intersectsBox(area)) return;
       const copy = (m: THREE.Material) => {
         const c = m.clone();
         c.userData.baseOpacity = m.transparent ? m.opacity : 1;
         c.transparent = true;
+        c.depthWrite = false;
         return c;
       };
       const own = mesh.material;

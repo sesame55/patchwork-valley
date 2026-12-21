@@ -13,7 +13,7 @@ import { type ActorHandles, type SceneryHandles, buildActor, buildScenery } from
 
 const HALF_WIDTH = 6.7;
 /** Character clips that play once over the loops (H01 §15.11 H). */
-const ONE_SHOTS = ['pick_thread', 'wrap_post', 'rewind', 'pet'];
+const ONE_SHOTS = ['pick_thread', 'wrap_post', 'rewind', 'pet', 'land', 'pull_tooth'];
 /** 線團鼠: seconds of joy before it starts following, and its catch-up speed (actor walks ~2). */
 const FOLLOW_DELAY = 1.2;
 const FOLLOW_SPEED = 2.6;
@@ -402,7 +402,17 @@ export class GameView {
     this.thread.frustumCulled = false;
     this.scene.add(this.thread);
     if (level.backLayer) {
-      this.back = new BackLayerView(level.backLayer);
+      this.back = new BackLayerView(level.backLayer, room => {
+        for (const id of ['backTape', 'backPincushion']) {
+          const parts = this.scenery.toggles[id];
+          const item = room.getObjectByName('curio_' + id);
+          if (!parts || !item) continue;
+          parts.main.visible = false;
+          parts.main.removeFromParent();
+          parts.main = item;
+          if (parts.extra) item.add(parts.extra);
+        }
+      });
       setShadows(this.back.root);
       this.scene.add(this.back.root);
     }
@@ -726,6 +736,10 @@ export class GameView {
     part('feed_upper', 'feed', (n) => n === 'ArmL' || n === 'ArmR' || n === 'Head');
     for (const [name, clip] of byName) {
       const action = mixer.clipAction(clip);
+      if (name === 'pull' && byName.has('pull_tooth')) {
+        action.setLoop(THREE.LoopOnce, 1);
+        action.clampWhenFinished = true;
+      }
       if (name === 'thread_amount') {
         action.setLoop(THREE.LoopOnce, 1);
         action.clampWhenFinished = true;
@@ -755,7 +769,8 @@ export class GameView {
     action.reset();
     action.timeScale = reverse ? -1 : 1;
     if (reverse) action.time = action.getClip().duration;
-    action.setEffectiveWeight(1).fadeIn(0.15).play();
+    if (name === 'pull_tooth') action.timeScale = action.getClip().duration / this.tugDur;
+    action.setEffectiveWeight(1).fadeIn(name === 'land' || name === 'pull_tooth' ? 0.04 : 0.15).play();
     this.oneShot = name;
   }
 
@@ -790,7 +805,10 @@ export class GameView {
     want = want.filter((n) => this.actions[n]);
     if (want.join() !== this.pose.join()) {
       for (const n of this.pose) if (!want.includes(n)) this.actions[n].fadeOut(0.2);
-      for (const n of want) if (!this.pose.includes(n)) this.actions[n].reset().fadeIn(0.2).play();
+      for (const n of want) if (!this.pose.includes(n)) {
+        const action = this.actions[n].reset().fadeIn(0.2).play();
+        if (n === 'pull' && this.actions.pull_tooth) action.time = action.getClip().duration;
+      }
       this.pose = want;
     }
 
@@ -912,6 +930,7 @@ export class GameView {
       this.tugKind = 'reel';
       this.tugDur = Math.max(0.25, R.toothSeconds);
       this.tugT = this.tugDur;
+      this.playOneShot('pull_tooth');
     }
     // E on a stitched cloth (no body line): the same pulse, pulling the stitching thread.
     const tension = !r.hooked && s.anchor !== 'hang' ? s.tension : -1;
@@ -919,6 +938,7 @@ export class GameView {
       this.tugKind = 'cloth';
       this.tugDur = 0.35;
       this.tugT = this.tugDur;
+      this.playOneShot('pull_tooth');
     }
     this.tugTension = tension;
     this.tugMag = r.hooked ? mag : 0;
@@ -1058,6 +1078,7 @@ export class GameView {
     if (!climbing && !this.wasGrounded && p.grounded && this.fallVy < -2.5) {
       const k = Math.min(1, Math.max(0.35, (-this.fallVy - 2.5) / 4));
       this.squash = { t: 0, kind: 'land', k };
+      if (!this.oneShot) this.playOneShot('land');
       this.puff(p.x, p.y, 2 + Math.round(2 * k), 0.6 + 0.5 * k);
     }
     this.wasGrounded = p.grounded;

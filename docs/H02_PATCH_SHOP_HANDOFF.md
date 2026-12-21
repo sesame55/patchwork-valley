@@ -314,3 +314,9 @@ shop_static.glb（4214436 bytes、110097 三角面、42 材質）。新增弧面
 ### 2026-12-21｜工坊回程門與委託工作台
 
 已接入 shop_gate.glb 與 shop_bench.glb。左岸回程門與 W 進入工作間的入口分開，門牌文字仍由程式處理。捲尺交件後可見工作台輪子。後景工作間仍為灰盒。節點與驗收見 H01 §18.14 及 [工坊畫面](images/doors/shop.png)。
+
+### 2026-12-21｜後面的小工作間正式模型（H01 §18.16）
+
+獨立載入 public/assets/models/shop_back.glb。back_room 原點為地板頂面中心，世界座標 (−3.9, 2.5, −1.15)。檯面 curio_backTape 及交叉兩針 curio_backPincushion 隨原開關隱藏。保留灰盒作為載入失敗時的替代。進入後前景透明度降至 0.025，退出時恢復材質。
+
+桌機測試以角色定位配合 W、F、S，兩個探索開關均已確認。Claude 請沿用現有互動，另驗收從前景走到入口、對話交件及重載。截圖見 [入口](images/workshop/front.png)、[工作間](images/workshop/inside.png)、[回到前景](images/workshop/restored.png)。
