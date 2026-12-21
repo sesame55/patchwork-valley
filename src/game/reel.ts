@@ -323,9 +323,17 @@ export function reelAct(g: Game, it: Interaction): boolean {
 }
 
 /** E/Q with the line hooked: one tooth per press, only on the pad, never against the latch. */
-export function reelPull(g: Game, delta: number): boolean {
+export function reelPull(g: Game, delta: number, queued = false): boolean {
   const s = g.state;
   const R = g.reelDef!;
+  /**
+   * A queued press (made while the last tooth moved) that only meets the tooth limit says nothing:
+   * the first tooth's line stays up (H01 §18.24 item 1). Pressed on its own, the limit still answers.
+   */
+  const atLimit = (text: string) => {
+    if (!queued) g.say(text);
+    return false;
+  };
   if (s.ferry.riding) {
     g.say('渡筏正在河上，等它靠岸。');
     return false;
@@ -357,17 +365,15 @@ export function reelPull(g: Game, delta: number): boolean {
     g.say(`線擦到${snag.name}（紅點處），拉不動。${snagAdvice(g)}`);
     return false;
   }
-  if (R.padBack) return reelPullTwoSided(g, delta);
+  if (R.padBack) return reelPullTwoSided(g, delta, atLimit);
   const T = R.texts;
   if (delta > 0) {
     if (R.finale && s.reel.teeth >= R.teeth) {
       g.say(s.sew >= 1 ? R.finale.sewn : R.finale.sewing);
       return false;
     }
-    if (s.reel.teeth >= R.teeth) {
-      g.say(s.reel.latched ? '已經扣住了。' : T ? T.full : '渡筏靠岸了。到腳墊左邊的止回扣按 F 扣住。');
-      return false;
-    }
+    if (s.reel.teeth >= R.teeth)
+      return atLimit(s.reel.latched ? '已經扣住了。' : T ? T.full : '渡筏靠岸了。到腳墊左邊的止回扣按 F 扣住。');
     s.reel.teeth++;
     s.player.lean = 1;
     if (T) g.say(T.teeth[s.reel.teeth - 1] ?? '');
@@ -383,10 +389,7 @@ export function reelPull(g: Game, delta: number): boolean {
     g.say('扣住時不能逆拉。要調整，先在止回扣按 F 解扣。');
     return false;
   }
-  if (s.reel.teeth <= 0) {
-    g.say(T ? '已經退到底了。' : '渡筏已經在對岸了。');
-    return false;
-  }
+  if (s.reel.teeth <= 0) return atLimit(T ? '已經退到底了。' : '渡筏已經在對岸了。');
   s.reel.teeth--;
   if (R.finale) s.sew = 0; // the residents stop when the red line slackens
   if (T) g.say(T.back[s.reel.teeth] ?? '');
@@ -395,7 +398,7 @@ export function reelPull(g: Game, delta: number): boolean {
 }
 
 /** Level 7: E pulls toward the pad's own side, Q eases one tooth back toward the middle. */
-function reelPullTwoSided(g: Game, delta: number): boolean {
+function reelPullTwoSided(g: Game, delta: number, atLimit: (text: string) => boolean): boolean {
   const s = g.state;
   const R = g.reelDef!;
   const S = R.texts?.sides;
@@ -409,19 +412,13 @@ function reelPullTwoSided(g: Game, delta: number): boolean {
       g.say(S?.switchFirst ?? '盤子轉向另一邊了。先按 Q 退回中間，再換這邊拉。');
       return false;
     }
-    if (Math.abs(s.reel.teeth) >= R.teeth) {
-      g.say(R.texts?.full ?? '拉到底了。到止回扣按 F 扣住。');
-      return false;
-    }
+    if (Math.abs(s.reel.teeth) >= R.teeth) return atLimit(R.texts?.full ?? '拉到底了。到止回扣按 F 扣住。');
     s.reel.teeth += side;
     s.player.lean = 1;
     g.say((side < 0 ? S?.back : S?.front) ?? '');
     return true;
   }
-  if (s.reel.teeth === 0) {
-    g.say('分揀盤已經在中間了。');
-    return false;
-  }
+  if (s.reel.teeth === 0) return atLimit('分揀盤已經在中間了。');
   s.reel.teeth -= Math.sign(s.reel.teeth);
   g.say(s.reel.teeth === 0 ? (S?.middle ?? '退回中間。') : '');
   return true;
@@ -500,7 +497,7 @@ export function reelStep(g: Game, dt: number): void {
   else if (g.reelQueued && settled(g)) {
     const d = g.reelQueued;
     g.reelQueued = 0;
-    reelPull(g, d);
+    reelPull(g, d, true);
   }
   // Level 8 finale: the residents sew while the last red line is pulled out and held.
   if (R.finale && r.hooked && r.teeth >= R.teeth && settled(g) && s.sew < 1) {

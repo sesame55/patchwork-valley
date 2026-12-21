@@ -3,7 +3,8 @@ import type { Game } from './game';
 /**
  * Walking between neighbouring levels (H01 §18.2 保留橫向操作，讓路可以走回去). One level is loaded at a
  * time; a door at a level's edge leads to the paired door of the next level, which places the actor
- * on safe ground beside it, facing away from it. Only 01↔02 for the prototype.
+ * on safe ground beside it, facing away from it. 01↔02↔03↔04 (H01 §18.24); 04→05 waits for batch 15's
+ * own crossing, and the back layers (02 workroom, 04 lane) are not doors.
  *
  * The table is its own list (never derived from X or nextLevel). Each door names where it is, which
  * finished level opened that stretch of road, and where you stand when you come in through it.
@@ -60,6 +61,60 @@ export const DOORS: DoorDef[] = [
     label: '回 01 舊被單谷',
     opensWhen: 'old-sheet-valley',
     sign: { x: -5.3, y: 3.55 },
+  },
+  {
+    // 02 floor: the back door to the city, past the opened back-door gate (4.2–4.8), on the old exit.
+    id: 'shop-east',
+    level: 'patch-shop',
+    dir: 1,
+    zone: { minX: 4.95, maxX: 5.62, y: 0.42 },
+    to: { level: 'laundry-lane', door: 'lane-west' },
+    // Just inside the open back door, short of the old exit trigger (x ≥ 4.95), facing the workshop.
+    arrive: { x: 4.5, y: 0.42 },
+    label: '往 03 雙層曬布巷',
+    opensWhen: 'patch-shop',
+    afterWin: true,
+    sign: { x: 5.3, y: 1.55 },
+  },
+  {
+    // 03 alley mouth: back to the workshop's back door.
+    id: 'lane-west',
+    level: 'laundry-lane',
+    dir: -1,
+    zone: { minX: -5.95, maxX: -5.5, y: 1.9 },
+    to: { level: 'patch-shop', door: 'shop-east' },
+    // On the alley, right of the usual spawn (−5.4), short of the step up (−4.4).
+    arrive: { x: -4.85, y: 1.9 },
+    label: '回 02 補丁工坊',
+    opensWhen: 'patch-shop',
+    sign: { x: -5.7, y: 2.95 },
+  },
+  {
+    // 03 送布口: the low exit, past the clipped-up sheet (gate 4.6–4.75).
+    id: 'lane-east',
+    level: 'laundry-lane',
+    dir: 1,
+    zone: { minX: 5.25, maxX: 5.95, y: 1.1 },
+    to: { level: 'patchwork-plaza', door: 'plaza-west' },
+    // Past the sheet, short of the old exit trigger (x ≥ 5.25).
+    arrive: { x: 4.95, y: 1.1 },
+    label: '往 04 百衲布廣場',
+    opensWhen: 'laundry-lane',
+    afterWin: true,
+    sign: { x: 5.6, y: 2.25 },
+  },
+  {
+    // 04 station: the left end of the deck, back into the lane.
+    id: 'plaza-west',
+    level: 'patchwork-plaza',
+    dir: -1,
+    zone: { minX: -5.95, maxX: -5.55, y: 2.3 },
+    to: { level: 'laundry-lane', door: 'lane-east' },
+    // On the station deck, right of the usual spawn (−5.3), left of the patcher's sign (−3.9).
+    arrive: { x: -4.95, y: 2.3 },
+    label: '回 03 雙層曬布巷',
+    opensWhen: 'laundry-lane',
+    sign: { x: -5.75, y: 3.35 },
   },
 ];
 

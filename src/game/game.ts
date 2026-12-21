@@ -278,6 +278,7 @@ export class Game {
 
   reset(): void {
     const L = this.level;
+    this.reelQueued = 0;
     // A new id after R too, so the opening line shows again.
     const noticeId = (this.state?.noticeId ?? -1) + 1;
     this.state = {

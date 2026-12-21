@@ -170,3 +170,59 @@ describe('倒掛郵局 · sending the basket', () => {
     expect(g.state.reel.latched).toBe(false);
   });
 });
+
+describe('倒掛郵局 · a quick second press (H01 §18.24 item 1)', () => {
+  const S = R.texts!.sides!;
+  for (const [side, pad, teeth, text] of [
+    ['front (lower outlet)', R.pad, 1, S.front],
+    ['back (upper outlet)', R.padBack!, -1, S.back],
+  ] as const) {
+    it(`${side}: a queued press that only meets the limit keeps the first tooth's line`, () => {
+      const g = new Game(L);
+      hook(g);
+      place(g, mid(pad), FLOOR);
+      expect(g.adjustTension(0.2)).toBe(true);
+      expect(g.adjustTension(0.2)).toBe(false); // kept for when the tooth lands
+      tick(g, 0.8);
+      expect(g.state.reel.teeth).toBe(teeth);
+      expect(g.reelQueued).toBe(0);
+      expect(g.state.notice).toBe(text);
+      // Pressed on its own at the limit, it still answers.
+      expect(g.adjustTension(0.2)).toBe(false);
+      expect(g.state.notice).toBe(R.texts!.full);
+    });
+  }
+
+  it('a queued press the other way still eases back to the middle', () => {
+    const g = new Game(L);
+    hook(g);
+    place(g, mid(R.pad), FLOOR);
+    expect(g.adjustTension(0.2)).toBe(true);
+    expect(g.adjustTension(-0.2)).toBe(false);
+    tick(g, 1.2);
+    expect(g.state.reel.teeth).toBe(0);
+    expect(g.state.notice).toBe(S.middle);
+  });
+
+  it('X and R drop a kept press', () => {
+    const g = new Game(L);
+    hook(g);
+    place(g, mid(R.pad), FLOOR);
+    g.adjustTension(0.2);
+    g.adjustTension(-0.2);
+    expect(g.cut()).toBe(true);
+    tick(g, 1);
+    expect(g.reelQueued).toBe(0);
+    expect(g.state.reel.teeth).toBe(0);
+
+    const g2 = new Game(L);
+    hook(g2);
+    place(g2, mid(R.pad), FLOOR);
+    g2.adjustTension(0.2);
+    g2.adjustTension(-0.2);
+    g2.reset();
+    expect(g2.reelQueued).toBe(0);
+    tick(g2, 1);
+    expect(g2.state.reel.teeth).toBe(0);
+  });
+});

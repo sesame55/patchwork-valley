@@ -60,6 +60,8 @@ export const laundryLane: LevelData = {
   bounds: { minX: -5.95, maxX: 5.95 },
   depth: { back: -1.4, front: 0.7 },
   spawn: { x: -5.4, y: 1.9 },
+  // Revisit: the ramp down to the 送布口, the road 02 ↔ 04 (H01 §18.24).
+  mendedAnchor: 'lower',
   cloth: {
     root: { x: STAIR_LEFT, y: RACK_TOP },
     hangEnd: { x: -2.42, y: 1.05 },

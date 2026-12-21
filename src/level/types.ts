@@ -158,6 +158,12 @@ export interface LevelData {
   /** No cloth bridge in this level: the cloth and eyelets are neither drawn nor usable (level 5). */
   noBridge?: boolean;
   /**
+   * Where the cloth is stitched when the level opens mended (revisit). Default upper (the bridge).
+   * 02 and 03 use lower: the road between the doors (H01 §18.24) runs along their low floor, so a
+   * player walking through, either way, never has to know to press 2 first.
+   */
+  mendedAnchor?: 'upper' | 'lower';
+  /**
    * Return ladders (H01 §11): walking into one from its foot climbs to `top` (scripted, no collision),
    * so a fall never needs R.
    */

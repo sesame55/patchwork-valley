@@ -161,7 +161,7 @@ export function applyRepaired(g: Game): void {
   const s = g.state;
   const L = g.level;
   const R = L.reel;
-  if (!L.noBridge) stitch(g, 'upper', STIFF);
+  if (!L.noBridge) stitch(g, L.mendedAnchor ?? 'upper', STIFF);
   if (L.cover) {
     s.flipped = true;
     s.flap = 1;

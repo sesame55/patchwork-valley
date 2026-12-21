@@ -1,0 +1,241 @@
+import { describe, expect, it } from 'vitest';
+import { DOORS, DOOR_SETTLE, DoorSense, arrivalDoor, doorBlocked, doorsOf, placeAtDoor } from '../src/game/doors';
+import { Game, type Input } from '../src/game/game';
+import { applyRepaired, capture, restore } from '../src/game/save';
+import { LEVELS } from '../src/level';
+
+/*
+ * H01 §18.24 item 2: walking 02 ↔ 03 ↔ 04 through paired doors (01 ↔ 02 is in doors.test.ts).
+ * 04 → 05 is batch 15's own crossing; the 02 workroom and the 04 lane are back layers, not doors.
+ */
+
+const DT = 1 / 120;
+const SHOP = 'patch-shop';
+const LANE = 'laundry-lane';
+const PLAZA = 'patchwork-plaza';
+const door = (id: string) => DOORS.find((d) => d.id === id)!;
+
+function walk(g: Game, sense: DoorSense, seconds: number, move: number, jump = false) {
+  for (let i = 0; i < Math.round(seconds / DT); i++) {
+    const out = sense.step(DT, move);
+    if (out) return out;
+    g.update(DT, { move, jump } satisfies Input);
+  }
+  return undefined;
+}
+
+/** A level opened as main.ts does: mended when finished, else its checkpoint, then the arrival door. */
+function arrive(levelId: string, from: string | null, finished: Set<string>, checkpoint?: ReturnType<typeof capture>) {
+  const g = new Game(LEVELS[levelId]);
+  if (finished.has(levelId)) {
+    g.afterReset = applyRepaired;
+    g.reset();
+  } else if (checkpoint) restore(g, checkpoint);
+  const d = arrivalDoor(levelId, from, finished);
+  if (d) placeAtDoor(g, d);
+  const fin = new Set([...finished, ...(g.state.won ? [levelId] : [])]);
+  return { g, door: d, sense: new DoorSense(g, () => fin) };
+}
+
+describe('02 ↔ 03 ↔ 04 door table', () => {
+  it('the new doors pair up in both directions, and 04 has no door on to 05', () => {
+    expect(door('shop-east').to.door).toBe('lane-west');
+    expect(door('lane-west').to.door).toBe('shop-east');
+    expect(door('lane-east').to.door).toBe('plaza-west');
+    expect(door('plaza-west').to.door).toBe('lane-east');
+    expect(doorsOf(PLAZA).map((d) => d.id)).toEqual(['plaza-west']);
+    expect(doorsOf(SHOP).map((d) => d.id).sort()).toEqual(['shop-east', 'shop-west']);
+    expect(doorsOf(LANE).map((d) => d.id).sort()).toEqual(['lane-east', 'lane-west']);
+  });
+
+  it('a hand-typed ?from never skips progress', () => {
+    // 02 not finished: the road 02 ↔ 03 is not mended.
+    expect(arrivalDoor(LANE, 'shop-east', new Set(['old-sheet-valley']))).toBeUndefined();
+    expect(arrivalDoor(SHOP, 'lane-west', new Set(['old-sheet-valley']))).toBeUndefined();
+    // 03 not finished: 03 ↔ 04 is not mended, even with 04 done some other way.
+    expect(arrivalDoor(PLAZA, 'lane-east', new Set([SHOP, PLAZA]))).toBeUndefined();
+    expect(arrivalDoor(LANE, 'plaza-west', new Set([SHOP, PLAZA]))).toBeUndefined();
+    // Not a neighbour: 02's door never lands in 04, 01's never in 03.
+    expect(arrivalDoor(PLAZA, 'shop-east', new Set([SHOP, LANE]))).toBeUndefined();
+    expect(arrivalDoor(LANE, 'valley-east', new Set(['old-sheet-valley', SHOP]))).toBeUndefined();
+    // Mended: they count.
+    expect(arrivalDoor(LANE, 'shop-east', new Set([SHOP]))?.id).toBe('lane-west');
+    expect(arrivalDoor(SHOP, 'lane-west', new Set([SHOP]))?.id).toBe('shop-east');
+    expect(arrivalDoor(PLAZA, 'lane-east', new Set([LANE]))?.id).toBe('plaza-west');
+    expect(arrivalDoor(LANE, 'plaza-west', new Set([LANE]))?.id).toBe('lane-east');
+  });
+
+  it('a fresh 03 opened with ?from=shop-east starts at the spawn, not won', () => {
+    const { g, door: d } = arrive(LANE, 'shop-east', new Set());
+    expect(d).toBeUndefined();
+    expect(g.state.won).toBe(false);
+    expect(g.state.player.x).toBeCloseTo(LEVELS[LANE].spawn.x);
+  });
+
+  it('every arrival point is on safe ground, outside its zone, and never wins on arrival', () => {
+    for (const id of ['shop-east', 'lane-west', 'lane-east', 'plaza-west']) {
+      const d = door(id);
+      expect(d.arrive.x < d.zone.minX || d.arrive.x > d.zone.maxX, id).toBe(true);
+      // Unfinished (where that can happen: you arrive at an unfinished 03 from 02, or 04 from 03).
+      for (const mended of [true, false]) {
+        if (!mended && d.afterWin) continue;
+        const g = new Game(LEVELS[d.level]);
+        if (mended) {
+          g.afterReset = applyRepaired;
+          g.reset();
+        }
+        placeAtDoor(g, d);
+        for (let i = 0; i < 240; i++) g.update(DT, { move: 0, jump: false });
+        expect(g.state.player.grounded, `${id} mended=${mended}`).toBe(true);
+        expect(g.state.player.y).toBeCloseTo(d.arrive.y, 5);
+        expect(g.state.player.x).toBeCloseTo(d.arrive.x, 5);
+        expect(g.state.won, `${id} mended=${mended}`).toBe(mended);
+      }
+    }
+  });
+});
+
+describe('02 ↔ 03 ↔ 04: using the doors', () => {
+  it('first clears end on the win card: 02 and 03 east doors wait for the win', () => {
+    const shop = new Game(LEVELS[SHOP]);
+    expect(doorBlocked(shop, door('shop-east'), new Set())).toBe('這段路還沒修通');
+    expect(doorBlocked(shop, door('shop-east'), new Set([SHOP]))).toBe('先走完這一關');
+    const lane = new Game(LEVELS[LANE]);
+    expect(doorBlocked(lane, door('lane-east'), new Set([SHOP, LANE]))).toBe('先走完這一關');
+    lane.state.won = true;
+    expect(doorBlocked(lane, door('lane-east'), new Set([SHOP, LANE]))).toBe('完成卡還開著');
+    lane.roam();
+    expect(doorBlocked(lane, door('lane-east'), new Set([SHOP, LANE]))).toBe('');
+  });
+
+  it('no bounce: standing at the arrival point, or walking into the level, never leaves', () => {
+    for (const [at, from, fin] of [
+      [LANE, 'shop-east', [SHOP]],
+      [SHOP, 'lane-west', [SHOP]],
+      [PLAZA, 'lane-east', [SHOP, LANE]],
+      [LANE, 'plaza-west', [SHOP, LANE]],
+    ] as const) {
+      const { g, door: d, sense } = arrive(at, from, new Set(fin));
+      expect(d, `${at} from ${from}`).toBeDefined();
+      expect(walk(g, sense, DOOR_SETTLE + 1.5, 0)).toBeUndefined();
+      expect(walk(g, sense, 1, -d!.dir)).toBeUndefined();
+    }
+  });
+
+  it('04 revisited from 03: the basket stays received, nothing is handed out again', () => {
+    const { g } = arrive(PLAZA, 'lane-east', new Set([SHOP, LANE, PLAZA]));
+    expect(g.state.delivered).toBe(true);
+    expect(g.state.toggles.receive).toBe(true);
+    const before = { ...g.state.toggles };
+    walk(g, new DoorSense(g, () => new Set([SHOP, LANE, PLAZA])), 2, 1);
+    expect(g.state.delivered).toBe(true);
+    expect(g.state.won).toBe(true);
+    expect(g.state.toggles).toEqual(before);
+    expect(g.interactions().some((i) => i.toggle === 'receive' && i.ready)).toBe(false);
+  });
+
+  it('errands keep their state through the doors; no resident or find takes F at a new door', () => {
+    const fin = new Set(['old-sheet-valley', SHOP, LANE]);
+    const patcher = LEVELS[SHOP].residents![0];
+    const { g } = arrive(SHOP, 'lane-west', fin);
+    g.quests = { [patcher.id]: 'done' };
+    g.finishedBefore = true;
+    const stage = g.residentStage(patcher);
+    walk(g, new DoorSense(g, () => fin), 1, 1);
+    expect(g.residentStage(patcher)).toBe(stage);
+    expect(g.quests[patcher.id]).toBe('done');
+    // Standing in each new door zone: nothing of the level's own is in F's reach there.
+    for (const id of ['shop-east', 'lane-west', 'lane-east', 'plaza-west']) {
+      const d = door(id);
+      const lv = new Game(LEVELS[d.level]);
+      lv.afterReset = applyRepaired;
+      lv.reset();
+      Object.assign(lv.state.player, { x: (d.zone.minX + d.zone.maxX) / 2, y: d.zone.y, vx: 0, vy: 0, grounded: true, onCloth: false });
+      lv.update(DT, { move: 0, jump: false });
+      const near = lv.interactions().filter((i) => i.distance < 0.5).map((i) => i.toggle ?? i.id);
+      expect(near, id).toEqual([]);
+    }
+  });
+
+  it('the cart on its way blocks the 04 door back to 03', () => {
+    const g = new Game(LEVELS[PLAZA]);
+    Object.assign(g.state, { cartStarted: true, delivered: false });
+    expect(doorBlocked(g, door('plaza-west'), new Set([LANE]))).toBe('小車還在路上');
+  });
+
+  it('leaving an unfinished 03 for 02 and coming back keeps what was done there', () => {
+    const fin = new Set([SHOP]);
+    const first = arrive(LANE, 'shop-east', fin);
+    // Something done in 03 (the guardrail pad laid), then back out through the alley door.
+    first.g.state.toggles.pad = true;
+    first.g.state.toggleAnim.pad = 1;
+    const out = walk(first.g, first.sense, 6, -1);
+    expect(out?.id).toBe('lane-west');
+    const c = capture(first.g)!;
+    expect(c).not.toBeNull();
+    // 02 (finished): in through its back door, then straight back.
+    const shop = arrive(SHOP, out!.id, fin);
+    expect(shop.door?.id).toBe('shop-east');
+    expect(shop.g.state.won).toBe(true);
+    const back = walk(shop.g, shop.sense, 6, 1);
+    expect(back?.id).toBe('shop-east');
+    // 03 again: the checkpoint is picked up, still unfinished, at the alley door.
+    const again = arrive(LANE, back!.id, fin, c);
+    expect(again.door?.id).toBe('lane-west');
+    expect(again.g.state.toggles.pad).toBe(true);
+    expect(again.g.state.won).toBe(false);
+    expect(again.g.state.player.x).toBeCloseTo(door('lane-west').arrive.x);
+  });
+
+  it('three round trips 02 ↔ 03 and 03 ↔ 04 (all finished): no replay of a win, never stuck', () => {
+    const fin = new Set(['old-sheet-valley', SHOP, LANE, PLAZA]);
+    for (const [start, from] of [
+      [SHOP, 'lane-west'],
+      [PLAZA, 'lane-east'],
+    ] as const) {
+      let at: string = start;
+      let via: string = from;
+      const trips: string[] = [];
+      for (let i = 0; i < 6; i++) {
+        const { g, door: d, sense } = arrive(at, via, fin);
+        expect(d?.level, `${at} via ${via}`).toBe(at);
+        expect(g.state.won).toBe(true);
+        const out = walk(g, sense, 8, d!.dir);
+        expect(out, `${at} trip ${i}`).toBeDefined();
+        expect(g.state.won).toBe(true);
+        trips.push(`${at}→${out!.to.level}`);
+        via = out!.id;
+        at = out!.to.level;
+      }
+      expect(new Set(trips).size).toBe(2);
+    }
+  });
+});
+
+describe('02 ↔ 03 ↔ 04: walking the whole way on a revisit (no key but walking)', () => {
+  const all = new Set(['old-sheet-valley', SHOP, LANE, PLAZA]);
+  it('02 and 03 open with the cloth as the ramp down to the low road', () => {
+    for (const id of [SHOP, LANE]) {
+      const { g } = arrive(id, null, all);
+      expect(g.state.anchor, id).toBe('lower');
+    }
+  });
+
+  for (const [level, from, to, dir] of [
+    [SHOP, 'valley-east', 'shop-east', 1],
+    [SHOP, 'lane-west', 'shop-west', -1],
+    [LANE, 'shop-east', 'lane-east', 1],
+    [LANE, 'plaza-west', 'lane-west', -1],
+  ] as const) {
+    it(`${level}: in through ${from}, out through ${to}`, () => {
+      const { g, sense } = arrive(level, from, all);
+      const out = walk(g, sense, 20, dir);
+      expect(out?.id, `stopped at x=${g.state.player.x.toFixed(2)} y=${g.state.player.y.toFixed(2)}`).toBe(to);
+    });
+  }
+
+  it('04: in from 03, the station deck is the way back', () => {
+    const { g, sense } = arrive(PLAZA, 'lane-east', all);
+    expect(walk(g, sense, 5, -1)?.id).toBe('plaza-west');
+  });
+});

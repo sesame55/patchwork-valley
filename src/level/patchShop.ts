@@ -23,6 +23,8 @@ export const patchShop: LevelData = {
   bounds: { minX: -5.6, maxX: 5.62 },
   depth: { back: -1.4, front: 0.7 },
   spawn: { x: -4.5, y: TOP },
+  // Revisit: the ramp down to the back door, the road 01 ↔ 03 (H01 §18.24).
+  mendedAnchor: 'lower',
   lines: { opening: '走過舊被單谷的布橋，來到補丁工坊。工坊的後門通往城裡。' },
   cloth: {
     root: { x: -2.06, y: TOP },
