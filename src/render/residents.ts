@@ -13,16 +13,16 @@ import type { LevelData, Resident } from '../level/types';
 const std = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.85 });
 
 /** Yellow-hat child, about 0.78 tall, feet at the origin, facing +Z. */
-function buildKid(id: string): { root: THREE.Group; arm: THREE.Object3D } {
+function buildKid(id: string, coatColor = '#4f74a8', hat = '#f2c230'): { root: THREE.Group; arm: THREE.Object3D } {
   const root = new THREE.Group();
   root.name = `resident_${id}`;
-  const coat = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.22, 4, 12), std('#4f74a8'));
+  const coat = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.22, 4, 12), std(coatColor));
   coat.position.y = 0.3;
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 12), std('#f0cfa8'));
   head.position.y = 0.6;
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.135, 0.1, 18), std('#f2c230'));
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.135, 0.1, 18), std(hat));
   crown.position.y = 0.7;
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.02, 20), std('#f2c230'));
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.02, 20), std(hat));
   brim.position.set(0, 0.66, 0.03);
   const button = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.012, 10), std('#b9874a'));
   button.rotation.x = Math.PI / 2;
@@ -30,7 +30,7 @@ function buildKid(id: string): { root: THREE.Group; arm: THREE.Object3D } {
   const arm = new THREE.Group();
   arm.name = 'arm_R';
   arm.position.set(0.15, 0.42, 0);
-  const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.16, 3, 8), std('#4f74a8'));
+  const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.16, 3, 8), std(coatColor));
   sleeve.position.y = -0.1;
   arm.add(sleeve);
   const armL = sleeve.clone();
@@ -149,7 +149,7 @@ export class ResidentsView {
       const c = r.change;
       const p: Placed = { r, change: !c ? new THREE.Group() : c.kind === 'flag' ? buildFlag(r.id) : buildWorkbench(r.id), shown: 0 };
       if (r.follows !== 'patcher') {
-        const kid = buildKid(r.id);
+        const kid = r.id === 'lane-presser' ? buildKid(r.id, '#8a5f7a', '#e9dcc0') : buildKid(r.id); // greybox until its model
         p.body = kid.root;
         p.arm = kid.arm;
         kid.root.position.set(r.at.x, r.at.y, r.at.z);

@@ -72,6 +72,8 @@ const BINDINGS: Record<string, [Pick, Modes]> = {
   long_sheet: [toggleBy('sheet', 'main'), 'sv'],
   sheet_roll: [toggleBy('sheet', 'extra'), 'v'],
   guardrail_pad: [toggleBy('pad', 'main'), 'r'],
+  roof_ladder: [toggleBy('ladder', 'main'), 's'],
+  alley_door: [toggleBy('door', 'main'), 'r'],
   clip_template: [toggleBy('pickup', 'main'), 'prv'],
   seat_clip_new: [toggleBy('seat', 'extra'), 'v'],
   patterned_cloth: [toggleBy('seat', 'main'), 'prs'],

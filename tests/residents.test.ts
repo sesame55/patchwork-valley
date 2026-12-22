@@ -155,8 +155,9 @@ describe('residents of 03–07: talk only (H01 §18.40)', () => {
   const talkers = LEVEL_ORDER.flatMap((L) => (L.residents ?? []).filter((r) => !r.quest).map((r) => ({ L, r })));
   const spot = (r: (typeof talkers)[0]['r']) => r.from ?? { x: Math.min(r.at.x, 5.6), y: r.at.y };
 
-  it('one in each of 03 to 07', () => {
-    expect(talkers.map(({ L }) => LEVEL_ORDER.indexOf(L) + 1)).toEqual([3, 4, 5, 6, 7]);
+  it('one in each of 03 to 07, and one more in the alley of 03', () => {
+    expect(talkers.map(({ L }) => LEVEL_ORDER.indexOf(L) + 1)).toEqual([3, 3, 4, 5, 6, 7]);
+    expect(talkers.filter(({ r }) => r.layer).map(({ r }) => r.id)).toEqual(['lane-presser']);
   });
 
   it('greet once, then a line for before and one for after the win; the meeting is stored once', () => {
@@ -164,6 +165,7 @@ describe('residents of 03–07: talk only (H01 §18.40)', () => {
       const g = new Game(L);
       const stored: string[] = [];
       g.onQuest = (id, s) => stored.push(`${id} ${s}`);
+      g.state.layer = r.layer ?? 0;
       standBy(g, spot(r).x, spot(r).y);
       expect(talk(g, r.id), L.id).toBe(r.lines.first);
       expect(talk(g, r.id)).toBe(r.lines.thanks);
@@ -190,6 +192,7 @@ describe('residents of 03–07: talk only (H01 §18.40)', () => {
     for (const { L, r } of talkers) {
       const g = new Game(L);
       applyRepaired(g);
+      g.state.layer = r.layer ?? 0;
       standBy(g, spot(r).x, spot(r).y);
       expect(g.state.player.y, L.id).toBeCloseTo(spot(r).y, 2);
       expect(g.interactions().some((i) => i.key === r.id), L.id).toBe(true);

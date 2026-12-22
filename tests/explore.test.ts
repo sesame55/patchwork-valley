@@ -118,7 +118,7 @@ describe('雙層曬布巷 · exploration', () => {
   const parcel = L3.toggles!.find((t) => t.id === 'parcel')!;
 
   it('lists the dyed thread and the parcel as the level’s ✦ finds', () => {
-    expect(exploreItems(L3).map((i) => i.id)).toEqual(['lane-mouse', 'lane-dye-thread', 'lane-parcel']);
+    expect(exploreItems(L3).map((i) => i.id)).toEqual(['lane-mouse', 'lane-dye-thread', 'lane-parcel', 'lane-roof-sock']);
   });
 
   it('the dyed thread in the stair gap shows once the cloth is lifted off the stairs', () => {
@@ -150,7 +150,9 @@ describe('雙層曬布巷 · exploration', () => {
   it('the neighbour’s parcel is there only after the way is open', () => {
     const g = new Game(L3);
     place(g, parcel.spot.x, parcel.spot.y);
-    expect(g.interact()).toBe(false);
+    // F there is the way into the alley meanwhile (H01 §18.49).
+    expect(g.interactions().find((i) => i.toggle === 'parcel')?.ready).toBe(false);
+    expect(g.focus?.id).toBe('layer');
     g.state.unlocked = true;
     place(g, parcel.spot.x, parcel.spot.y);
     expect(g.interact()).toBe(true);

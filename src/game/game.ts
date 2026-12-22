@@ -1,4 +1,4 @@
-import type { LevelData, ReelDef, RegionTag, Resident, Solid, Spot, Toggle, Vec2 } from '../level/types';
+import type { Climb, LevelData, Portal, ReelDef, RegionTag, Resident, Solid, Spot, Toggle, Vec2 } from '../level/types';
 import type { QuestState } from './progress';
 import { CARRIER, HANDOUT, LETTERS, basketFull, carrierLine, delivered, heldLetters } from './letters';
 import { residentStage, talkLabel, talkTo } from './residents';
@@ -115,7 +115,8 @@ export interface GameState {
   stageTeeth: number[];
   sew: number;
   /** Scripted climb up a return ladder (no collision while it runs). */
-  climb: { t: number; from: Vec2; to: Vec2 } | null;
+  /** `straight`: a two-way ladder (LevelData.climbs), up or down at one x. */
+  climb: { t: number; from: Vec2; to: Vec2; straight?: boolean } | null;
   /** Exploration critter: current spot, the spot it ran from, run progress 0..1, befriended. */
   critter: { at: number; from: number; t: number; found: boolean };
   /** Failed F presses in a row on the same thing (hint escalation, H01 §07). */
@@ -496,11 +497,16 @@ export class Game {
     return true;
   }
 
-  /** The back layer's portal is under the player's feet (front: step in; back: step out). */
-  get atPortal(): boolean {
+  /** The way through to (or out of) the back layer under the player's feet, if any. */
+  get portalHere(): Portal | undefined {
     const B = this.level.backLayer;
     const p = this.state.player;
-    return !!B && p.grounded && !p.onCloth && Math.abs(p.y - B.portal.y) < 0.05 && Math.abs(p.x - B.portal.x) <= B.portal.reach;
+    if (!B || !p.grounded || p.onCloth) return undefined;
+    return [B.portal, ...(B.portals ?? [])].find((o) => Math.abs(p.y - o.y) < 0.05 && Math.abs(p.x - o.x) <= o.reach);
+  }
+
+  get atPortal(): boolean {
+    return !!this.portalHere;
   }
 
   /** Why stepping between layers is not possible now, or ''. */
@@ -510,6 +516,8 @@ export class Game {
     if (s.layerMove || s.climb) return '正在移動';
     if (!s.player.grounded) return '先站穩';
     if (s.reel.hooked) return '身線還掛著，先按 X 收回';
+    const o = this.portalHere;
+    if (o?.needs && !s.toggles[o.needs]) return o.shut ?? '這扇門關著';
     return '';
   }
 
@@ -520,7 +528,8 @@ export class Game {
   stepLayer(dir: 1 | -1): boolean {
     const s = this.state;
     const B = this.level.backLayer;
-    if (!B || !this.atPortal) return false;
+    const o = this.portalHere;
+    if (!B || !o) return false;
     if ((dir === 1) !== (s.layer === 0)) return false;
     const why = this.layerBlocked();
     if (why) {
@@ -530,9 +539,33 @@ export class Game {
     s.layerMove = { t: 0, to: dir === 1 ? 1 : 0 };
     const p = s.player;
     p.vx = 0;
-    p.x = B.portal.x;
-    this.say(dir === 1 ? `走進${B.name}。按 S（或 ↓）回到前面。` : `回到${B.front ?? '工坊前面'}。`);
+    p.x = o.x;
+    this.say(dir === 1 ? `走進${B.name}。按 S（或 ↓）回到前面。` : `回到${o.front ?? B.front ?? '工坊前面'}。`);
     return true;
+  }
+
+  /** The two-way ladder that goes `dir` (1 up, −1 down) from where the player stands, if any. */
+  climbHere(dir: 1 | -1): Climb | undefined {
+    const s = this.state;
+    const p = s.player;
+    if (s.layer || !p.grounded || p.onCloth) return undefined;
+    return this.level.climbs?.find(
+      (c) => (!c.needs || s.toggles[c.needs]) && Math.abs(p.y - (dir === 1 ? c.bottom : c.top)) < 0.05 && Math.abs(p.x - c.x) <= c.reach,
+    );
+  }
+
+  private stepClimb(dir: 1 | -1): boolean {
+    const c = this.climbHere(dir);
+    const s = this.state;
+    if (!c || this.frozen || s.climb || s.layerMove || s.reel.hooked) return false;
+    s.climb = { t: 0, from: { x: s.player.x, y: s.player.y }, to: { x: c.x, y: dir === 1 ? c.top : c.bottom }, straight: true };
+    s.player.grounded = false;
+    return true;
+  }
+
+  /** W/↑ (1) or S/↓ (−1): a ladder here, else the way into or out of the back layer. */
+  upDown(dir: 1 | -1): boolean {
+    return this.stepClimb(dir) || this.stepLayer(dir);
   }
 
   /** Floor bounds of the current layer. */
@@ -698,8 +731,17 @@ export class Game {
         label: `爬上去（或往${l.dir === 1 ? '右' : '左'}走）`, ready: true, reason: '', distance: Math.abs(p.x - l.x),
       });
     }
+    for (const dir of [1, -1] as const) {
+      const c = this.climbHere(dir);
+      if (c)
+        out.push({
+          id: 'ladder', kind: 'ladder', name: c.name, at: { x: c.x, y: p.y }, key: `${c.id},${dir}`,
+          label: dir === 1 ? '爬上去（W／↑）' : '爬下去（S／↓）', ready: true, reason: '', distance: Math.abs(p.x - c.x),
+        });
+    }
     for (const extra of this.extraInteractions) out.push(...extra());
     for (const r of L.residents ?? []) {
+      if ((r.layer ?? 0) !== s.layer) continue;
       const x = this.residentX(r);
       const y = r.from?.y ?? r.at.y;
       if (!p.grounded || Math.abs(p.y - y) > 0.15 || Math.abs(p.x - x) > r.reach) continue;
@@ -833,23 +875,29 @@ export class Game {
     // none of them from the front.
     const BL = L.backLayer;
     if (s.layerMove) return [];
-    if (BL && this.atPortal) {
+    const portal = this.portalHere;
+    if (BL && portal) {
       const inBack = s.layer === 1;
       const why = this.layerBlocked();
       out.push({
         id: 'layer', kind: 'entrance', key: inBack ? 'out' : 'in',
-        name: inBack ? (BL.front ?? '工坊前面') : BL.name, at: { x: BL.portal.x, y: BL.portal.y },
+        name: inBack ? (portal.front ?? BL.front ?? '工坊前面') : BL.name, at: { x: portal.x, y: portal.y },
         label: inBack ? '回到前面（S／↓）' : '走進去（W／↑）', ready: !why, reason: why,
-        distance: Math.abs(p.x - BL.portal.x),
+        distance: Math.abs(p.x - portal.x),
       });
     }
     const here = (it: Interaction) => {
       if (!BL) return true;
-      const layer = it.id === 'layer' ? s.layer : it.toggle ? (this.toggle(it.toggle)?.layer ?? 0) : 0;
+      // Residents were picked by layer above; their letters and lines go with them.
+      const own = it.id === 'layer' || it.id === 'resident' || it.id === 'letter';
+      const layer = own ? s.layer : it.toggle ? (this.toggle(it.toggle)?.layer ?? 0) : 0;
       if (layer) it.at = { ...it.at, z: BL.z };
       return layer === s.layer;
     };
-    return out.filter(here).sort((a, b) => KIND_TIER[a.kind] - KIND_TIER[b.kind] || a.distance - b.distance);
+    // W/S already work a doorway, so F takes a find lying in it first (one that can't be taken yet waits).
+    const rank = (it: Interaction) =>
+      it.id === 'layer' ? { tier: KIND_TIER.find, d: it.distance + 0.5 } : { tier: KIND_TIER[it.kind], d: it.distance };
+    return out.filter(here).sort((a, b) => rank(a).tier - rank(b).tier || rank(a).d - rank(b).d);
   }
 
   /**
@@ -905,7 +953,7 @@ export class Game {
     if (it.run) return it.run();
     switch (it.id) {
       case 'ladder':
-        return this.climbLadder();
+        return this.stepClimb(1) || this.stepClimb(-1) || this.climbLadder();
       case 'layer':
         return this.stepLayer(this.state.layer ? -1 : 1);
       case 'resident': {
@@ -1176,8 +1224,8 @@ export class Game {
     if (s.climb) {
       const c = s.climb;
       c.t = Math.min(1, c.t + dt / 1.1);
-      const up = Math.min(1, c.t / 0.7);
-      const over = Math.max(0, (c.t - 0.7) / 0.3);
+      const up = c.straight ? c.t : Math.min(1, c.t / 0.7);
+      const over = c.straight ? Math.min(1, c.t / 0.2) : Math.max(0, (c.t - 0.7) / 0.3);
       p.x = lerp(c.from.x, c.to.x, over);
       p.y = lerp(c.from.y, c.to.y, up);
       p.vx = p.vy = 0;

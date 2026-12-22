@@ -441,10 +441,10 @@ async function start() {
       if (!e.repeat) act('focus-next');
       return;
     }
-    // W/↑ into the back layer, S/↓ back out, only at its curtain (H01 §18.13).
-    if (level.backLayer && (key === 'w' || key === 'arrowup' || key === 's' || key === 'arrowdown')) {
+    // W/↑ into the back layer or up a ladder, S/↓ back out or down, only right at one (H01 §18.13, §18.49).
+    if ((level.backLayer || level.climbs) && (key === 'w' || key === 'arrowup' || key === 's' || key === 'arrowdown')) {
       e.preventDefault();
-      if (!e.repeat && !inputBlocked() && game.stepLayer(key === 'w' || key === 'arrowup' ? 1 : -1)) {
+      if (!e.repeat && !inputBlocked() && game.upDown(key === 'w' || key === 'arrowup' ? 1 : -1)) {
         markPlayed();
         walkTarget = null;
         held.clear();

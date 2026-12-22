@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PATCH_BOARD } from '../game/progress';
 import type { LevelData } from '../level/types';
+import { buildAlleyDoor, buildDropLadder, buildRoof } from './sideRoutes';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { PALETTE, brass, clothMaterial, patchworkTexture, plain, quiltTexture, ropeTexture } from './fabric';
 
@@ -182,6 +183,7 @@ export function buildScenery(L: LevelData): SceneryHandles {
   for (const b of L.solids) {
     const w = b.maxX - b.minX;
     const cx = (b.minX + b.maxX) / 2;
+    if (b.style === 'roof') continue; // sideRoutes.ts
     if (b.style === 'bank' || b.style === 'platform') {
       const h = b.top - 0.08 - b.bottom;
       root.add(box(w, h, depth, indigo, cx, b.bottom + h / 2, zMid));
@@ -356,6 +358,9 @@ export function buildScenery(L: LevelData): SceneryHandles {
     ladders: [],
     extras: doorRoll ? [doorRoll] : [],
   };
+
+  const roof = buildRoof(L);
+  if (roof) handles.extras.push(prop(roof));
 
   // Level 2: pulley, tool rack, check latch, door bar, sample patch.
   const R = L.rack;
@@ -1219,6 +1224,15 @@ function buildToggles(
         case 'card':
           main.add(box(0.22, 0.15, 0.015, mat, 0, 0.1, 0));
           break;
+        case 'sock': {
+          // Pegged on a short cord: leg, foot, and the round patch under the heel.
+          main.add(box(0.1, 0.2, 0.05, mat, 0, 0.32, 0), box(0.19, 0.09, 0.05, mat, 0.045, 0.2, 0), box(0.12, 0.04, 0.06, plain('#e9dcc0'), 0, 0.42, 0));
+          const patch = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.06, 14), plain('#e8b530'));
+          patch.rotation.x = Math.PI / 2;
+          patch.position.set(0.0, 0.2, 0);
+          main.add(patch, box(0.025, 0.08, 0.06, wood, 0, 0.47, 0), box(0.012, 0.98, 0.012, plain('#e9dcc0'), 0, 0.98, -0.02));
+          break;
+        }
         case 'button': {
           const m = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.025, 16), mat);
           m.rotation.x = Math.PI / 2;
@@ -1250,6 +1264,14 @@ function buildToggles(
       main.userData.glbName = `curio_${t.id}`;
       handles.toggles[t.id] = { main: prop(main), extra: glint };
       handles.extras.push(main);
+    } else if (t.visual === 'ladder') {
+      const main = prop(buildDropLadder(cx, a.top, a.bottom, a.z));
+      handles.toggles[t.id] = { main };
+      handles.extras.push(main);
+    } else if (t.visual === 'door') {
+      const { main, frame, bar } = buildAlleyDoor(cx, w, h, a.bottom, a.z);
+      handles.toggles[t.id] = { main: prop(main), extra: prop(bar) };
+      handles.extras.push(main, prop(frame), bar);
     } else if (t.visual === 'handover') {
       // Receiving table at the dyehouse door.
       const main = new THREE.Group();

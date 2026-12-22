@@ -63,7 +63,7 @@ export function guidance(game: Game): Guidance {
     return {
       ...g,
       title: `（可選）${BL.name}`,
-      text: `這裡只放可選的東西，主線都在前面。看完按 S（或 ↓）回到${BL.front ?? '工坊前面'}，繼續「${g.title}」。`,
+      text: BL.guide ?? `這裡只放可選的東西，主線都在前面。看完按 S（或 ↓）回到${BL.front ?? '工坊前面'}，繼續「${g.title}」。`,
       hint: interactionHint(game),
     };
   }
@@ -286,13 +286,23 @@ function laundryLaneGuidance(game: Game): Guidance {
     );
   }
 
+  if (region === 'roof') {
+    // 屋頂 (H01 §18.49): optional, and a way back to the rack that doesn't retrace the bridge.
+    const ladder = !!s.toggles.roofLadder;
+    return {
+      ...g(sheet ? (pad ? 4 : 3) : 2, '（可選）屋頂', ladder
+        ? '左邊盡頭的梯子通到中央架，中間的梯子通到曬布架。走到梯子旁按 S（或 ↓）爬下去。'
+        : '往右是晾衣繩的盡頭，看得最遠。往左踩著布棚走，盡頭有一把捲起的梯子，可以放到中央架。'),
+    };
+  }
+
   if (region === 'high') {
     if (!sheet) return g(2, '把床單夾到上方', '往右走到木夾扣旁，按 F 把擋路的長床單夾起來。' + seatNote);
     if (!pad)
       return g(
         3,
         '回中央架，改接低坡',
-        '床單收起來，從這裡看得到送布口的路了。沿布橋走回中央架，按 2 改接低扣眼。' + seatNote,
+        '床單收起來，從這裡看得到送布口的路了。沿布橋走回中央架，按 2 改接低扣眼。架上的梯子通到屋頂，也能繞回去。' + seatNote,
       );
     return g(4, '回中央架，改接低坡出巷', '兩件事都完成了。沿布橋回中央架，按 2 接成坡道，走下送布口。' + seatNote);
   }
@@ -303,7 +313,7 @@ function laundryLaneGuidance(game: Game): Guidance {
       return g(
         2,
         '床單擋住了出口',
-        '長床單從曬布架垂到地上，要從上面夾起來。沿坡道走回中央架，按 1 接高處上扣眼。',
+        '長床單從曬布架垂到地上，要從上面夾起來。沿坡道走回中央架，按 1 接高處上扣眼。門框後面的後巷也通中央架。',
       );
     return g(4, '走出送布口', '護欄和床單都讓開了。往右走出巷子。');
   }

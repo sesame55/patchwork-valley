@@ -536,6 +536,8 @@ export class GameView {
     this.yaw = lerp(this.yaw, this.oblique ? OBLIQUE_YAW : 0, k(6));
     // Close-up art check (?closeup): follow the actor at high zoom.
     let target = this.closeup ? new THREE.Vector3(p.x, p.y + 0.45, 0) : LOOK_AT;
+    const up = L.rise;
+    if (up && !this.closeup) target = LOOK_AT.clone().setY(LOOK_AT.y + up.lift * smooth(up.from, up.to, p.y));
     let zoom = this.closeup ? CLOSEUP_ZOOM : 1;
     // Level 4 ending: sweep from the station along the track to the dock, then settle back.
     const D = L.delivery;
@@ -679,7 +681,8 @@ export class GameView {
     this.updateTug(game, dt);
     this.updatePassage(game, dt);
     const passing = this.exitWalk !== 0 || this.enterX !== 0;
-    const stepping = s.layerMove;
+    // On a two-way ladder they face it, back to the camera, like stepping into the depth.
+    const stepping = s.layerMove ?? (s.climb?.straight ? { to: 1 } : null);
     const moving = passing || stepping ? 1 : Math.min(1, Math.abs(p.vx) / 2) * (p.grounded ? 1 : 0.2);
     a.root.position.set(p.x + this.tugBack + this.exitWalk + this.enterX, p.y, this.back ? this.back.z(game) : 0);
     const facing = this.exitWalk ? this.exitDir : this.enterX ? this.enterDir : p.facing;
@@ -763,7 +766,9 @@ export class GameView {
       this.focusRing.scale.set(1 + 0.05 * pulse, 0.7 + 0.035 * pulse, 1);
     }
     // Fade what stands in front of the back room while the actor is in there.
-    this.back?.fade(this.scene, [this.actor.root, this.focusRing, this.residents.root], depth);
+    // An alley's own people stand behind the walk, so they stay anyway; the front ones fade with the front.
+    const keep = [this.actor.root, this.focusRing, ...(BL?.kind === 'alley' ? [] : [this.residents.root])];
+    this.back?.fade(this.scene, keep, depth);
     if (this.look) {
       const lamp = L.toggles?.find((t) => t.visual === 'lamp');
       this.look.update(this.scene, { lampOn: !lamp || !!s.toggles[lamp.id], time: s.uiTime, inside: depth, front: !!this.scenery.flipEnding?.front.visible });
@@ -1359,7 +1364,8 @@ export class GameView {
     if (!line) return;
     const c = game.state.critter;
     const wind = c.found ? Math.min(1, this.followT / 0.6) : 0;
-    line.visible = (c.at > 0 || c.t < 1) && wind < 1;
+    // Not from an alley: what it crosses in front has faded away there.
+    line.visible = (c.at > 0 || c.t < 1) && wind < 1 && !(game.state.layer && this.level.backLayer?.kind === 'alley');
     if (!line.visible) return;
     const pts: [number, number][] = C.spots.slice(0, c.from + 1).map((q) => [q.x, q.y + 0.03]);
     pts.push([m.position.x, m.position.y + 0.08]);
@@ -1742,6 +1748,14 @@ export class GameView {
         case 'pad':
           // Swing to the right until flat on the floor.
           main.rotation.z = (-Math.PI / 2) * a;
+          break;
+        case 'ladder':
+          main.scale.y = lerp(0.13, 1, a);
+          break;
+        case 'door':
+          // Swings into the alley; the bar behind it turns up first.
+          main.rotation.y = 1.75 * a;
+          if (extra) extra.rotation.z = -1.35 * a;
           break;
         case 'pickup':
           main.visible = !s.toggles[t.id];

@@ -15,12 +15,33 @@ import type { LevelData, Solid } from './types';
  *
  * Heights are picked so the pit wall (0.68) and the guardrail can't be jumped (jump ≈ 0.62),
  * and so falling off any edge lands somewhere with a walkable way back to the rack.
+ *
+ * Two side routes (H01 §18.49), greybox, each with its own use:
+ *   屋頂 — up a ladder from the high deck, back left over the clothes line and the awnings, then let a
+ *   ladder down to the rack. Every fall from it lands on the deck, the bridge, the pit, the stairs or the
+ *   rack: always left of the low gates.
+ *   後巷 — behind the houses, from the doorframe on the low path (left of the guardrail) up to a door on
+ *   the rack that is barred from the inside. So the first way down to the low path is still the ramp.
  */
 
 const RACK_TOP = 2.3;
 const PIT_TOP = 0.42;
 const LOW_TOP = 1.1;
 const HIGH_TOP = 3.4;
+
+/**
+ * 屋頂: the plank along the clothes line, then awnings going down to the left. The gaps are
+ * short enough to walk over leftwards; going back up takes a hop at each (long
+ * enough to land on with the direction held). All clear above the bunting. */
+const ROOF: [minX: number, maxX: number, top: number][] = [
+  [1.3, 5.9, 5.15],
+  [-0.58, 0.85, 4.9],
+  [-2.45, -1.03, 4.6],
+  [-4.7, -2.9, 4.3],
+];
+/** 後巷: the door by the rack, the doorframe on the low path. */
+const ALLEY_DOOR = -3.0;
+const HOUSE_DOOR = 2.25;
 
 /** Permanent stairs from the rack down into the pit: 9 steps, each rise < STEP_UP. */
 const STAIR_LEFT = -2.6;
@@ -56,9 +77,37 @@ export const laundryLane: LevelData = {
     { minX: 1.6, maxX: 6.4, top: LOW_TOP, bottom: -1.2, region: 'low', style: 'bank' },
     // 右上曬布架: high deck; its left edge hangs over the pit so a drop never skips the low gates.
     { minX: 1.0, maxX: 6.4, top: HIGH_TOP, bottom: 3.1, region: 'high', style: 'platform' },
+    ...ROOF.map(([minX, maxX, top]): Solid => ({ minX, maxX, top, bottom: top - 0.1, region: 'roof', style: 'roof' })),
   ],
   bounds: { minX: -5.95, maxX: 5.95 },
   depth: { back: -1.4, front: 0.7 },
+  rise: { from: 3.9, to: 5.1, lift: 1.7 },
+  climbs: [
+    { id: 'up', name: '曬布架的梯子', x: 3.1, bottom: HIGH_TOP, top: ROOF[0][2], reach: 0.3 },
+    { id: 'down', name: '放下的梯子', x: -3.75, bottom: RACK_TOP, top: ROOF[3][2], reach: 0.25, needs: 'roofLadder' },
+  ],
+  backLayer: {
+    name: '後巷',
+    kind: 'alley',
+    z: -1.6,
+    solids: [
+      { minX: -3.9, maxX: -2.5, top: RACK_TOP, bottom: -1.2, region: 'back', style: 'floor' },
+      ...[2.1, 1.9, 1.7, 1.5, 1.3].map((top, i): Solid => ({
+        minX: -2.5 + i * 0.28, maxX: -2.5 + (i + 1) * 0.28, top, bottom: -1.2, region: 'back', style: 'wood',
+      })),
+      { minX: -1.1, maxX: 3.1, top: LOW_TOP, bottom: -1.2, region: 'back', style: 'floor' },
+    ],
+    bounds: { minX: -3.7, maxX: 2.9 },
+    portal: { x: HOUSE_DOOR, y: LOW_TOP, reach: 0.32, front: '送布口' },
+    portals: [
+      { x: ALLEY_DOOR, y: RACK_TOP, reach: 0.27, front: '中央維修架', needs: 'alleyDoor', shut: '門從裡面閂著，推不開。後巷的另一頭應該也有入口。' },
+    ],
+    zoom: 1.25,
+    room: { minX: -4.0, maxX: 3.2, height: 2.6 },
+    front: '曬布巷前面',
+    blocked: '在後巷裡碰不到布橋和機關。走到門邊按 S（或 ↓）回到前面。',
+    guide: '後巷在房子後面，兩頭各有一扇門：上面通中央架，下面通送布口。走到門邊按 S（或 ↓）出去。',
+  },
   spawn: { x: -5.4, y: 1.9 },
   // Revisit: the ramp down to the 送布口, the road 02 ↔ 04 (H01 §18.24).
   mendedAnchor: 'lower',
@@ -81,7 +130,7 @@ export const laundryLane: LevelData = {
     threadLower: '布改接到送布口的低扣眼，從中央架斜斜搭成一道坡。',
     win: '走出送布口。床單夾回高處，布橋墊鋪在護欄上，兩戶又能互送布了。',
   },
-  // Only talks (H01 §17.7, §18.40); the scenery draws them. Letters come in stage 2 (§18.39).
+  // Both only talk (H01 §17.7, §18.40). The neighbour is drawn by the scenery; the presser is greybox (§18.49).
   residents: [
     {
       id: 'lane-neighbor',
@@ -93,6 +142,18 @@ export const laundryLane: LevelData = {
         first: '風把布吹到誰家，誰就幫忙收著。巷子裡一直都是這樣。',
         thanks: '送布口讓床單擋住好一陣子了。等路通了，晾好的布就能送去廣場。',
         after: '巷子通了。晾好的布，今天就送到廣場去。',
+      },
+    },
+    {
+      id: 'lane-presser',
+      name: '熨布師傅',
+      at: { x: 0.75, y: LOW_TOP, z: -1.84 },
+      layer: 1,
+      reach: 0.5,
+      lines: {
+        first: '前面負責曬，後面負責熨。前巷走不通的時候，大家都從這裡繞。',
+        thanks: '樓梯上面那扇門從裡面閂著。拉開以後，兩頭就都能走了。',
+        after: '前巷通了，還是有人愛走這裡。剛熨好的布，走過去會暖一下。',
       },
     },
   ],
@@ -195,6 +256,44 @@ export const laundryLane: LevelData = {
       collect: 'lane-parcel',
       visual: 'curio',
       look: { shape: 'box', color: '#c9a46a', z: -0.6, appears: true },
+    },
+    {
+      // 屋頂 (H01 §18.49): the far end of the clothes line, past where the ladder comes up.
+      id: 'roofSock',
+      name: '晾衣繩上的小襪子',
+      label: '取下小襪子',
+      spot: { x: 5.45, y: ROOF[0][2], radius: 0.35 },
+      doneText: '一隻小襪子夾在最高的晾衣繩上，襪底補著一塊圓圓的黃布。它在這裡看得最遠：左邊是工坊的煙囪，右邊是廣場的旗子。',
+      optional: true,
+      curio: true,
+      collect: 'lane-roof-sock',
+      visual: 'curio',
+      look: { shape: 'sock', color: '#b8473a', z: -0.3, glintY: 0.62 },
+    },
+    {
+      // 屋頂的捷徑: lets the ladder down to the rack; from then on the roof works both ways.
+      id: 'roofLadder',
+      name: '捲起的梯子',
+      label: '放下梯子',
+      spot: { x: -3.75, y: ROOF[3][2], radius: 0.4 },
+      doneText: '繩梯嘩啦一聲放到中央架上。按 S（或 ↓）爬下去，以後從這裡就能直接上屋頂。',
+      optional: true,
+      mended: true,
+      visual: 'ladder',
+      art: { minX: -3.95, maxX: -3.55, top: ROOF[3][2], bottom: RACK_TOP, z: -0.34 },
+    },
+    {
+      // 後巷的捷徑: the bar is on the alley side, so the first way in is from the low path.
+      id: 'alleyDoor',
+      name: '後巷的門閂',
+      label: '拉開門閂',
+      layer: 1,
+      spot: { x: ALLEY_DOOR, y: RACK_TOP, radius: 0.35 },
+      doneText: '門閂拉開了，外面就是中央維修架。按 S（或 ↓）出去，以後兩頭都能走。',
+      optional: true,
+      mended: true,
+      visual: 'door',
+      art: { minX: ALLEY_DOOR - 0.27, maxX: ALLEY_DOOR + 0.27, top: RACK_TOP + 1.12, bottom: RACK_TOP, z: -1.3 },
     },
   ],
   decor: [

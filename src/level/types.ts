@@ -23,6 +23,7 @@ export type RegionTag =
   | 'pit'
   | 'high'
   | 'low'
+  | 'roof'
   // 百衲布廣場
   | 'station'
   | 'trench'
@@ -43,7 +44,7 @@ export interface Solid {
   top: number;
   bottom: number;
   region?: RegionTag;
-  style: 'bank' | 'floor' | 'platform' | 'wall' | 'wood' | 'water' | 'dye';
+  style: 'bank' | 'floor' | 'platform' | 'wall' | 'wood' | 'water' | 'dye' | 'roof';
 }
 
 /** A spot the player can operate with F (or that triggers on touch). */
@@ -177,6 +178,13 @@ export interface LevelData {
     /** Level 8: only there once this many body-line stages are done (residents put it up). */
     afterStage?: number;
   }[];
+  /**
+   * Two-way ladders (H01 §18.49): W/↑ (or F) at the foot climbs, S/↓ (or F) at the top comes down. Never by
+   * walking into them, so running past one on a deck doesn't take you up.
+   */
+  climbs?: Climb[];
+  /** The camera rises with the player on a high route: from `from` (feet y) to `to`, by `lift` in all. */
+  rise?: { from: number; to: number; lift: number };
   /**
    * 身線 (H01 §10): hook the red line from the spool on a handle (F), back off onto the foot pad,
    * E/Q move the linked mechanism one tooth, F at the check latches it, X winds the line back.
@@ -437,7 +445,7 @@ export interface Toggle {
    * `appears`: the find itself is not there until it can be taken (e.g. a parcel left later).
    */
   look?: {
-    shape: 'thimble' | 'box' | 'card' | 'button' | 'bead';
+    shape: 'thimble' | 'box' | 'card' | 'button' | 'bead' | 'sock';
     color: string;
     z: number;
     appears?: boolean;
@@ -470,9 +478,13 @@ export interface Toggle {
   optional?: boolean;
   /** Show a HUD badge with its state. */
   badge?: boolean;
+  /** A shortcut the main route doesn't need: in a level opened mended (revisit) it is already open. */
+  mended?: true;
   /** How the placeholder renders it. */
   visual:
     | 'sheet'
+    | 'door'
+    | 'ladder'
     | 'pad'
     | 'seat'
     | 'pickup'
@@ -513,6 +525,8 @@ export interface Resident {
   /** Where they stand (feet). With `follows: 'patcher'` the level's patcher position is used. */
   at: { x: number; y: number; z: number };
   follows?: 'patcher';
+  /** 1: lives in the back layer; can only be talked to there. */
+  layer?: 1;
   /** The level's own scenery draws them at `at` (district.ts, finale.ts): no body is built here. */
   inScene?: boolean;
   /** Where the player stands to talk, when it isn't in front of them (level 7's carrier hangs overhead). */
@@ -542,6 +556,31 @@ export interface Resident {
   change?: { kind: 'flag' | 'workbench'; x: number; y: number; z: number };
 }
 
+export interface Climb {
+  id: string;
+  name: string;
+  x: number;
+  /** Feet heights at the foot and at the top (both real floors at `x`). */
+  bottom: number;
+  top: number;
+  reach: number;
+  /** Only there once this toggle is done (a ladder let down from above). */
+  needs?: string;
+}
+
+/** A way between the play plane and the back layer; feet y and x are the same on both sides. */
+export interface Portal {
+  x: number;
+  y: number;
+  /** How far (x) from it W/S still work. */
+  reach: number;
+  /** What the front is called here (F target, step-out line). Default BackLayer.front. */
+  front?: string;
+  /** Shut until this toggle is done; `shut` says why. */
+  needs?: string;
+  shut?: string;
+}
+
 export interface BackLayer {
   name: string;
   /** Depth of the walkable strip (the actor's z while there). */
@@ -549,20 +588,27 @@ export interface BackLayer {
   solids: Solid[];
   bounds: { minX: number; maxX: number };
   /** Where you step in (front, feet y) and out (back); `reach` in x. */
-  portal: { x: number; y: number; reach: number };
+  portal: Portal;
+  /** More ways through, e.g. the other end of an alley (H01 §18.49). */
+  portals?: Portal[];
   /** Camera zoom while there (1 = unchanged). */
   zoom: number;
   /** Greybox room: x range and height of its walls (the view draws it). */
   room: { minX: number; maxX: number; height: number };
-  /** What the greybox is: 'room' (level 2's workroom, default) or 'lane' (level 4's boardwalk by the cart track). */
-  kind?: 'room' | 'lane';
+  /**
+   * What the greybox is: 'room' (level 2's workroom, default), 'lane' (level 4's boardwalk by the cart
+   * track) or 'alley' (level 3's lane behind the houses, open at both ends).
+   */
+  kind?: 'room' | 'lane' | 'alley';
+  /** The guide's text while there. Default: only optional things here, go back the way you came. */
+  guide?: string;
   /** What the front is called from the back (F target, step-out line). Default 工坊前面. */
   front?: string;
   /** Said when a front mechanism is tried from the back. Default BACK_BLOCKED (the workroom's). */
   blocked?: string;
   /**
-   * Codex's model under public/assets/models/ replacing the greybox (node `back_room`, or `back_lane` for
-   * a lane). Default shop_back.glb for a room; a lane keeps its greybox until one is set (H05 §13).
+   * Codex's model under public/assets/models/ replacing the greybox (node `back_room`, `back_lane` for
+   * a lane, `back_alley` for an alley). Default shop_back.glb for a room; the others keep their greybox until one is set (H05 §13, H01 §18.49).
    */
   model?: string;
 }

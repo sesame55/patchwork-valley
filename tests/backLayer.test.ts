@@ -122,8 +122,9 @@ describe('back layer: separate collision and interactions', () => {
 
 describe('back layer: the main line never needs it; reset, save and revisit', () => {
   it('nothing on the main line is in the back layer', () => {
+    // Finds, or a shortcut (level 3's alley door).
     for (const lv of LEVEL_ORDER)
-      for (const t of lv.toggles ?? []) if (t.layer) expect(t.optional && t.curio, `${lv.id} ${t.id}`).toBe(true);
+      for (const t of lv.toggles ?? []) if (t.layer) expect(t.optional && (t.curio || t.mended), `${lv.id} ${t.id}`).toBe(true);
   });
 
   it('R puts you back in front', () => {

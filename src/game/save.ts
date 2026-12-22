@@ -180,7 +180,7 @@ export function applyRepaired(g: Game): void {
   if (R?.post?.needs) needed.add(R.post.needs);
   for (const st of L.reelStages ?? []) if (st.needs) needed.add(st.needs);
   if (L.delivery) needed.add(L.delivery.receive);
-  for (const t of L.toggles ?? []) if (needed.has(t.id) || t.wins || t.handover) s.toggles[t.id] = true;
+  for (const t of L.toggles ?? []) if (needed.has(t.id) || t.wins || t.handover || t.mended) s.toggles[t.id] = true;
   for (const id in s.toggleAnim) s.toggleAnim[id] = s.toggles[id] ? 1 : 0;
   if (L.delivery) Object.assign(s, { cartStarted: true, cart: 1, basket: 1, delivered: true });
   s.unlocked = true;
