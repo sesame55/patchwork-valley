@@ -145,7 +145,9 @@ export class ResidentsView {
     this.root.name = 'residents';
     this.district = districtLife(this.root, level.id);
     for (const r of level.residents ?? []) {
-      const p: Placed = { r, change: r.change.kind === 'flag' ? buildFlag(r.id) : buildWorkbench(r.id), shown: 0 };
+      if (r.inScene) continue; // drawn by the level's own scenery
+      const c = r.change;
+      const p: Placed = { r, change: !c ? new THREE.Group() : c.kind === 'flag' ? buildFlag(r.id) : buildWorkbench(r.id), shown: 0 };
       if (r.follows !== 'patcher') {
         const kid = buildKid(r.id);
         p.body = kid.root;
@@ -153,7 +155,7 @@ export class ResidentsView {
         kid.root.position.set(r.at.x, r.at.y, r.at.z);
         this.root.add(kid.root);
       }
-      p.change.position.set(r.change.x, r.change.y, r.change.z);
+      if (c) p.change.position.set(c.x, c.y, c.z);
       p.change.visible = false;
       this.root.add(p.change);
       this.placed.push(p);

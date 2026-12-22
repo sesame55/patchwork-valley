@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Game, type Input } from '../src/game/game';
 import type { QuestState } from '../src/game/progress';
+import { applyRepaired } from '../src/game/save';
 import { residentStage, talkTo } from '../src/game/residents';
 import { LEVEL_ORDER } from '../src/level';
 import { oldSheetValley } from '../src/level/oldSheetValley';
@@ -146,6 +147,52 @@ describe('residents in play', () => {
       tick(b, 0.5);
       const strip = (g: Game) => JSON.stringify({ ...g.state, talk: null });
       expect(strip(b)).toBe(strip(a));
+    }
+  });
+});
+
+describe('residents of 03–07: talk only (H01 §18.40)', () => {
+  const talkers = LEVEL_ORDER.flatMap((L) => (L.residents ?? []).filter((r) => !r.quest).map((r) => ({ L, r })));
+  const spot = (r: (typeof talkers)[0]['r']) => r.from ?? { x: Math.min(r.at.x, 5.6), y: r.at.y };
+
+  it('one in each of 03 to 07', () => {
+    expect(talkers.map(({ L }) => LEVEL_ORDER.indexOf(L) + 1)).toEqual([3, 4, 5, 6, 7]);
+  });
+
+  it('greet once, then a line for before and one for after the win; the meeting is stored once', () => {
+    for (const { L, r } of talkers) {
+      const g = new Game(L);
+      const stored: string[] = [];
+      g.onQuest = (id, s) => stored.push(`${id} ${s}`);
+      standBy(g, spot(r).x, spot(r).y);
+      expect(talk(g, r.id), L.id).toBe(r.lines.first);
+      expect(talk(g, r.id)).toBe(r.lines.thanks);
+      g.state.won = true;
+      g.state.roaming = true;
+      g.finishedBefore = true;
+      expect(talk(g, r.id)).toBe(r.lines.after);
+      expect(stored).toEqual([`${r.id} met`]);
+    }
+  });
+
+  it('they are never first in line for F anywhere something else is in reach', () => {
+    for (const { L, r } of talkers) {
+      const g = new Game(L);
+      for (let x = spot(r).x - 1; x <= spot(r).x + 1; x += 0.05) {
+        Object.assign(g.state.player, { x, y: spot(r).y, grounded: true, onCloth: false });
+        const all = g.interactions();
+        if (all.some((i) => i.id !== 'resident')) expect(all[0].id, `${L.id} ${x}`).not.toBe('resident');
+      }
+    }
+  });
+
+  it('each can be reached on a revisit', () => {
+    for (const { L, r } of talkers) {
+      const g = new Game(L);
+      applyRepaired(g);
+      standBy(g, spot(r).x, spot(r).y);
+      expect(g.state.player.y, L.id).toBeCloseTo(spot(r).y, 2);
+      expect(g.interactions().some((i) => i.key === r.id), L.id).toBe(true);
     }
   });
 });

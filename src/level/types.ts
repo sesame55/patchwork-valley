@@ -513,27 +513,33 @@ export interface Resident {
   /** Where they stand (feet). With `follows: 'patcher'` the level's patcher position is used. */
   at: { x: number; y: number; z: number };
   follows?: 'patcher';
+  /** The level's own scenery draws them at `at` (district.ts, finale.ts): no body is built here. */
+  inScene?: boolean;
+  /** Where the player stands to talk, when it isn't in front of them (level 7's carrier hangs overhead). */
+  from?: { x: number; y: number };
+  /** Foot of their speech bubble, when it isn't over their head. */
+  bubble?: { x: number; y: number };
   /** How close (x) the player must stand on the same floor to talk. */
   reach: number;
-  /** The errand: bring news of a find (an exploration item id); the item is kept. */
+  /** The errand: bring news of a find (an exploration item id); the item is kept. Without one they only talk. */
   quest?: { wants: string; itemName: string };
   lines: {
     /** First meeting: who they are and what they look for. */
     first: string;
     /** Errand under way, item not found yet. */
-    waiting: string;
+    waiting?: string;
     /** Item found after the errand was given: errand done. */
-    done: string;
+    done?: string;
     /** Item already found at the first meeting: errand done at once. */
-    already: string;
-    /** Errand done, level not finished yet (talking again). */
+    already?: string;
+    /** Errand done (or no errand, talking again), level not finished yet. */
     thanks: string;
-    /** Errand done and the level finished. */
+    /** The same once the level is finished. */
     after: string;
   };
   /** After the errand: they walk here (x) and the change in `change` shows (H01 §18.11). */
   doneMoveTo?: number;
-  change: { kind: 'flag' | 'workbench'; x: number; y: number; z: number };
+  change?: { kind: 'flag' | 'workbench'; x: number; y: number; z: number };
 }
 
 export interface BackLayer {

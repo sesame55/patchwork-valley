@@ -114,6 +114,21 @@ export const bellowsDyehouse: LevelData = {
     baffle: { x: -4.3, y: LOW },
     stamp: { x: 1.67, y: 1.55 },
   },
+  // Only talks (H01 §17.7, §18.40); the scenery draws them. Letters come in stage 2 (§18.39).
+  residents: [
+    {
+      id: 'dye-artisan',
+      name: '染匠',
+      at: { x: 5.84, y: TOP, z: -0.5 },
+      inScene: true,
+      reach: 0.8,
+      lines: {
+        first: '靛藍要泡七次。泡到第七次，布角那扇窗還在，才算染好。',
+        thanks: '兩層布黏在一起，風箱鼓起來才分得開。擋板的拉桿就在我旁邊。',
+        after: '布籃送下去了。我這雙手啊，藍的，早就洗不掉了。',
+      },
+    },
+  ],
   // 線團鼠 (H01 §15.5, piece 6): hiding behind the bellows (it runs once the player reaches the handle),
   // dashes over to the right high platform, then jumps into the indigo vat when followed across.
   // Trigger 0.8 keeps the spawn (0.95 away) from setting it off.

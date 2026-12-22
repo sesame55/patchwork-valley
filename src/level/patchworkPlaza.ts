@@ -114,6 +114,23 @@ export const patchworkPlaza: LevelData = {
     threadLower: '布改接到右下的低扣眼，越過溝槽斜斜搭成一道坡。',
     win: '領收布籃。小車把補丁送到了，四段路接成一條每天都能走的補運線。',
   },
+  // Only talks (H01 §17.7, §18.40); the scenery draws them. Letters come in stage 2 (§18.39).
+  residents: [
+    {
+      id: 'plaza-tailor',
+      name: '老裁縫',
+      at: { x: 5.98, y: UPPER_TOP, z: -0.77 },
+      inScene: true,
+      // Short of the door beside them (plaza-east, 5.7…), so F there is only the door.
+      from: { x: 5.3, y: UPPER_TOP },
+      reach: 0.38,
+      lines: {
+        first: '你師傅每天傍晚都從這裡經過，往河邊走。那天也是。',
+        thanks: '小車好久沒來了。只要收件台亮起燈，我這裡就看得見。',
+        after: '布籃送到了，我這把剪刀又有事做了。從這扇門往下走就是河階，渡口在下面。',
+      },
+    },
+  ],
   // 線團鼠 (H01 §15.5, piece 4): peeks out by the station sign, runs down the stairs, then jumps the
   // trench into the yard toward the river sound. Its last spot is clear of the board and the ticket.
   // Befriend it before receiving the basket (or stay to look around after the win).

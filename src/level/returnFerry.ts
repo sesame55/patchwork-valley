@@ -61,6 +61,21 @@ export const returnFerry: LevelData = {
     bellFar: { x: 2.05, y: BANK, radius: 0.28 },
     basketAt: { x: -2.3, y: BANK },
   },
+  // Only talks (H01 §17.7, §18.40); the scenery draws them. Letters come in stage 2 (§18.39).
+  residents: [
+    {
+      id: 'ferry-receiver',
+      name: '渡口收件員',
+      at: { x: 3.94, y: BANK, z: -0.42 },
+      inScene: true,
+      reach: 0.6,
+      lines: {
+        first: '布籃到了，就知道上游平安。這張桌子空了好久。',
+        thanks: '筏要靠穩才搬得動籃子。慢慢來，河不會跑。',
+        after: '籃子我收好了。要過河就搖鈴，筏會自己過來。',
+      },
+    },
+  ],
   // 線團鼠 (H01 §15.5, piece 5): shivering at the far end of the left bank (it runs once the player
   // steps onto the pad), drops onto the catch cloth in the river, then rides the current over to the
   // dyehouse door. Befriend it before handing the basket over (or stay to look around after the win).

@@ -81,6 +81,21 @@ export const laundryLane: LevelData = {
     threadLower: '布改接到送布口的低扣眼，從中央架斜斜搭成一道坡。',
     win: '走出送布口。床單夾回高處，布橋墊鋪在護欄上，兩戶又能互送布了。',
   },
+  // Only talks (H01 §17.7, §18.40); the scenery draws them. Letters come in stage 2 (§18.39).
+  residents: [
+    {
+      id: 'lane-neighbor',
+      name: '曬布鄰居',
+      at: { x: 3.87, y: LOW_TOP, z: -0.31 },
+      inScene: true,
+      reach: 0.5,
+      lines: {
+        first: '風把布吹到誰家，誰就幫忙收著。巷子裡一直都是這樣。',
+        thanks: '送布口讓床單擋住好一陣子了。等路通了，晾好的布就能送去廣場。',
+        after: '巷子通了。晾好的布，今天就送到廣場去。',
+      },
+    },
+  ],
   // 線團鼠 (H01 §15.5, piece 3): waits on the rack, slips down the stairs into the pit, then a gust
   // blows it up onto the high drying deck (left of the sheet clip, right of the upper eyelet).
   critter: {

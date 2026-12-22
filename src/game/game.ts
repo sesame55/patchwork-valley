@@ -252,6 +252,7 @@ export class Game {
 
   /** Where a resident stands now (the patcher walks to the rack once latched; errands move some). */
   residentX(r: Resident): number {
+    if (r.from) return r.from.x;
     if (this.quests[r.id] === 'done' && r.doneMoveTo !== undefined) return r.doneMoveTo;
     const P = this.level.patcher;
     if (r.follows === 'patcher' && P) return this.patcherAfter && P.after?.moveTo !== undefined ? P.after.moveTo : P.at.x;
@@ -672,9 +673,10 @@ export class Game {
     for (const extra of this.extraInteractions) out.push(...extra());
     for (const r of L.residents ?? []) {
       const x = this.residentX(r);
-      if (!p.grounded || Math.abs(p.y - r.at.y) > 0.15 || Math.abs(p.x - x) > r.reach) continue;
+      const y = r.from?.y ?? r.at.y;
+      if (!p.grounded || Math.abs(p.y - y) > 0.15 || Math.abs(p.x - x) > r.reach) continue;
       out.push({
-        id: 'resident', kind: 'resident', key: r.id, name: r.name, at: { x, y: r.at.y },
+        id: 'resident', kind: 'resident', key: r.id, name: r.name, at: { x, y },
         label: talkLabel(r, this.residentStage(r)), ready: true, reason: '', distance: Math.abs(p.x - x),
       });
     }

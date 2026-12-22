@@ -32,9 +32,9 @@ export function talkTo(
     case 'new':
       return { line: r.lines.first, quest: 'met' };
     case 'waiting':
-      return { line: r.lines.waiting };
+      return { line: r.lines.waiting ?? r.lines.first };
     case 'ready':
-      return { line: quest === 'met' ? r.lines.done : r.lines.already, quest: 'done' };
+      return { line: (quest === 'met' ? r.lines.done : r.lines.already) ?? r.lines.thanks, quest: 'done' };
     case 'done':
       return { line: r.lines.thanks };
     case 'after':

@@ -127,6 +127,25 @@ export const invertedPost: LevelData = {
       practiceUp: '練習郵包只走上層。到下層解開分揀盤，站上左邊腳墊拉到底，再扣住。',
     },
   },
+  // Only talks (H01 §17.7, §18.40); the scenery draws them. Letters come in stage 2 (§18.39).
+  residents: [
+    {
+      id: 'post-carrier',
+      name: '倒掛郵差',
+      at: { x: 0.23, y: 3.97, z: -0.68 },
+      inScene: true,
+      // They hang over the drop; the mailbag ladder's head on the left bank is where you can hear them.
+      from: { x: -2.5, y: TOP },
+      // Under their (upside-down) head, over the sorting disc.
+      bubble: { x: 0.3, y: 1.5 },
+      reach: 0.35,
+      lines: {
+        first: '別怕，倒過來的是我，不是你。郵局就掛在工坊的地板底下，待久就習慣了。',
+        thanks: '信會自己找路，籃子不行。分揀盤轉對了邊，它才知道往哪走。',
+        after: '歪窗那邊的路通了。積了好久的信，我得一封一封理出來。',
+      },
+    },
+  ],
   // 線團鼠 (H01 §15.5, piece 7): peeking over the left bank's edge above the mailbag pile, it slides
   // down the mailbags to the lower floor, then runs under the right platform toward the crooked-window
   // door. The exit (not an F) wins here, so it can be befriended any time before walking out.

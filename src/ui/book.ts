@@ -141,7 +141,7 @@ export class Book {
     addFilter(`線團鼠 ${yarnPieces(found).length}/${YARN_PARTS}`, this.yarnStory(found));
     const people = LEVEL_ORDER.flatMap((L) => (L.residents ?? []).map((r) => ({ r, L })));
     if (people.length) {
-      const done = people.filter(({ r }) => progress.quests[r.id] === 'done').length;
+      const done = people.filter(({ r }) => progress.quests[r.id] === (r.quest ? 'done' : 'met')).length;
       addFilter(`居民 ${done}/${people.length}`, this.residentsPage(people, progress.quests, found));
     }
     this.root.replaceChildren(card);
@@ -229,7 +229,7 @@ export class Book {
     t.textContent = '居民與委託';
     const note = document.createElement('p');
     note.className = 'book-note';
-    note.textContent = '路上遇到的人。委託都是可選的：找到東西後回去說一聲，東西仍然留在你身上。';
+    note.textContent = '路上遇到的人。聊天和委託都是可選的：幫忙找到東西後回去說一聲，東西仍然留在你身上。';
     const grid = document.createElement('div');
     grid.className = 'book-grid';
     for (const { r, L } of people) {
@@ -241,13 +241,15 @@ export class Book {
       const item = r.quest?.itemName ?? '';
       status.textContent = !q
         ? `到${L.name}走走，會遇到住在那裡的人。`
+        : !r.quest
+          ? `「${r.lines.first}」`
         : q === 'done'
           ? `✓ 委託完成：${item}。「${r.lines.thanks}」`
-          : r.quest && found.has(r.quest.wants)
+          : found.has(r.quest.wants)
             ? `委託：${item}。已經找到了，回去告訴${r.name}。`
-            : `委託：找${item}。「${r.lines.waiting}」`;
+            : `委託：找${item}。「${r.lines.waiting ?? r.lines.first}」`;
       cell.append(status);
-      cell.classList.toggle('done', q === 'done');
+      cell.classList.toggle('done', q === (r.quest ? 'done' : 'met'));
       grid.append(cell);
     }
     sec.append(t, note, grid);

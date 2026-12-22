@@ -380,9 +380,11 @@ export class Hud {
     // A resident just talked to (H01 §18.11): their line, for TALK_SECONDS or until you walk away.
     const talk = g.state.talk;
     const talkAt = talk && this.view.residentPosition(talk.id);
-    if (talk && talkAt && g.state.uiTime - talk.at < TALK_SECONDS && Math.abs(p.x - talkAt.x) < 2.2) {
-      el.dataset.who = g.level.residents?.find((r) => r.id === talk.id)?.name ?? '';
-      this.showSpeech(el, talk.line, talkAt, actor, hint);
+    const who = talk && g.level.residents?.find((r) => r.id === talk.id);
+    if (talk && talkAt && g.state.uiTime - talk.at < TALK_SECONDS && Math.abs(p.x - (who?.from ?? talkAt).x) < 2.2) {
+      el.dataset.who = who?.name ?? '';
+      const b = who?.bubble;
+      this.showSpeech(el, talk.line, b ? { x: b.x, y: b.y - 1.15, z: 0 } : talkAt, actor, hint);
       return;
     }
     const at = this.view.patcherPosition();

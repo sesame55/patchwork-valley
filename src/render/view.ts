@@ -1587,6 +1587,7 @@ export class GameView {
   residentPosition(id: string): { x: number; y: number; z: number } | null {
     const r = this.level.residents?.find((x) => x.id === id);
     if (!r) return null;
+    if (r.inScene) return r.at;
     return r.follows === 'patcher' ? this.patcherPosition() : this.residents.position(id);
   }
 
