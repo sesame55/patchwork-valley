@@ -256,6 +256,23 @@ export function arrivalDoor(levelId: string, fromDoor: string | null, finished: 
   return here;
 }
 
+/** How far off a door the next station starts loading (render/ahead.ts): about two seconds' walk. */
+export const AHEAD_REACH = 5;
+
+/**
+ * The door the actor is walking towards, close enough to get its station ready (H01 §18.44), or
+ * undefined. Standing still, walking away or a road not mended yet never counts.
+ */
+export function doorAhead(g: Game, finished: ReadonlySet<string>): DoorDef | undefined {
+  const p = g.state.player;
+  if (Math.abs(p.vx) < 0.2) return undefined;
+  return doorsOf(g.level.id).find((d) => {
+    if (d.dir !== Math.sign(p.vx) || !finished.has(d.opensWhen) || (d.afterWin && !g.state.won)) return false;
+    const off = d.dir === 1 ? d.zone.minX - p.x : p.x - d.zone.maxX;
+    return off > -1 && off < AHEAD_REACH;
+  });
+}
+
 /** Stand at the arrival point of a door (safe ground, facing into the level). */
 export function placeAtDoor(g: Game, door: DoorDef): void {
   const p = g.state.player;

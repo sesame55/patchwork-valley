@@ -4,12 +4,13 @@ import { Game } from './game/game';
 import { TENSION_STEP } from './game/game';
 import { exploreItems, loadProgress, record, saveCheckpoint, setLastLevel, setLastViewed, setQuest, storageAvailable } from './game/progress';
 import { applyRepaired, capture, restore } from './game/save';
-import { DoorSense, arrivalDoor, placeAtDoor, type DoorDef } from './game/doors';
+import { DoorSense, arrivalDoor, doorAhead, placeAtDoor, type DoorDef } from './game/doors';
 import { interactionKey } from './game/game';
 import { missingHint } from './game/guide';
 import { Book } from './ui/book';
 import { CityMap, ICONS } from './ui/city';
 import { LEVELS, LEVEL_ORDER, levelFromUrl, levelUrl, nextLevel } from './level';
+import { fetchAhead } from './render/ahead';
 import { loadAssets } from './render/assets';
 import { QualityGuard, qualityMode } from './render/quality';
 import { extraModels } from './render/extras';
@@ -608,6 +609,10 @@ async function start() {
     perf.frame(real * 1000, now);
     canvas.dataset.frames = String(++frames);
     // The first frame compiles the shaders: lift the cloth after it.
+    // Get the next station ready: at a first clear the one the win card leads to, later the one walked to.
+    const { won, roaming } = game.state;
+    const ahead = won && !roaming ? (next ?? LEVEL_ORDER[0]).id : doorAhead(game, finishedForDoors())?.to.level;
+    if (ahead) void fetchAhead(ahead);
     if (frames === 1) loading.settle();
     if (frames === 2) loading.done();
     requestAnimationFrame(frame);

@@ -37,6 +37,17 @@ export interface LoadedAssets {
 
 const BASE = `${import.meta.env.BASE_URL}assets/`;
 
+/** The files of one level named in the manifest (also what ahead.ts fetches early). */
+export function levelPaths(manifest: AssetManifest, levelId: string, levelOneScene: boolean) {
+  const level = manifest.levels?.[levelId];
+  return {
+    character: manifest.character,
+    scene: levelOneScene ? manifest.scene : (level?.static ?? null),
+    props: level?.props ?? null,
+    companion: manifest.companion ?? null,
+  };
+}
+
 /**
  * Load the shared character and cloth texture, plus the scene (and props) of one level, and the
  * shared 線團鼠 when the level has one (`wantsCompanion`) that its props don't carry.
@@ -61,13 +72,7 @@ export async function loadAssets(levelId: string, levelOneScene: boolean, wantsC
   } catch {
     return result;
   }
-  const level = manifest.levels?.[levelId];
-  const paths = {
-    character: manifest.character,
-    scene: levelOneScene ? manifest.scene : (level?.static ?? null),
-    props: level?.props ?? null,
-    companion: manifest.companion ?? null,
-  };
+  const paths = levelPaths(manifest, levelId, levelOneScene);
   const tryGLB = async (slot: 'character' | 'scene' | 'props' | 'companion') => {
     const path = paths[slot];
     if (!path) return;
