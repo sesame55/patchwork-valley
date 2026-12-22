@@ -11,10 +11,66 @@ const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Fetched ahead once level 4 is won, so the film is ready when the basket is followed.
 export const warmRiver = () => (reduced() ? undefined : loadModel('models/river_fold.glb'));
 
+/** Length of the full film, and when the cloth starts to cover it (H01 §18.35). */
+export const FILM = 6.6;
+const COVER = 6.1;
+/** Walking: a beat to watch the basket go first, quicker over the edge, slowing onto the dock. */
+const START = .35, STOP = 5.55, FROM = -.178, TO = 1.246;
+
+/** Where the walker is along the path: 0–1 on the steps, below 0 on the landing, above 1 on the dock. */
+export function walked(t:number) {
+  const x = T.MathUtils.clamp((t-START)/(STOP-START),0,1);
+  const r = .14;
+  const even = (x<r ? x*x/(2*r) : x>1-r ? 1-r-(1-x)**2/(2*r) : x-r/2)/(1-r);
+  return FROM+(TO-FROM)*(.7*even+.3*smooth(0,1,x));
+}
+/** The basket leads, pulls ahead near the end and waits on the dock beside the walker. */
+export const basketAt = (t:number) => T.MathUtils.clamp(walked(t)+.132+.12*smooth(3.5,4.9,t),0,1.35);
+/** Going over the quilt's edge: 0, up to 1 halfway round, back to 0. */
+export const turning = (t:number) => smooth(1.9,2.9,t)*(1-smooth(3.05,4.2,t));
+
+const track = (u:number, r:number) => {
+  const a = Math.PI*T.MathUtils.clamp(u,0,1);
+  return new T.Vector3(r*Math.sin(a)+Math.min(u,1-u,0)*6.91,3.2*(1-T.MathUtils.clamp(u,0,1)),r*Math.cos(a));
+};
+
+/** A dome shaded from the horizon up, and stitched stars that come out on the lining side. */
+function makeSky(horizon: T.Color, top: T.Color) {
+  const dome = new T.Mesh(new T.SphereGeometry(40,32,16),new T.ShaderMaterial({
+    side:T.BackSide,depthWrite:false,
+    uniforms:{horizon:{value:horizon},top:{value:top}},
+    vertexShader:'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:'uniform vec3 horizon;uniform vec3 top;varying vec3 p;void main(){gl_FragColor=vec4(mix(horizon,top,smoothstep(0.,.62,normalize(p).y)),1.);\n#include <colorspace_fragment>\n}',
+  }));
+  dome.renderOrder=-2;
+  const count=260;
+  const stars = new T.InstancedMesh(new T.PlaneGeometry(.5,.07),new T.MeshBasicMaterial({
+    color:0xffe3a8,transparent:true,fog:false,depthWrite:false,
+  }),count*2);
+  const at = new T.Object3D();
+  for(let i=0;i<count;i++){
+    // Evenly scattered without a random seed; some below eye level, since the camera looks down past the water's edge.
+    const around=Math.PI*2*((i*.7548777)%1), up=-.4+1.1*((i*.5698403)%1);
+    const size=.6+.7*((i*.618034)%1);
+    at.position.set(Math.cos(up)*Math.cos(around),Math.sin(up),Math.cos(up)*Math.sin(around)).multiplyScalar(34);
+    for(const k of [0,1]){
+      at.lookAt(0,0,0);
+      at.rotateZ(i+k*Math.PI/2);
+      at.scale.setScalar(size);
+      at.updateMatrix();
+      stars.setMatrixAt(i*2+k,at.matrix);
+    }
+  }
+  stars.renderOrder=-1;
+  stars.frustumCulled=false;
+  return {dome,stars};
+}
+
 // The landing, twenty treads and dock share one continuous path around the quilt edge.
 export function riverScene(model: GLTF, hero: GLTF, canvas: HTMLCanvasElement) {
   const scene = new T.Scene();
   const renderer = new T.WebGLRenderer({canvas, antialias:true});
+  renderer.shadowMap.enabled=true;
   const camera = new T.PerspectiveCamera(39,16/9,.1,60);
   const world = model.scene;
   const parcel = world.getObjectByName('parcel')!;
@@ -23,34 +79,49 @@ export function riverScene(model: GLTF, hero: GLTF, canvas: HTMLCanvasElement) {
   const actor = new T.Group();
   const worker = hero.scene.clone();
   actor.add(worker);
+  for(const o of [world,actor]) o.traverse(m=>{m.castShadow=m.receiveShadow=true});
+  water.traverse(m=>{m.castShadow=false});
   const mixer = new T.AnimationMixer(worker);
-  const walk = hero.animations.find(a=>a.name==='walk');
-  if (walk) mixer.clipAction(walk).play();
+  const clip = (name:string) => {
+    const found=hero.animations.find(a=>a.name===name);
+    return found && mixer.clipAction(found).play();
+  };
+  const walk=clip('walk'), idle=clip('idle');
   const shadow = new T.Mesh(new T.CircleGeometry(.23,24),new T.MeshBasicMaterial({
-    color:0x371b19,transparent:true,opacity:.32,depthWrite:false,
+    color:0x371b19,transparent:true,opacity:.2,depthWrite:false,
   }));
   shadow.rotation.x=-Math.PI/2;
   scene.add(world,actor,shadow);
   const key = new T.DirectionalLight(0xffe6c5,2.1);
+  key.castShadow=true;
+  key.shadow.mapSize.set(2048,2048);
+  Object.assign(key.shadow.camera,{left:-6.5,right:6.5,top:6.5,bottom:-6.5,near:1,far:24});
+  key.shadow.normalBias=.03;
+  key.shadow.bias=-.0004;
   const sky = new T.HemisphereLight(0xfff0da,0x927996,1.68);
-  const glow = new T.PointLight(0xffbf62,2.2,3);
-  scene.add(key,sky,glow);
-  const sunset = new T.Color(0x995340), night = new T.Color(0x132640);
-  const color = new T.Color();
-  scene.background=color;
-  scene.fog = new T.Fog(color,7,15);
-  const track = (u:number, r:number) => {
-    const a = Math.PI*T.MathUtils.clamp(u,0,1);
-    return new T.Vector3(r*Math.sin(a)+Math.min(u,1-u,0)*6.91,3.2*(1-T.MathUtils.clamp(u,0,1)),r*Math.cos(a));
-  };
+  const glow = new T.PointLight(0xffbf62,2.2,3.4);
+  // The lanterns along the eaves of the lining wall.
+  const eaves = [-.9,-2.7].map(x=>{
+    const l=new T.PointLight(0xffb257,0,4.2);
+    l.position.set(x,1.75,-2.35);
+    return l;
+  });
+  scene.add(key,sky,glow,...eaves);
+  const sunset = [new T.Color(0xcb7d57),new T.Color(0x7d3f4a)], night = [new T.Color(0x1c3d57),new T.Color(0x0c1830)];
+  const sun = new T.Color(0xffe6c5), moon = new T.Color(0xa9c4ff);
+  const horizon = new T.Color(), top = new T.Color();
+  const {dome,stars} = makeSky(horizon,top);
+  scene.add(dome,stars);
+  scene.fog = new T.Fog(horizon,6.5,13.5);
   const render = (t:number) => {
     const width=canvas.clientWidth, height=canvas.clientHeight;
     const ratio=Math.min(devicePixelRatio,1600/width,1000/height);
     if(canvas.width!==Math.floor(width*ratio)||canvas.height!==Math.floor(height*ratio)){
       renderer.setSize(width*ratio,height*ratio,false);
-      camera.aspect=width/height; camera.updateProjectionMatrix();
+      camera.aspect=width/height;
     }
-    const u = T.MathUtils.clamp((t-.72)/4.03,-.178,1.246);
+    const over=turning(t), dark=smooth(2.2,3.8,t);
+    const u = walked(t);
     const a = Math.PI*T.MathUtils.clamp(u,0,1);
     const foot=track(u,2.2);
     const onSteps=u>0&&u<1;
@@ -58,47 +129,74 @@ export function riverScene(model: GLTF, hero: GLTF, canvas: HTMLCanvasElement) {
     const base=onSteps?3.2-.16*Math.ceil(step):foot.y;
     if(onSteps) foot.y=3.2-.16*(Math.floor(step)+smooth(.06,.76,step%1));
     actor.position.copy(foot);
-    actor.rotation.y=Math.PI/2+a-.64*smooth(5.35,5.95,t);
+    // On the dock: turn to the raft and the basket waiting beside it.
+    actor.rotation.y=Math.PI/2+a-1.05*smooth(5.2,5.8,t);
     shadow.position.set(foot.x,base+.012,foot.z);
-    mixer.setTime(Math.min(t,5.73)*1.32);
-    const v=T.MathUtils.clamp(u+.132,0,1);
-    parcel.position.copy(track(v,1.398));
-    parcel.position.y+=.74-.64*smooth(4.36,5.53,t);
-    parcel.rotation.y=v*Math.PI;
-    parcel.rotation.z=.052*Math.sin(t*6);
-    glow.position.copy(parcel.position); glow.position.y+=.5;
+    const moving=smooth(START,START+.25,t)*(1-smooth(STOP-.25,STOP,t));
+    // The stride follows the ground covered, so the feet keep up when the pace changes.
+    if(walk){walk.time=(5.32*(u-FROM))%walk.getClip().duration;walk.setEffectiveWeight(idle?moving:1)}
+    if(idle){idle.time=t%idle.getClip().duration;idle.setEffectiveWeight(1-moving)}
+    mixer.update(0);
+
+    // The basket rides the rail, hops off over the rope at the last step and slides along the dock.
+    const v=basketAt(t);
+    const hop=T.MathUtils.clamp((v-.88)/.17,0,1);
+    parcel.position.copy(track(v,1.398+.95*smooth(0,1,hop)));
+    parcel.position.y+=.74-.72*hop*hop+.9*hop*(1-hop);
+    parcel.rotation.y=Math.min(v,1)*Math.PI;
+    parcel.rotation.z=.052*Math.sin(t*6)*(1-hop);
+    glow.position.copy(parcel.position); glow.position.y+=.75;
+    glow.intensity=2.2-.5*dark;
+    for(const l of eaves) l.intensity=2*dark;
     raft.position.y=-.219+.037*Math.sin(t*3.3);
     raft.rotation.x=.038*Math.cos(t*2.5);
     water.position.y=.014*Math.sin(t*4);
-    const look=track(u,1.91);
+
+    // The camera holds back on the front, swings over the edge with a tilt, and settles on the lining.
+    const seen=walked(t-.16);
+    const look=track(seen,1.91);
     look.y+=.49;
-    const yaw=Math.PI*smooth(-.13,1.11,u);
-    const dist=(4.3+1.15*Math.sin(Math.PI*t/6)+1.24*smooth(4.65,6,t))*Math.max(1,1.45/camera.aspect);
-    camera.position.copy(look).add(new T.Vector3(Math.sin(yaw)*dist,1.56+1.08*smooth(4.4,6,t),Math.cos(yaw)*dist));
+    const yaw=Math.PI*smooth(.1,.92,u);
+    const dist=(4.3+.9*Math.sin(Math.PI*Math.min(1,t/6))+1.24*smooth(4.7,6.2,t))*Math.max(1,1.45/camera.aspect);
+    camera.position.copy(look).add(new T.Vector3(Math.sin(yaw)*dist,1.56+.5*over+1.08*smooth(4.4,6.2,t),Math.cos(yaw)*dist));
     camera.lookAt(look);
-    key.position.set(3+Math.sin(yaw)*4,7,Math.cos(yaw)*4);
-    color.copy(sunset).lerp(night,smooth(.8,4.6,t));
-    scene.fog!.color.copy(color);
-    key.intensity=2.1-.88*smooth(1,5,t);
+    camera.rotateZ(.3*over);
+    camera.fov=39+7*over;
+    camera.updateProjectionMatrix();
+    key.position.set(4+Math.sin(yaw)*6,10,Math.cos(yaw)*6);
+    key.color.copy(sun).lerp(moon,dark);
+    key.intensity=2.3-1.2*dark;
+    sky.intensity=1.5-.35*dark;
+    horizon.copy(sunset[0]).lerp(night[0],dark);
+    top.copy(sunset[1]).lerp(night[1],dark);
+    stars.material.opacity=smooth(.4,1,dark);
+    scene.fog!.color.copy(horizon);
     renderer.render(scene,camera);
   };
-  return {render,dispose(){renderer.dispose();shadow.geometry.dispose();shadow.material.dispose()}};
+  return {render,dispose(){
+    for(const m of [shadow,dome,stars]){m.geometry.dispose();(m.material as T.Material).dispose()}
+    stars.dispose();
+    key.dispose();
+    renderer.dispose();
+  }};
 }
 
 export function riverTrip(hero: GLTF|null, short: boolean, go:()=>void) {
   if (!hero || reduced()) {go();return}
   let done=false, frame=0, timer=0;
-  let film: ReturnType<typeof riverScene>|undefined;
   const root=document.createElement('div');
   root.className='river-trip';
   root.setAttribute('role','dialog');
   root.setAttribute('aria-label','跟著布籃走到回線渡口');
   const canvas=document.createElement('canvas');
+  // The loading screen's cloth: it covers the end and stays until the next page takes over.
+  const cloth=document.createElement('div');
+  cloth.className='river-cloth';
   const label=document.createElement('p');
   const skip=document.createElement('button');
   skip.textContent='略過  Esc';
   label.textContent='沿著布邊，往回線渡口';
-  root.append(canvas,label,skip);
+  root.append(canvas,cloth,label,skip);
   document.body.append(root);
   function finish(){
     if(done)return;
@@ -106,8 +204,8 @@ export function riverTrip(hero: GLTF|null, short: boolean, go:()=>void) {
     clearTimeout(timer);
     cancelAnimationFrame(frame);
     window.removeEventListener('keydown',key,true);
-    root.remove();
-    film?.dispose();
+    // Left up on purpose: the station we came from must not flash before the page changes.
+    root.classList.add('covered');
     go();
   }
   function key(e:KeyboardEvent){
@@ -120,23 +218,25 @@ export function riverTrip(hero: GLTF|null, short: boolean, go:()=>void) {
   const opened=performance.now();
   root.addEventListener('click',()=>{if(performance.now()-opened>400)finish()});
   skip.focus();
+  if(short)root.classList.add('short');
   timer=window.setTimeout(finish,short?800:3500);
-  if(short){root.classList.add('short');return}
+  if(short)return;
   warmRiver()?.then(model=>{
     if(done)return;
     if(!model){finish();return}
     clearTimeout(timer);
-    film=riverScene(model,hero,canvas);
+    const film=riverScene(model,hero,canvas);
     film.render(0);
     const start=performance.now();
     const tick=(now:number)=>{
       if(done)return;
       const t=(now-start)/1000;
-      if(t>=6){finish();return}
+      if(t>=FILM){finish();return}
       try{
-        film!.render(t);
-        canvas.style.opacity=String(smooth(0,.24,t)*(1-smooth(5.73,6,t)));
-        label.textContent=t<1.5?'百衲布廣場　·　收件台':t<4.54?'沿著布邊，走到被單的另一面':'襯裡　·　回線渡口';
+        film.render(t);
+        canvas.style.opacity=String(smooth(0,.35,t));
+        cloth.style.opacity=String(smooth(COVER,FILM-.1,t));
+        label.textContent=t<1.7?'百衲布廣場　·　收件台':t<4.4?'翻過布邊，走到被單的另一面':'襯裡　·　回線渡口';
         frame=requestAnimationFrame(tick);
       }catch{finish()}
     };

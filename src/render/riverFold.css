@@ -1,6 +1,8 @@
-.river-trip {position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:#132633;color:#ffeaca;cursor:pointer;isolation:isolate}
+.river-trip {position:fixed;inset:0;z-index:1000;display:grid;place-items:center;color:#ffeaca;cursor:pointer;isolation:isolate}
 .river-trip canvas {position:absolute;width:100%;height:100%;opacity:0;z-index:-1}
 .river-trip button {position:absolute;top:4%;right:3%;background:#142c38db;color:#ffefcb;border:1px solid #dcb583;border-radius:26px;padding:10px 22px}
 .river-trip p {position:absolute;bottom:6%;background:#132834ed;padding:12px 28px;border:1px dashed #e1b979;border-radius:24px;font-size:18px;letter-spacing:.12em}
-.river-trip.short {background:repeating-linear-gradient(90deg,#172936 0 12px,#1a3240 12px 15px)}
-.river-trip.short p{position:static}
+/* The door veil's cloth (style.css), so the film ends on what the loading screen shows. */
+.river-cloth {position:absolute;inset:0;opacity:0}
+.river-trip.covered .river-cloth,.river-trip.short .river-cloth {opacity:1!important}
+.river-trip.covered :is(p,button) {visibility:hidden}
