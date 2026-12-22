@@ -1,5 +1,7 @@
 import { cityFaces } from './cityFaces';
 import { allStationsDone, exploreItems, loadProgress } from '../game/progress';
+import { CARRIER, basketWaiting, heldLetters } from '../game/letters';
+import { routeTo, type Route } from '../game/route';
 import { cityLights, stationLights } from '../game/lights';
 import { drawLights } from './cityLights';
 import { LEVEL_ORDER, levelUrl } from '../level';
@@ -52,6 +54,10 @@ const ICON_HERE = 88;
 const TRAVEL_MS = 1500;
 const TRAVEL_HOLD_MS = 250;
 
+/** A walk picked on the map (H01 §18.45): so long per stretch, never longer than WALK_MAX. */
+const walkMs = (steps: number) => Math.min(1400, 400 + 170 * steps);
+const WALK_HOLD_MS = 180;
+
 const SVG = 'http://www.w3.org/2000/svg';
 const svg = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) => {
   const el = document.createElementNS(SVG, tag);
@@ -89,6 +95,13 @@ export class CityMap {
   /** Travel transition: index of the segment being stitched, or −1. */
   private disposeFaces?: () => void;
   private travelling = -1;
+  /** A walk to a station picked on the map, while the thread runs along the road. */
+  private walking?: { route: Route; to: LevelData };
+  /** Letters still in 07's basket: its station carries a ✉. */
+  private basket = false;
+  /** Set by main.ts: a walk begins (get ready to leave), and it is over (leave). */
+  onWalk?: (to: LevelData, route: Route) => void;
+  onArrive?: (to: LevelData, route: Route) => void;
 
   constructor(private readonly current: LevelData) {
     this.root = document.createElement('div');
@@ -129,9 +142,30 @@ export class CityMap {
     this.stitch(NODES.length - 1, () => this.toggle(false));
   }
 
+  /** Walk to a station along the mended road; a station the road does not reach yet opens straight away. */
+  private pick(to: LevelData): void {
+    const finished = new Set(loadProgress().levels);
+    const route = routeTo(LEVEL_ORDER.indexOf(this.current), LEVEL_ORDER.indexOf(to), finished);
+    if (!route || !this.onArrive) {
+      location.assign(levelUrl(to, location.search));
+      return;
+    }
+    this.walking = { route, to };
+    this.onWalk?.(to, route);
+    this.show(walkMs(route.steps.length) + WALK_HOLD_MS, () => {
+      this.toggle(false);
+      this.onArrive?.(to, route);
+    });
+  }
+
   /** Show the map with segment i stitching on; `then` after it (or at once on a key or click). */
   private stitch(i: number, then: () => void): void {
     this.travelling = i;
+    this.show(TRAVEL_MS + TRAVEL_HOLD_MS, then);
+  }
+
+  /** The map as a passage: up for `ms`, or until a key or click. */
+  private show(ms: number, then: () => void): void {
     this.toggle(true);
     let done = false;
     const finish = () => {
@@ -140,6 +174,7 @@ export class CityMap {
       window.removeEventListener('keydown', skip, true);
       this.root.removeEventListener('pointerdown', finish);
       this.travelling = -1;
+      this.walking = undefined;
       then();
     };
     // Captured before main.ts's handlers, so the key only skips.
@@ -151,7 +186,7 @@ export class CityMap {
     window.addEventListener('keydown', skip, true);
     this.root.addEventListener('pointerdown', finish);
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    window.setTimeout(finish, reduced ? TRAVEL_HOLD_MS * 2 : TRAVEL_MS + TRAVEL_HOLD_MS);
+    window.setTimeout(finish, reduced ? TRAVEL_HOLD_MS * 2 : ms);
   }
 
   private render(): void {
@@ -169,8 +204,10 @@ export class CityMap {
     head.className = 'city-head';
     const h = document.createElement('h2');
     const toIndex = (this.travelling + 1) % NODES.length;
-    const travelTo = this.travelling >= 0 ? LEVEL_ORDER[toIndex] : undefined;
-    h.textContent = travelTo
+    const travelTo = this.travelling >= 0 ? LEVEL_ORDER[toIndex] : this.walking?.to;
+    h.textContent = this.walking
+      ? `沿著修好的路${LEVEL_ORDER.indexOf(this.walking.to) < LEVEL_ORDER.indexOf(this.current) ? '回到' : '前往'}　${String(LEVEL_ORDER.indexOf(this.walking.to) + 1).padStart(2, '0')} ${this.walking.to.name}`
+      : travelTo
       ? toIndex === 0
         ? loopTitle(finished)
         : `沿著縫線前往　${String(toIndex + 1).padStart(2, '0')} ${travelTo.name}`
@@ -180,7 +217,16 @@ export class CityMap {
       lamp.className = 'city-lit';
       lamp.textContent = `亮燈 ${lit} / ${total}`;
       h.append(lamp);
+      // Letters in the bag: how many, never whose (H01 §18.39: that is for the player to work out).
+      const mail = heldLetters({ quests: progress.quests, hasFound: (id) => found.has(id) }).length;
+      if (mail) {
+        const m = document.createElement('span');
+        m.className = 'city-lit city-mail';
+        m.textContent = `✉ 身上 ${mail} 封信`;
+        h.append(m);
+      }
     }
+    this.basket = LEVEL_ORDER.some((L) => L.residents?.some((r) => r.id === CARRIER) && basketWaiting(finished.has(L.id), progress.quests));
     const close = document.createElement('button');
     close.innerHTML = '關閉 <kbd>M</kbd>';
     close.addEventListener('click', () => this.toggle(false));
@@ -200,6 +246,7 @@ export class CityMap {
       art.append(svg('polyline', { points, class: done ? 'city-route done' : 'city-route' }));
       if (i === this.travelling) art.append(svg('polyline', { points, pathLength: 1, class: 'city-route travel' }));
     }
+    if (this.walking) this.runThread(art, this.walking.route);
     for (let i = 0; i < NODES.length; i++) {
       const L = LEVEL_ORDER[i];
       const [x, y] = NODES[i];
@@ -248,6 +295,28 @@ export class CityMap {
       map.querySelector<HTMLElement>('.city-station.here') ?? close).focus();
   }
 
+  /** The gold thread that runs along the road you take, with a bead at its tip. */
+  private runThread(art: SVGElement, route: Route): void {
+    const points = route.steps.flatMap((s) => (route.dir === 1 ? segment(s) : segment(s).reverse()));
+    const line = svg('polyline', { points: points.map((p) => p.join(',')).join(' '), pathLength: 1, class: 'city-walk' });
+    const bead = svg('circle', { r: 15, class: 'city-bead' });
+    art.append(line, bead);
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const ms = walkMs(route.steps.length);
+    const t0 = performance.now();
+    const step = (now: number) => {
+      if (!line.isConnected && now > t0 + 100) return;
+      const t = reduced ? 1 : Math.max(0, Math.min(1, (now - t0) / ms));
+      const u = t * t * (3 - 2 * t);
+      line.style.strokeDashoffset = String(1 - u);
+      const at = line.getPointAtLength(u * line.getTotalLength());
+      bead.setAttribute('cx', String(at.x));
+      bead.setAttribute('cy', String(at.y));
+      if (t < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
   private station(i: number, x: number, y: number, finished: Set<string>, found: Set<string>): HTMLElement {
     const L = LEVEL_ORDER[i];
     const num = String(i + 1).padStart(2, '0');
@@ -266,7 +335,7 @@ export class CityMap {
     }
     const items = exploreItems(L);
     const n = items.filter((it) => found.has(it.id)).length;
-    const marks = [finished.has(L.id) ? '✓' : '', items.length ? `✦${n}/${items.length}` : ''].filter(Boolean);
+    const marks = [finished.has(L.id) ? '✓' : '', items.length ? `✦${n}/${items.length}` : '', this.basket && L.residents?.some((r) => r.id === CARRIER) ? '✉' : ''].filter(Boolean);
     if (marks.length) {
       const m = document.createElement('span');
       m.textContent = marks.join(' ');
@@ -280,7 +349,7 @@ export class CityMap {
     } else el.title = `前往 ${L.name}`;
     el.addEventListener('click', () => {
       if (L === this.current) this.toggle(false);
-      else location.assign(levelUrl(L, location.search));
+      else this.pick(L);
     });
     return el;
   }

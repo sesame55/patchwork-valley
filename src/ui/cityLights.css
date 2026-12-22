@@ -23,3 +23,7 @@
 .city .city-card.atlas.wide .atlas-labels .city-station{min-height:48px;padding:3px}
 .city .city-card.atlas.wide .atlas-foot{display:none}
 }
+/* A walk picked on the map: a gold thread over the red one, a bead at its tip (H01 §18.45). */
+.city-walk{fill:none;stroke:#ffd45e;stroke-width:13;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1 1;stroke-dashoffset:1;filter:drop-shadow(0 0 7px #ffb52e)}
+.city-bead{fill:#fff3cf;stroke:#b8372c;stroke-width:6;filter:drop-shadow(0 0 8px #ffd45e)}
+.city-mail{color:#ffe9c0}

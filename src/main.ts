@@ -17,7 +17,7 @@ import { extraModels } from './render/extras';
 import { loadModel } from './render/models';
 import { GameView } from './render/view';
 import { EXTRA_WAIT_MS, LoadingScreen, atMost } from './ui/loading';
-import { arrivalLine, pullSeam, seamFor } from './ui/seam';
+import { arrivalLine, pullSeam, seamBetween, seamFor } from './ui/seam';
 import { Hud } from './ui/hud';
 import { PerfPanel } from './ui/perf';
 import { STORY_SEEN, StoryCards, storyOnEntry } from './ui/story';
@@ -279,6 +279,20 @@ async function start() {
     focusTag.blur();
     canvas.focus?.();
   });
+  // A station picked on the map (H01 §18.45): the same road as on foot. The cloth is pulled over the scene
+  // under the map, so it is what shows when the map closes.
+  city.onWalk = (to, route) => {
+    const c = capture(game);
+    if (c) saveCheckpoint(level.id, c);
+    void fetchAhead(to.id);
+    if (route.from) pullSeam(seamBetween(level.id, to.id, route.dir));
+  };
+  city.onArrive = (to, route) => {
+    const url = levelUrl(to, location.search);
+    // Over the loop into 01: in from the left, as after 「前往下一關」.
+    const how = route.from ? 'from=' + encodeURIComponent(route.from) : route.dir === 1 ? 'enter' : '';
+    location.assign(how ? url + (url.includes('?') ? '&' : '?') + how : url);
+  };
   const leaveThrough = (d: DoorDef) => {
     const target = LEVELS[d.to.level];
     if (!target) return;

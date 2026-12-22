@@ -23,14 +23,17 @@ export interface Seam {
 
 const no = (id: string) => String(LEVEL_ORDER.findIndex((L) => L.id === id) + 1).padStart(2, '0');
 
-export function seamFor(d: DoorDef): Seam {
+export const seamFor = (d: DoorDef): Seam => seamBetween(d.level, d.to.level, d.dir);
+
+/** Also for a longer way picked on the map (H01 §18.45): `dir` is the side you come in from. */
+export function seamBetween(fromId: string, toId: string, dir: 1 | -1): Seam {
   const mark = (id: string, to: boolean) => `<span${to ? ' class="to"' : ''}><b>${no(id)}</b>${LEVELS[id].name}</span>`;
-  const from = mark(d.level, false);
-  const to = mark(d.to.level, true);
+  const from = mark(fromId, false);
+  const to = mark(toId, true);
   return {
-    dir: d.dir,
-    html: d.dir === 1 ? `${from}<i>→</i>${to}` : `${to}<i>←</i>${from}`,
-    goal: `前往 ${no(d.to.level)} ${LEVELS[d.to.level].name}`,
+    dir,
+    html: dir === 1 ? `${from}<i>→</i>${to}` : `${to}<i>←</i>${from}`,
+    goal: `前往 ${no(toId)} ${LEVELS[toId].name}`,
   };
 }
 

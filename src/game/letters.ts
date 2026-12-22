@@ -82,11 +82,13 @@ export const holding = (g: Progress, l: Letter) =>
 
 export const heldLetters = (g: Progress): Letter[] => LETTERS.filter((l) => holding(g, l));
 
+/** The same from the save alone, for the city map: `finished` is level 7's. */
+export const basketWaiting = (finished: boolean, quests: Game['quests']): boolean =>
+  finished && LETTERS.some((l) => l.id !== 'letter-home' && !quests[l.id]);
+
 /** Level 7 finished and its two letters not taken yet: they wait in the basket on the left bank. */
 export const basketFull = (g: Game): boolean =>
-  g.finished &&
-  !!g.level.residents?.some((r) => r.id === CARRIER) &&
-  LETTERS.some((l) => l.id !== 'letter-home' && !g.quests[l.id]);
+  !!g.level.residents?.some((r) => r.id === CARRIER) && basketWaiting(g.finished, g.quests);
 
 /** What the carrier says as the letters slide down. */
 export const HANDOUT = '路通了，積了好久的信也該走了。可是字都糊了，你幫我認認看，是誰家的？';
