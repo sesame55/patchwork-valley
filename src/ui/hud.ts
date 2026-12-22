@@ -326,13 +326,13 @@ export class Hud {
       const t = Math.round(s.time);
       $('win-time').textContent =
         `用時 ${Math.floor(t / 60)} 分 ${t % 60} 秒` +
-        (g.level.sample ? `　補丁樣片：${s.sample ? '已找到' : '未找到'}` : '') +
-        (g.toggle('seat') ? `　布夾修補：${s.toggles.seat ? '已完成' : '未完成'}` : '') +
-        (g.toggle('ticket') ? `　舊布票：${s.toggles.ticket ? '已翻看' : '未翻看'}` : '') +
-        (g.toggle('ripple') ? `　波紋拓印：${s.toggles.ripple ? '已拓下' : '未拓下'}` : '') +
-        (g.toggle('stamp') ? `　回郵章拓印：${s.toggles.stamp ? '已拓下' : '未拓下'}` : '') +
-        (g.toggle('windowRubbing') ? `　家的窗格拓印：${s.toggles.windowRubbing ? '已拓下' : '未拓下'}` : '') +
-        (g.level.sorter ? `　繞圈郵戳：${s.sorter.postmark || loadProgress().found.includes(g.level.sorter.collect) ? '已取得' : '未取得'}` : '') +
+        (g.level.sample ? `　補丁樣片：${g.hasFound('shop-sample') ? '已找到' : '未找到'}` : '') +
+        (g.toggle('seat') ? `　布夾修補：${g.hasFound('lane-seat') ? '已完成' : '未完成'}` : '') +
+        (g.toggle('ticket') ? `　舊布票：${g.hasFound('plaza-ticket') ? '已翻看' : '未翻看'}` : '') +
+        (g.toggle('ripple') ? `　波紋拓印：${g.hasFound('ferry-ripple') ? '已拓下' : '未拓下'}` : '') +
+        (g.toggle('stamp') ? `　回郵章拓印：${g.hasFound('dye-stamp') ? '已拓下' : '未拓下'}` : '') +
+        (g.toggle('windowRubbing') ? `　家的窗格拓印：${g.hasFound('home-window') ? '已拓下' : '未拓下'}` : '') +
+        (g.level.sorter ? `　繞圈郵戳：${g.hasFound(g.level.sorter.collect) ? '已取得' : '未取得'}` : '') +
         this.exploreLine();
     }
     const board = $('patch-board');

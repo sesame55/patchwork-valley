@@ -87,6 +87,15 @@ export function exploreItems(level: LevelData): { id: string; name: string }[] {
   return out;
 }
 
+/** Everything optional a level keeps for the cloth book: rubbings and the like first, then its ✦ finds. */
+export function collectibles(level: LevelData): { id: string; name: string }[] {
+  const out: { id: string; name: string }[] = [];
+  if (level.sample) out.push({ id: 'shop-sample', name: '補丁樣片' });
+  if (level.sorter) out.push({ id: level.sorter.collect, name: '繞圈郵戳' });
+  for (const t of level.toggles ?? []) if (t.collect && !t.curio) out.push({ id: t.collect, name: t.name });
+  return [...out, ...exploreItems(level)];
+}
+
 /**
  * Every station in LEVEL_ORDER is finished, checked one by one (never by counting the list: a save
  * may hold ids of levels that no longer exist, or duplicates). H01 §17.5 #3.
