@@ -123,7 +123,12 @@ async function start() {
   const continueButton = document.getElementById('continue') as HTMLButtonElement;
   if (resume && resume !== level) {
     continueButton.hidden = false;
-    continueButton.textContent = `繼續：${String(LEVEL_ORDER.indexOf(resume) + 1).padStart(2, '0')} ${resume.name}`;
+    // The name goes first when the header runs short (quilt.css); the number stays.
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = ` ${resume.name}`;
+    continueButton.replaceChildren(`繼續 ${String(LEVEL_ORDER.indexOf(resume) + 1).padStart(2, '0')}`, name);
+    continueButton.setAttribute('aria-label', `繼續：${resume.name}`);
     continueButton.title = '回到上次玩到的關卡';
     continueButton.addEventListener('click', () => location.assign(levelUrl(resume, location.search)));
   }

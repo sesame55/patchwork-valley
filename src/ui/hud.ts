@@ -125,6 +125,8 @@ export class Hud {
     });
   }
 
+  private readonly badges = document.querySelector<HTMLElement>('.badges')!;
+
   /** Per-frame: move pins/hint (cheap), rebuild text only when state changed. */
   update(): void {
     const g = this.game;
@@ -141,6 +143,8 @@ export class Hud {
     // The event line sits over the scene, so it fades out a few seconds after each new message.
     // Game.noticeFaded runs on the interface clock, which keeps going after the win (H01 §17.5 #4).
     $('note').classList.toggle('fade', g.noticeFaded);
+    // Mended: the parts list has nothing left to say, only what can still be worked stays.
+    this.badges.classList.toggle('mended', s.won);
 
     // Screen-space layout: eyelet labels step aside from the actor, the hint steps above labels.
     const lo = this.view.project(p.x - 0.26, p.y - 0.02, 0);
@@ -244,6 +248,7 @@ export class Hud {
               ? `還差 ${missing.length} 件`
               : '縫死未開';
     for (const { id, el } of this.toggleBadges) {
+      el.parentElement!.classList.toggle('part-done', !!s.toggles[id]);
       el.textContent = s.toggles[id] ? '完成' : '未完成';
       el.className = s.toggles[id] ? '' : 'warn';
     }
@@ -397,7 +402,13 @@ export class Hud {
     let y = pos.y;
     for (const r of [actor, hint])
       if (r && overlaps({ l: pos.x - el.offsetWidth / 2, r: pos.x + el.offsetWidth / 2, t: y - el.offsetHeight, b: y }, r)) y = r.t - 10;
-    el.style.left = `${pos.x}px`;
+    // Inside the view, and below the status line where that lies over the scene.
+    const w = el.offsetWidth / 2 + 4;
+    const x = Math.max(w, Math.min(this.badges.parentElement!.clientWidth - w, pos.x));
+    const B = this.badges;
+    const under = getComputedStyle(B).position === 'absolute' && x - w < B.offsetLeft + B.offsetWidth ? B.offsetTop + B.offsetHeight : 0;
+    y = Math.max(y, under + 4 + el.offsetHeight);
+    el.style.left = `${x}px`;
     el.style.top = `${y}px`;
   }
 

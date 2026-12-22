@@ -14,7 +14,7 @@ button{background:#345656;border-color:#658181;font-weight:600;transition:backgr
 button:focus-visible,select:focus-visible{outline:3px solid #db6235;outline-offset:2px}
 .top button,.controls button{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:#fff4d9;color:#4c3021;border:1px solid #bf9262;padding:6px 10px;min-height:34px;font-size:14px;border-radius:9px;box-shadow:0 2px #b78a5d}
 .top button::before{content:'';width:17px;height:17px;background:currentColor}
-kbd,.top button[aria-pressed=true] kbd{font:600 11px/1.45 system-ui;min-width:18px;text-align:center;padding:0 4px;color:inherit;background:#91816b20;border:1px solid #99856870;border-radius:5px}
+kbd,:is(.top,.controls) button[aria-pressed=true] kbd{font:600 11px/1.45 system-ui;min-width:18px;text-align:center;padding:0 4px;color:inherit;background:#91816b20;border:1px solid #99856870;border-radius:5px}
 .top button[aria-pressed=true],.controls button[aria-pressed=true]{background:#235b58;border-color:#194442;color:white;box-shadow:0 2px #163435}
 .top button:hover:not(:disabled),.controls button:hover:not(:disabled){background:#ffdb90;color:#462d1e;transform:translateY(-1px)}
 .controls button:disabled{opacity:1;background:#e7d9bc;color:#796952;border-color:#d4bf99;box-shadow:none}
@@ -224,3 +224,61 @@ main{height:auto;padding:6px;gap:8px}
 body.loading :is(.top,.dock){opacity:.55;pointer-events:none}
 body.loading .badges{visibility:hidden}
 @media(prefers-reduced-motion:reduce){.loading-cloth,.loading-bar::before{transition:none}.loading-card{animation-duration:.01s}}
+
+/* Header and status line on narrower windows, and phones (H01 §18.36). */
+.badges.mended :is([data-toggle],#badge-rack,#badge-exit){display:none}
+@media(min-width:771px){.top{flex-wrap:nowrap;flex:none}}
+@media(max-width:1450px){.top #continue .name{display:none}}
+@media(max-width:1100px){
+.badge{padding:0 6px;font-size:12px}
+.meter{width:40px}
+}
+@media(max-width:640px){
+.top{flex-wrap:nowrap}
+.top button{flex:1 1 auto;padding:4px 2px;font-size:12px;white-space:nowrap}
+.speech{max-width:62%;font-size:11px}
+.city .atlas .city-head{grid-template-columns:1fr auto}
+.atlas-modes{grid-row:2;grid-column:1/-1;justify-self:stretch}
+.city .atlas-modes button{flex:1;white-space:nowrap}
+}
+@media(max-width:640px) and (orientation:portrait){
+main::after{content:'手機橫放，畫面會更大。';text-align:center;font-size:12px;color:var(--muted)}
+}
+/* A phone on its side: moves under the left thumb, thread actions under the right, the scene between. */
+@media(max-height:500px) and (min-width:600px){
+main{height:100dvh;display:grid;grid-template-columns:52px 52px minmax(0,1fr) 62px 62px;grid-template-rows:auto repeat(4,minmax(0,1fr)) auto;gap:5px;padding:5px max(6px,env(safe-area-inset-right)) 5px max(6px,env(safe-area-inset-left))}
+header{grid-area:1/1/2/-1;padding:4px 10px;flex-wrap:nowrap;white-space:nowrap}
+header::after{inset:2px}
+.top{margin:0 0 0 auto;flex-wrap:nowrap}
+.level-pick{margin:0 0 0 6px}
+.top button{min-height:30px;padding:3px 6px;font-size:12px}
+.stage{grid-area:2/3/6/4;container-type:size;display:grid}
+.view{width:min(100cqw,calc(100cqh*2.12))}
+.dock,.controls,.buttons{display:contents}
+.sep,.controls kbd,.pin kbd,.steps,#station-art{display:none}
+.controls button{min-height:0;font-size:12px;padding:2px}
+.controls [data-move="-1"]{grid-area:5/1}
+.controls [data-move="1"]{grid-area:5/2}
+.controls [data-action=jump]{grid-area:4/1/5/3}
+#btn-upper{grid-area:2/4}
+#btn-lower{grid-area:2/5}
+#btn-tight{grid-area:3/4}
+#btn-loose{grid-area:3/5}
+#btn-cut{grid-area:4/4/5/6}
+#btn-flip{grid-area:5/4/6/6}
+.goal-box{grid-area:6/1/7/-1;display:block;padding:4px 12px;color:var(--ink);background:var(--cloth);border-radius:10px}
+.goal-line{font-size:12px;line-height:1.35}
+.goal-line b{display:inline;font-size:13px}
+.badges{top:4px;left:4px;padding:2px;max-width:calc(100% - 8px)}
+.badge{font-size:10.5px;padding:0 4px}
+.badge.part-done{display:none}
+.pin,.pin.low,.hint,.focus-tag,.speech,.toast{font-size:11px}
+.pin,.pin.low{padding:1px 6px}
+.toast{bottom:5px;padding:3px 10px;max-width:92%}
+.win{position:fixed;z-index:15}
+}
+/* The title is never cut: icons go first, then the letter spacing. */
+@media(min-width:641px) and (max-width:1000px){.top button::before{display:none}}
+@media(max-width:870px){h1{font-size:15px;letter-spacing:0}.brand{gap:4px;flex:none}}
+@media(max-height:500px) and (min-width:600px) and (max-width:800px){.brand img{display:none}.level-pick select{max-width:172px}}
+@media(min-width:771px) and (max-width:820px){.brand img{display:none}}

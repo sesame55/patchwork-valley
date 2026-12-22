@@ -166,7 +166,8 @@ export function reelInteractions(g: Game): Interaction[] {
     });
   }
   const P = R.post;
-  if (P && (!P.needs || s.toggles[P.needs]) && near(P.spot.x, P.spot.y, P.spot.radius)) {
+  // Once the level is won the post only matters with the line in hand: no 「先掛上身線」 on a revisit.
+  if (P && (s.reel.hooked || !s.won) && (!P.needs || s.toggles[P.needs]) && near(P.spot.x, P.spot.y, P.spot.radius)) {
     const wrapped = s.reel.wrapped;
     const straightBlocked = wrapped && !!lineSnag(g, false);
     out.push({

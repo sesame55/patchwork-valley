@@ -207,6 +207,6 @@ export function applyRepaired(g: Game): void {
   s.roaming = true;
   s.player.vx = 0;
   g.say(
-    `${L.name}已經修好了，路都還在。四處走走，還沒找到的東西都在原處。按 R 回到入口；想從頭解一次，按「重新挑戰」。`,
+    `${L.name}已經修好了，路都還在。四處走走，還沒找到的東西都在原處。`,
   );
 }

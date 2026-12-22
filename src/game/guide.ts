@@ -43,6 +43,9 @@ export function stepsFor(level: LevelData): string[] {
   }
 }
 
+/** What R does once the level is won: a mended level opened again only goes back to its entrance (save.ts). */
+const replay = (game: Game) => (game.afterReset ? '按 R 回到入口，按「重新挑戰」從頭解。' : '按 R 重新開始。');
+
 export function guidance(game: Game): Guidance {
   const g = levelGuidance(game);
   // The back layer (H01 §18.13): optional only; the main goal waits in front.
@@ -149,7 +152,7 @@ function patchShopGuidance(game: Game): Guidance {
       step: 6,
       title: '走出了補丁工坊',
       text:
-        `按 R 重新開始。補丁樣片：${s.sample ? '已找到' : '未找到（放鬆布橋試試看）'}` +
+        `${replay(game)}補丁樣片：${s.sample ? '已找到' : '未找到（放鬆布橋試試看）'}` +
         (s.toggles.thimble && s.toggles.sewingBox && s.critter.found ? '' : '　工坊裡還藏著別的東西（✦ 探索）。'),
       hint: '',
     };
@@ -258,7 +261,7 @@ function laundryLaneGuidance(game: Game): Guidance {
       step: 5,
       title: '走出了雙層曬布巷',
       text:
-        `按 R 重新開始。布夾修補：${seat ? '已完成' : template ? '撿到樣板，空夾座還沒補' : '未完成'}` +
+        `${replay(game)}布夾修補：${seat ? '已完成' : template ? '撿到樣板，空夾座還沒補' : '未完成'}` +
         (s.toggles.dyeThread && s.toggles.parcel && s.critter.found ? '' : '　巷子裡還藏著別的東西（✦ 探索）。'),
       hint: '',
       done,
@@ -358,7 +361,7 @@ function plazaGuidance(game: Game): Guidance {
       step: 6,
       title: '布籃送到了',
       text:
-        `按 R 重新開始，或從標題列選關。舊布票：${s.toggles.ticket ? '已翻看' : '未翻看'}` +
+        `${replay(game)}舊布票：${s.toggles.ticket ? '已翻看' : '未翻看'}` +
         (s.toggles.riverStone && s.toggles.oldSign && s.critter.found ? '' : '　廣場裡還藏著別的東西（✦ 探索）。'),
       hint: '',
       done,
@@ -468,7 +471,7 @@ function ferryGuidance(game: Game): Guidance {
       step: 6,
       title: '布籃交給了染坊',
       text:
-        `按 R 重新開始。波紋拓印：${s.toggles.ripple ? '已拓下' : '未拓下（渡筏停在河中央時，腳墊旁的板子會伸出來）'}` +
+        `${replay(game)}波紋拓印：${s.toggles.ripple ? '已拓下' : '未拓下（渡筏停在河中央時，腳墊旁的板子會伸出來）'}` +
         (s.toggles.cartWheel && s.toggles.dyeStrip && s.critter.found ? '' : '　渡口還藏著別的東西（✦ 探索）。'),
       hint: '',
       done,
@@ -544,7 +547,7 @@ function postGuidance(game: Game): Guidance {
       step: 6,
       title: '走出了倒掛郵局',
       text:
-        `按 R 重新開始。繞圈郵戳：${so.postmark ? '已取得' : '未取得（把布籃送上上層出口試試看）'}` +
+        `${replay(game)}繞圈郵戳：${so.postmark ? '已取得' : '未取得（把布籃送上上層出口試試看）'}` +
         (s.toggles.chuteLetter && s.toggles.homeLetter && s.critter.found ? '' : '　郵局還藏著別的東西（✦ 探索）。'),
       hint: '',
     };
@@ -612,7 +615,7 @@ function quiltGuidance(game: Game): Guidance {
   const R = game.reelDef!;
   const region = game.region();
   const stage = s.stage;
-  const done = [!!s.toggles.clothEnd, stage >= 1, stage >= 2, stage >= 2 && r.teeth >= R.teeth, s.won];
+  const done = [!!s.toggles.clothEnd, stage >= 1, stage >= 2, s.won || (stage >= 2 && r.teeth >= R.teeth), s.won];
   const hint = interactionHint(game) || (p.onCloth && game.slack ? '布太鬆了，按 E 收線' : '');
   const g = (step: number, title: string, text: string): Guidance => ({ step, title, text, hint, done });
   const below = region === 'valley' || (region === 'air' && p.y < 1.9 && Math.abs(p.x) < 2.1);
@@ -624,7 +627,7 @@ function quiltGuidance(game: Game): Guidance {
       step: 6,
       title: '路接好了',
       text:
-        `按 R 重新開始。家的窗格拓印：${s.toggles.windowRubbing ? '已拓下' : '未拓下（谷底右邊的拓印板已經伸出來了，可以在完成卡選「留下來逛逛」回去拓）'}` +
+        `${replay(game)}家的窗格拓印：${s.toggles.windowRubbing ? '已拓下' : '未拓下（谷底右邊的拓印板已經伸出來了，可以在完成卡選「留下來逛逛」回去拓）'}` +
         (s.toggles.oldButton && s.toggles.childSketch && s.critter.found ? '' : '　被單底下還藏著別的東西（✦ 探索）。'),
       hint: '',
       done,
@@ -720,7 +723,7 @@ function dyeGuidance(game: Game): Guidance {
       step: 6,
       title: '布籃送進了染坊',
       text:
-        `按 R 重新開始。回郵章拓印：${s.toggles.stamp ? '已拓下' : '未拓下（風箱停在第一齒時，腳墊旁的板子會伸出來）'}` +
+        `${replay(game)}回郵章拓印：${s.toggles.stamp ? '已拓下' : '未拓下（風箱停在第一齒時，腳墊旁的板子會伸出來）'}` +
         (s.toggles.laundryTag && s.toggles.postage && s.critter.found ? '' : '　染坊還藏著別的東西（✦ 探索）。'),
       hint: '',
       done,
@@ -804,7 +807,7 @@ function oldSheetGuidance(game: Game): Guidance {
       step: 6,
       title: '走通了舊被單谷',
       text:
-        '按 R 或「再玩一次」重新開始。' +
+        replay(game) +
         (s.critter.found && s.toggles.pocket ? '' : '谷裡還藏著一隻線團鼠和一個布角口袋（✦ 探索）。'),
       hint: '',
     };
