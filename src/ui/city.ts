@@ -1,5 +1,7 @@
 import { cityFaces } from './cityFaces';
 import { allStationsDone, exploreItems, loadProgress } from '../game/progress';
+import { cityLights, stationLights } from '../game/lights';
+import { drawLights } from './cityLights';
 import { LEVEL_ORDER, levelUrl } from '../level';
 import type { LevelData } from '../level/types';
 
@@ -157,6 +159,10 @@ export class CityMap {
     const finished = new Set(progress.levels);
     const found = new Set(progress.found);
 
+    const source = { finished, quests: progress.quests };
+    const lights = LEVEL_ORDER.map((L) => stationLights(L, source));
+    const { lit, total } = cityLights(source);
+
     const card = document.createElement('div');
     card.className = 'city-card';
     const head = document.createElement('div');
@@ -169,6 +175,12 @@ export class CityMap {
         ? loopTitle(finished)
         : `沿著縫線前往　${String(toIndex + 1).padStart(2, '0')} ${travelTo.name}`
       : `拼布城市　修通 ${LEVEL_ORDER.filter((l) => finished.has(l.id)).length} / ${NODES.length} 站`;
+    if (!travelTo) {
+      const lamp = document.createElement('span');
+      lamp.className = 'city-lit';
+      lamp.textContent = `亮燈 ${lit} / ${total}`;
+      h.append(lamp);
+    }
     const close = document.createElement('button');
     close.innerHTML = '關閉 <kbd>M</kbd>';
     close.addEventListener('click', () => this.toggle(false));
@@ -213,6 +225,8 @@ export class CityMap {
       icon.addEventListener('error', () => icon.remove());
       art.append(icon);
     }
+    // Lights sit beside each label, above the route (the big view draws its own, larger).
+    NODES.forEach(([x, y], i) => drawLights(art, lights[i] ?? [], x + 170, y - 46, 25, i === this.travelling ? 0 : -1));
     map.append(art);
 
     // Stations as HTML buttons over the map (focusable, readable at any size).
@@ -222,12 +236,13 @@ export class CityMap {
     note.className = 'city-note';
     note.textContent = travelTo
       ? '按任意鍵或點一下略過。'
-      : '上排是被單正面，下排是襯裡。紅線是已修通的路，點站名前往那一關。';
+      : '上排是被單正面，下排是襯裡。紅線是已修通的路，點站名前往那一關。小窗：修好一站、完成委託、送到信，各亮一扇。';
     card.append(head, map, note);
     this.root.replaceChildren(card);
     if (!travelTo) {
       this.disposeFaces = cityFaces(card, map, note, LEVEL_ORDER.indexOf(this.current),
-        i => this.station(i, 0, 0, finished, found), ICONS);
+        i => this.station(i, 0, 0, finished, found), ICONS,
+        (svgRoot, i, x) => drawLights(svgRoot, lights[i] ?? [], x + 170, 440, 36));
     }
     (card.querySelector<HTMLElement>('.atlas-labels .city-station.here') ??
       map.querySelector<HTMLElement>('.city-station.here') ?? close).focus();

@@ -6,7 +6,8 @@ let cloth: CityCloth | undefined;
 let simple = false;
 
 export function cityFaces(card: HTMLElement, overview: HTMLElement, note: HTMLElement,
-  current: number, make: (index: number) => HTMLElement, icons: string[]) {
+  current: number, make: (index: number) => HTMLElement, icons: string[],
+  lights: (to: SVGElement, index: number, x: number) => void) {
   card.classList.add('atlas');
   const head = card.querySelector('.city-head')!;
   const modes = document.createElement('div');
@@ -21,6 +22,10 @@ export function cityFaces(card: HTMLElement, overview: HTMLElement, note: HTMLEl
   image.draggable = false;
   const thread = document.createElement('div');
   thread.className = 'atlas-route';
+  const windows = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  windows.setAttribute('class', 'atlas-lights');
+  windows.setAttribute('viewBox', '0 0 1536 512');
+  windows.setAttribute('aria-hidden', 'true');
   const labels = document.createElement('div');
   labels.className = 'atlas-labels';
   const foot = document.createElement('div');
@@ -30,7 +35,7 @@ export function cityFaces(card: HTMLElement, overview: HTMLElement, note: HTMLEl
   const hint = document.createElement('span');
   hint.textContent = '上下拖曳布面翻看　·　點站名前往';
   foot.append(link,hint);
-  stage.append(image,thread);
+  stage.append(image,thread,windows);
   panel.append(stage,labels,foot);
   head.insertBefore(modes,head.lastElementChild);
   card.insertBefore(panel,overview);
@@ -71,10 +76,12 @@ export function cityFaces(card: HTMLElement, overview: HTMLElement, note: HTMLEl
     image.style.top = side ? '-100%' : '0';
     labels.replaceChildren();
     thread.replaceChildren();
+    windows.replaceChildren();
     for(let i=0;i<4;i++){
       const station=buttons[idx(i)];
       station.onfocus = station.onmouseenter = () => {col=i;mark()};
       labels.append(station);
+      lights(windows, idx(i), 230 + 357.3*i);
       const badge=document.createElement('img');
       badge.src=import.meta.env.BASE_URL+'assets/stations/'+icons[idx(i)];
       badge.alt=''; badge.draggable=false;

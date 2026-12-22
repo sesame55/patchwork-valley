@@ -1,0 +1,25 @@
+.city-light .frame{fill:#8a5a36;stroke:#f3dfb6;stroke-width:1.6}
+.city-light .pane{fill:#1c2433}
+.city-light .bars{stroke:#8a5a36;fill:none}
+.city-light.lit .pane{fill:#ffcf5e}
+.city-light.lit{filter:drop-shadow(0 0 5px #ffc34d) drop-shadow(0 0 2px #ffe9b0)}
+.city-light.fresh .pane{animation:city-light-on 1.3s .2s both}
+@keyframes city-light-on{0%,55%{fill:#1c2433}65%{fill:#ffe9a8}72%{fill:#7a5a2c}100%{fill:#ffcf5e}}
+@media(prefers-reduced-motion:reduce){.city-light.fresh .pane{animation:none}}
+.city-lit{display:inline-block;margin-left:1em;white-space:nowrap;color:#ffcf5e}
+.city .atlas-modes button{white-space:nowrap}
+@media(max-height:610px){
+.city .atlas:not(.wide) .city-head h2{font-size:12px}
+.city .atlas:not(.wide) .city-lit{display:block;margin:0}
+.city .atlas:not(.wide) .city-note{display:none}
+}
+.atlas-lights{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.turning .atlas-lights{visibility:hidden}
+/* Phone held sideways: the whole big view fits, no scrolling (the tabs already flip the cloth). */
+@media(max-height:450px){
+.city .city-card.atlas.wide{width:min(96vw,calc((96dvh - 142px)*3));padding:10px 14px}
+.city .city-card.atlas.wide .city-head{padding-bottom:6px}
+.city .city-card.atlas.wide .atlas-labels{margin-bottom:0}
+.city .city-card.atlas.wide .atlas-labels .city-station{min-height:48px;padding:3px}
+.city .city-card.atlas.wide .atlas-foot{display:none}
+}

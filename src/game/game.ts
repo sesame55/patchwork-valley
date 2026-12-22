@@ -266,6 +266,7 @@ export class Game {
     if (t.quest && this.quests[r.id] !== 'done') {
       this.quests = { ...this.quests, [r.id]: t.quest };
       this.onQuest?.(r.id, t.quest);
+      if (t.quest === 'done' && r.quest) this.say('委託完成，城市地圖亮起一扇窗。');
     }
     this.state.talk = { id: r.id, line: carrierLine(this, r) ?? t.line, at: this.state.uiTime };
     return true;
@@ -293,7 +294,7 @@ export class Game {
     }
     this.setLetter(l.id, 'done');
     say(l.thanks);
-    this.say(LETTERS.every((x) => delivered(this, x)) ? '三封信都送到了。回倒掛郵局告訴郵差一聲吧。' : `「${l.name}」送到了，收進收集冊。`);
+    this.say(LETTERS.every((x) => delivered(this, x)) ? '三封信都送到了，城市地圖又亮起一扇窗。回倒掛郵局告訴郵差一聲吧。' : `「${l.name}」送到了，城市地圖亮起一扇窗。`);
     return true;
   }
 
