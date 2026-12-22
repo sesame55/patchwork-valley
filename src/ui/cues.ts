@@ -99,6 +99,7 @@ TARGETS['return-ferry'] = {
   把布籃交給染坊: spot('handover'),
   從回梯爬上左岸: (L) => L.ladders?.[0] && { x: L.ladders[0].x + 0.2, y: L.ladders[0].y },
   搖鈴召回渡筏: (L) => L.ferry?.bell,
+  搖鈴叫渡筏過來: (L) => L.ferry?.bellFar,
   拉回渡筏: padCentre,
   回到左岸: at(-1.0, 0),
 };

@@ -116,7 +116,7 @@ export function missingHint(game: Game, it: Interaction): string {
     return s.latched ? '分揀盤還沒扣住' : '接籃架還沒扣住';
   }
   if (it.id === 'winder') return '先按 X 收回身線';
-  if (it.id === 'bell') return game.state.reel.hooked ? '先按 X 收回身線' : '';
+  if (it.id === 'bell' || it.id === 'bellFar') return game.state.reel.hooked ? '先按 X 收回身線' : '';
   if (it.id === 'toggle') {
     const t = game.toggle(it.toggle!);
     if (t?.waitHint) return t.waitHint;
@@ -456,6 +456,14 @@ function ferryGuidance(game: Game): Guidance {
   const ripple = game.toggle('ripple') && !s.toggles.ripple;
 
   if (s.won) {
+    // Looking around: the river is the one stretch that takes more than walking (H01 §18.34).
+    const back = (title: string, text: string): Guidance => ({ step: 6, title, text, hint, done });
+    if (region === 'right' && !f.riding && !raftDocked(game, 'far'))
+      return back('搖鈴叫渡筏過來', '渡筏在左岸。到右岸邊的鈴旁按 F，它會划過來接你；往右走進染坊，就到風箱染坊。');
+    if (region === 'left' && !f.riding && !raftDocked(game, 'near') && !r.hooked)
+      return back('搖鈴召回渡筏', '渡筏在對岸。到岸邊的鈴旁按 F，把它叫回來。');
+    if (region === 'raft' && !f.riding && !r.hooked)
+      return back('轉動筏上發條', '站在渡筏中央按 F，渡筏會載你到對岸；也可以直接走上岸。');
     return {
       step: 6,
       title: '布籃交給了染坊',

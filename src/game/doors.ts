@@ -3,7 +3,7 @@ import type { Game } from './game';
 /**
  * Walking between neighbouring levels (H01 §18.2 保留橫向操作，讓路可以走回去). One level is loaded at a
  * time; a door at a level's edge leads to the paired door of the next level, which places the actor
- * on safe ground beside it, facing away from it. 01↔02↔03↔04↔05 (H01 §18.24, §18.28): 04→05 plays
+ * on safe ground beside it, facing away from it. 01↔02↔…↔06 (H01 §18.24, §18.28, §18.34): 04→05 plays
  * batch 15's river steps on the way (`trip`); the back layers (02 workroom, 04 lane) are not doors.
  *
  * The table is its own list (never derived from X or nextLevel). Each door names where it is, which
@@ -150,6 +150,34 @@ export const DOORS: DoorDef[] = [
     label: '回 04 百衲布廣場（河階）',
     opensWhen: 'patchwork-plaza',
     sign: { x: -5.3, y: 3.05 },
+  },
+  {
+    // 05 right bank: through the dyehouse door, past the receiving table and the dye strips' spot (5.2).
+    id: 'ferry-east',
+    level: 'return-ferry',
+    dir: 1,
+    zone: { minX: 5.3, maxX: 5.5, y: 2 },
+    to: { level: 'bellows-dyehouse', door: 'dye-west' },
+    // Between the table (…3.5) and the strips (4.9…). The raft may be across: the right bank's bell
+    // calls it over (ferry.bellFar).
+    arrive: { x: 4.6, y: 2 },
+    label: '往 06 風箱染坊',
+    opensWhen: 'return-ferry',
+    afterWin: true,
+    sign: { x: 5.2, y: 3.35 },
+  },
+  {
+    // 06 low platform, its left end past the bellows' handle: back to the ferry's right bank.
+    id: 'dye-west',
+    level: 'bellows-dyehouse',
+    dir: -1,
+    zone: { minX: -5.95, maxX: -5.65, y: 1.3 },
+    to: { level: 'return-ferry', door: 'ferry-east' },
+    // The usual spawn: clear of the handle (…−5.15), the post (−4.65) and the rim ladder.
+    arrive: { x: -4.9, y: 1.3 },
+    label: '回 05 回線渡口',
+    opensWhen: 'return-ferry',
+    sign: { x: -5.7, y: 2.65 },
   },
 ];
 

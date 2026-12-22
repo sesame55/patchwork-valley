@@ -100,6 +100,8 @@ export interface SceneryHandles {
   ferryGate?: THREE.Object3D;
   ferryBasket?: THREE.Object3D;
   ferryBell?: THREE.Object3D;
+  /** The far bank's bell: stays until the props GLB has a `ferry_bell_far` node (H01 §18.34). */
+  ferryBellFar?: THREE.Object3D;
   driveRope?: THREE.Line;
   /** Level 6: bellows, the baffle hiding the guide post, the outer cloth layer, the gap between layers, the line snag mark. */
   dyeBellows?: THREE.Object3D;
@@ -853,19 +855,26 @@ function buildReel(
   basket.position.set(F.basketAt.x, F.basketAt.y, -0.1);
   handles.ferryBasket = prop(basket);
 
-  // Recall bell on a post.
-  const bell = new THREE.Group();
-  bell.position.set(F.bell.x, F.bell.y, -0.45);
-  bell.add(box(0.07, 0.95, 0.07, wood, 0, 0.47, 0));
-  bell.add(box(0.3, 0.05, 0.05, wood, 0.12, 0.92, 0));
-  const cup = new THREE.Group();
-  cup.position.set(0.24, 0.9, 0);
-  const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.1, 0.14, 14, 1, true), brass());
-  shell.position.y = -0.09;
-  cup.add(shell);
-  bell.add(cup);
-  handles.ferryBell = cup;
-  prop(bell);
+  // Recall bells, each on a post; the near one's arm points at the river, the far one's too.
+  const bellPost = (x: number, y: number, arm: 1 | -1) => {
+    const bell = new THREE.Group();
+    bell.position.set(x, y, -0.45);
+    bell.add(box(0.07, 0.95, 0.07, wood, 0, 0.47, 0));
+    bell.add(box(0.3, 0.05, 0.05, wood, 0.12 * arm, 0.92, 0));
+    const cup = new THREE.Group();
+    cup.position.set(0.24 * arm, 0.9, 0);
+    const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.1, 0.14, 14, 1, true), brass());
+    shell.position.y = -0.09;
+    cup.add(shell);
+    bell.add(cup);
+    prop(bell);
+    return { bell, cup };
+  };
+  handles.ferryBell = bellPost(F.bell.x, F.bell.y, 1).cup;
+  const far = bellPost(F.bellFar.x, F.bellFar.y, -1);
+  handles.ferryBellFar = far.cup;
+  far.bell.userData.glbName = 'ferry_bell_far';
+  handles.extras.push(far.bell);
 
   // Fixed drive rope from the handle to the raft (not part of the body line's length).
   handles.driveRope = prop(cord([[0, 0, 0], [0, 0, 0], [0, 0, 0]], '#e9c58a'));

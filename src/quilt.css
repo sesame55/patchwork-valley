@@ -203,6 +203,8 @@ main{height:auto;padding:6px;gap:8px}
 .story-dots span{width:9px;height:9px;border-radius:50%;border:1.5px solid #a8754a}
 .story-dots span.on{background:#c23b30;border-color:#c23b30}
 .story-bar{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.story-bar button:not(.primary){background:#fff4d9;color:#4c3021;border-color:#bf9262}
+.story-bar button:not(.primary):hover{background:#ffdb90}
 .story-hint{font-size:13px;color:#7a5a40}
 .book-head .replay{margin-left:auto;margin-right:8px}
 .pin.away{visibility:hidden}

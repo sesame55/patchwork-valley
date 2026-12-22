@@ -95,6 +95,8 @@ export interface GameState {
     basket: 'bank' | 'raft' | 'handed';
     gate: number;
     bellRung: number;
+    /** Which bell rang last: the far bank's (true) or the near bank's. */
+    bellFar: boolean;
   };
   /**
    * Level 7 sorting disc: where the basket is ('tray', looping over the upper outlet, dropping through
@@ -144,7 +146,7 @@ export const LAYER_SECONDS = 0.45;
 export const BACK_BLOCKED = '在後面的工作間裡碰不到布橋和機關。按 S（或 ↓）回到前面。';
 
 export type InteractionId =
-  | 'cover' | 'check' | 'doorBar' | 'sample' | 'toggle' | 'hook' | 'reelCheck' | 'winder' | 'bell' | 'post' | 'critter' | 'place'
+  | 'cover' | 'check' | 'doorBar' | 'sample' | 'toggle' | 'hook' | 'reelCheck' | 'winder' | 'bell' | 'bellFar' | 'post' | 'critter' | 'place'
   | 'ladder' | 'entrance' | 'resident' | 'layer';
 
 /**
@@ -317,6 +319,7 @@ export class Game {
         basket: 'bank',
         gate: 0,
         bellRung: -10,
+        bellFar: false,
       },
       sorter: { basket: 'tray', t: 0, loops: 0, postmark: false, practice: -1 },
       stage: 0,

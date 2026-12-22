@@ -58,6 +58,7 @@ export const returnFerry: LevelData = {
     rideSeconds: 3,
     gate: { minX: -1.72, maxX: -1.6, top: BANK + 0.8, bottom: BANK, style: 'wall' },
     bell: { x: -2.6, y: BANK, radius: 0.28 },
+    bellFar: { x: 2.05, y: BANK, radius: 0.28 },
     basketAt: { x: -2.3, y: BANK },
   },
   // 線團鼠 (H01 §15.5, piece 5): shivering at the far end of the left bank (it runs once the player

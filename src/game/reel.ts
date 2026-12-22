@@ -217,23 +217,26 @@ export function reelInteractions(g: Game): Interaction[] {
         distance: Math.abs(p.x - s.ferry.raftX),
       });
     }
-    if (near(F.bell.x, F.bell.y, F.bell.radius)) {
-      const away = !raftDocked(g, 'near') && !s.ferry.riding;
+    for (const far of [false, true]) {
+      const at = far ? F.bellFar : F.bell;
+      const here = raftDocked(g, far ? 'far' : 'near');
+      // The far bell only speaks up when there is something to call: a first clear walks past it.
+      if (!near(at.x, at.y, at.radius) || (far && here)) continue;
       out.push({
-        id: 'bell',
+        id: far ? 'bellFar' : 'bell',
         kind: 'mechanism',
         name: '召回鈴',
-        at: { x: F.bell.x, y: F.bell.y },
-        label: '搖鈴召回渡筏',
-        ready: away && s.ferry.basket === 'raft' && !s.reel.hooked,
+        at: { x: at.x, y: at.y },
+        label: far ? '搖鈴叫渡筏過來' : '搖鈴召回渡筏',
+        ready: !here && !s.ferry.riding && s.ferry.basket !== 'bank' && !s.reel.hooked,
         reason: s.ferry.riding
           ? '渡筏正在河上。'
-          : !away
+          : here
             ? '渡筏已經靠在岸邊。'
-            : s.ferry.basket !== 'raft'
+            : s.ferry.basket === 'bank'
               ? '渡筏還沒出過航，對岸沒人聽得到鈴。先用身線把它拉過來。'
               : '先按 X 收回身線，再搖鈴。',
-        distance: Math.abs(p.x - F.bell.x),
+        distance: Math.abs(p.x - at.x),
       });
     }
   }
@@ -299,22 +302,27 @@ export function reelAct(g: Game, it: Interaction): boolean {
     case 'winder': {
       const F = g.level.ferry!;
       const toFar = raftDocked(g, 'near');
+      const cargo = s.ferry.basket === 'raft' ? '和布籃' : '';
       s.ferry.riding = toFar ? 1 : -1;
       s.ferry.target = toFar ? F.xs[0] : F.xs[F.xs.length - 1];
       s.reel.latched = false;
       g.say(
         toFar
-          ? '轉動筏上發條。短閘關上，渡筏載著你和布籃往對岸去。'
-          : '轉動發條，渡筏載著你和布籃回左岸。',
+          ? `轉動筏上發條。短閘關上，渡筏載著你${cargo}往對岸去。`
+          : `轉動發條，渡筏載著你${cargo}回左岸。`,
       );
       return true;
     }
-    case 'bell': {
+    case 'bell':
+    case 'bellFar': {
       const F = g.level.ferry!;
-      s.ferry.riding = -1;
-      s.ferry.target = F.xs[F.xs.length - 1];
+      const far = it.id === 'bellFar';
+      s.ferry.riding = far ? 1 : -1;
+      s.ferry.target = far ? F.xs[0] : F.xs[F.xs.length - 1];
       s.ferry.bellRung = s.time;
-      g.say('噹噹！渡筏聽見鈴聲，自己划回左岸。');
+      s.ferry.bellFar = far;
+      s.reel.latched = false;
+      g.say(far ? '噹噹！渡筏聽見鈴聲，從左岸划過來接你。' : '噹噹！渡筏聽見鈴聲，自己划回左岸。');
       return true;
     }
     default:
@@ -518,7 +526,7 @@ export function reelStep(g: Game, dt: number): void {
       const tooth = far ? 0 : R.teeth;
       r.teeth = r.anim = tooth;
       r.latched = !far;
-      g.say(far ? '渡筏靠上右岸，護欄放下。把布籃交給染坊。' : '渡筏回到左岸，止回扣自動扣住。');
+      g.say(far ? `渡筏靠上右岸，護欄放下。${f.basket === 'raft' ? '把布籃交給染坊。' : ''}` : '渡筏回到左岸，止回扣自動扣住。');
     }
   } else {
     f.raftX = raftAt(g, r.anim);

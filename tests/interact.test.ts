@@ -42,7 +42,7 @@ describe('unified interactions', () => {
         ...(L.doorBar ? [L.doorBar] : []),
         ...(L.reel ? [L.reel.handle, L.reel.check, ...(L.reel.post ? [L.reel.post.spot] : [])] : []),
         ...(L.sorter ? [L.sorter.tray] : []),
-        ...(L.ferry ? [L.ferry.bell] : []),
+        ...(L.ferry ? [L.ferry.bell, L.ferry.bellFar] : []),
         ...(L.ladders ?? []).map((l) => ({ x: l.x - l.dir * 0.1, y: l.y })),
       ];
       let seen = 0;

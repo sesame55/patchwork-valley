@@ -325,3 +325,111 @@ describe('04 ↔ 05 door', () => {
     expect(walk(b.g, b.sense, 25, -1)?.id, `stopped at x=${b.g.state.player.x.toFixed(2)}`).toBe('plaza-west');
   });
 });
+
+/* H01 §18.34: 05 ↔ 06 on foot; the river between needs the raft, so the right bank has a bell too. */
+const DYE = 'bellows-dyehouse';
+
+describe('05 ↔ 06 door', () => {
+  const F = LEVELS[FERRY].ferry!;
+  const both = new Set([PLAZA, FERRY, DYE]);
+  const idle = (g: Game, seconds: number, move = 0) => {
+    for (let i = 0; i < Math.round(seconds / DT); i++) g.update(DT, { move, jump: false });
+  };
+  const goTo = (g: Game, x: number) => {
+    for (let i = 0; i < 2400 && Math.abs(g.state.player.x - x) > 0.05; i++)
+      g.update(DT, { move: Math.sign(x - g.state.player.x), jump: false });
+    idle(g, 0.3);
+    expect(g.state.player.x).toBeCloseTo(x, 0);
+  };
+  const press = (g: Game, id: string) => {
+    const it = g.interactions().find((i) => i.id === id);
+    expect(it?.ready, id).toBe(true);
+    g.setFocus(it);
+    expect(g.interact()).toBe(true);
+  };
+
+  it('pairs both ways and waits for 05’s win', () => {
+    expect(door('ferry-east').to.door).toBe('dye-west');
+    expect(door('dye-west').to.door).toBe('ferry-east');
+    const g = new Game(LEVELS[FERRY]);
+    expect(doorBlocked(g, door('ferry-east'), new Set([PLAZA]))).toBe('這段路還沒修通');
+    expect(doorBlocked(g, door('ferry-east'), new Set([PLAZA, FERRY]))).toBe('先走完這一關');
+    expect(doorBlocked(new Game(LEVELS[DYE]), door('dye-west'), new Set([PLAZA]))).toBe('這段路還沒修通');
+    expect(arrivalDoor(DYE, 'ferry-east', new Set([PLAZA]))).toBeUndefined();
+    expect(arrivalDoor(FERRY, 'dye-west', new Set([PLAZA, DYE]))).toBeUndefined();
+    expect(arrivalDoor(DYE, 'plaza-east', both)).toBeUndefined();
+    expect(arrivalDoor(DYE, 'ferry-east', new Set([FERRY]))?.id).toBe('dye-west');
+  });
+
+  it('06 blocks the way back while the body line is hooked', () => {
+    const { g } = arrive(DYE, 'ferry-east', new Set([FERRY]));
+    g.state.reel.hooked = true;
+    expect(doorBlocked(g, door('dye-west'), new Set([FERRY]))).toContain('身線');
+  });
+
+  it('three round trips, 06 finished or not, never bounced back', () => {
+    for (const fin of [new Set([PLAZA, FERRY]), both]) {
+      let at = DYE;
+      let via = 'ferry-east';
+      for (let i = 0; i < 6; i++) {
+        const { g, door: d, sense } = arrive(at, via, fin);
+        expect(d?.level).toBe(at);
+        expect(walk(g, sense, 1.5, 0)).toBeUndefined();
+        expect(g.state.player.grounded).toBe(true);
+        expect(g.state.player.x).toBeCloseTo(d!.arrive.x, 5);
+        const out = walk(g, sense, 6, d!.dir);
+        expect(out?.id, `${at} trip ${i}`).toBe(d!.id);
+        via = out!.id;
+        at = out!.to.level;
+      }
+    }
+  });
+
+  it('back from 06: ring on the right bank, ride over, and on to 04', () => {
+    const { g, sense } = arrive(FERRY, 'dye-west', both);
+    expect(raftDocked(g, 'near')).toBe(true);
+    goTo(g, F.bellFar.x);
+    press(g, 'bellFar');
+    expect(g.interactions().find((i) => i.id === 'bellFar')?.ready).toBe(false); // on its way
+    idle(g, F.rideSeconds + 0.3);
+    expect(raftDocked(g, 'far')).toBe(true);
+    expect(g.state.notice).not.toContain('布籃');
+    expect(g.interactions().some((i) => i.id === 'bellFar')).toBe(false);
+    goTo(g, F.xs[0]);
+    press(g, 'winder');
+    expect(g.state.notice).not.toContain('布籃');
+    idle(g, F.rideSeconds + 0.5);
+    expect(raftDocked(g, 'near')).toBe(true);
+    expect(walk(g, sense, 8, -1)?.id).toBe('ferry-west');
+    expect(g.state.won && g.state.ferry.basket === 'handed').toBe(true);
+  });
+
+  it('from 04 across to 06, and the left bell still calls the raft back once the basket is handed over', () => {
+    const { g, sense } = arrive(FERRY, 'plaza-east', both);
+    goTo(g, F.xs[F.xs.length - 1]);
+    press(g, 'winder');
+    idle(g, F.rideSeconds + 0.5);
+    expect(raftDocked(g, 'far')).toBe(true);
+    expect(walk(g, sense, 8, 1)?.id).toBe('ferry-east');
+    Object.assign(g.state.player, { x: F.bell.x, y: F.bell.y, vx: 0 });
+    idle(g, 0.1);
+    press(g, 'bell');
+    idle(g, F.rideSeconds + 0.5);
+    expect(raftDocked(g, 'near')).toBe(true);
+  });
+
+  it('walking off the right bank with the raft away lands on the cloth, and the ladder leads out', () => {
+    const { g } = arrive(FERRY, 'dye-west', both);
+    idle(g, 12, -1);
+    expect(g.region()).toBe('left');
+  });
+
+  it('a first clear is never offered the right bank’s bell', () => {
+    const g = new Game(LEVELS[FERRY]);
+    Object.assign(g.state.ferry, { basket: 'raft' });
+    Object.assign(g.state.player, { x: F.bellFar.x, y: F.bellFar.y });
+    idle(g, 0.1);
+    expect(raftDocked(g, 'far')).toBe(true);
+    expect(g.interactions().some((i) => i.id === 'bellFar')).toBe(false);
+  });
+});

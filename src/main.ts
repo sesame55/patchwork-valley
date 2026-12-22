@@ -80,7 +80,7 @@ async function start() {
   if (arrival) {
     placeAtDoor(game, arrival);
     const fromName = LEVELS[arrival.to.level]?.name ?? '';
-    if (revisit) game.say(`從${fromName}沿著修好的路走回${level.name}。往${arrival.dir === 1 ? '右' : '左'}走進門口，就回${fromName}。`);
+    if (revisit) game.say(`從${fromName}沿著修好的路回到${level.name}。往${arrival.dir === 1 ? '右' : '左'}走進門口，就回${fromName}。`);
     else if (!checkpoint) game.say(level.lines?.opening ?? '');
   }
   // 繼續 points at the level last actually played; opening, refreshing or browsing only sets lastViewed.

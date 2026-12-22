@@ -317,6 +317,8 @@ export interface LevelData {
     gate: Solid;
     /** Recall bell on the near bank (works once the basket has boarded). */
     bell: Spot;
+    /** Its twin on the far bank: calls the raft over when you come back from the next level (H01 §18.34). */
+    bellFar: Spot;
     /** Basket waiting on the near bank. */
     basketAt: Vec2;
   };

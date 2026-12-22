@@ -99,6 +99,7 @@ const BINDINGS: Record<string, [Pick, Modes]> = {
   ferry_rails: [(h) => h.raftRails, 'v'],
   ferry_gate: [(h) => h.ferryGate, 'p'],
   ferry_bell: [(h) => h.ferryBell, 'r'],
+  ferry_bell_far: [(h) => h.ferryBellFar, 'r'],
   ferry_basket: [(h) => h.ferryBasket, 'pv'],
   dye_baffle: [(h) => h.dyeBaffle, 'r'],
   dye_outer: [(h) => h.dyeOuter, 'r'],

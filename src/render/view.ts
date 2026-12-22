@@ -1494,7 +1494,9 @@ export class GameView {
     }
     if (sc.ferryBell) {
       const t = s.time - f.bellRung;
-      sc.ferryBell.rotation.z = t >= 0 && t < 1.2 ? Math.sin(t * 18) * 0.5 * (1 - t / 1.2) : 0;
+      const swing = t >= 0 && t < 1.2 ? Math.sin(t * 18) * 0.5 * (1 - t / 1.2) : 0;
+      sc.ferryBell.rotation.z = f.bellFar ? 0 : swing;
+      if (sc.ferryBellFar) sc.ferryBellFar.rotation.z = f.bellFar ? swing : 0;
     }
     if (sc.driveRope && sc.raft) {
       const pts = sc.driveRope.geometry.attributes.position as THREE.BufferAttribute;
