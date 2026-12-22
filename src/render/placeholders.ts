@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { PATCH_BOARD } from '../game/progress';
 import type { LevelData } from '../level/types';
-import { buildAlleyDoor, buildDropLadder, buildRoof } from './sideRoutes';
+import { buildAlleyDoor, buildDropLadder, buildHallWay, buildRoof } from './sideRoutes';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { PALETTE, brass, clothMaterial, patchworkTexture, plain, quiltTexture, ropeTexture } from './fabric';
 
@@ -361,6 +361,8 @@ export function buildScenery(L: LevelData): SceneryHandles {
 
   const roof = buildRoof(L);
   if (roof) handles.extras.push(prop(roof));
+  // A hall's open way in has no door of its own to turn (level 7).
+  if (L.backLayer?.kind === 'hall') handles.extras.push(prop(buildHallWay(L.backLayer.portal)));
 
   // Level 2: pulley, tool rack, check latch, door bar, sample patch.
   const R = L.rack;
@@ -1269,7 +1271,7 @@ function buildToggles(
       handles.toggles[t.id] = { main };
       handles.extras.push(main);
     } else if (t.visual === 'door') {
-      const { main, frame, bar } = buildAlleyDoor(cx, w, h, a.bottom, a.z);
+      const { main, frame, bar } = buildAlleyDoor(cx, w, h, a.bottom, a.z, !t.layer);
       handles.toggles[t.id] = { main: prop(main), extra: prop(bar) };
       handles.extras.push(main, prop(frame), bar);
     } else if (t.visual === 'handover') {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { LevelData, Solid } from '../level/types';
+import type { LevelData, Portal, Solid } from '../level/types';
 import { PALETTE, clothMaterial, plain } from './fabric';
 
 /**
@@ -8,7 +8,8 @@ import { PALETTE, clothMaterial, plain } from './fabric';
  *   lane_roof    — the plank along the clothes line, the awnings, their posts and lines, and the far roofs
  *   ferry_track_walk — level 5: the walk by the cart track, its hung boards, lanterns, cart, and the far night
  *   roof_ladder  — the ladder let down (03, 05; scales from its top: rolled up → full length)
- *   alley_door   — the door on the rack (turns on its left edge)
+ *   alley_door   — 03: the door on the rack, 07: the hall's upper door (turns on its left edge)
+ *   post_hall_way — level 7: the curtained way into the hall on the lower floor
  */
 const WOOD = plain(PALETTE.wood);
 const HONEY = plain(PALETTE.honey);
@@ -271,6 +272,23 @@ function buildLaneRoof(L: LevelData, roof: Solid[]): THREE.Group {
   return g;
 }
 
+/** Level 7's way into the hall on the lower floor: a frame with a parted curtain, warm light behind. */
+export function buildHallWay({ x, y }: Portal): THREE.Group {
+  const g = new THREE.Group();
+  g.name = g.userData.glbName = 'post_hall_way';
+  const z = -1.3;
+  const [w, h] = [0.62, 1.12];
+  g.add(block(w, h, 0.02, new THREE.MeshStandardMaterial({ color: '#c98a45', emissive: '#a8641f', emissiveIntensity: 0.55, roughness: 1 }), x, y + h / 2, z - 0.06));
+  for (const d of [-1, 1]) {
+    g.add(block(0.08, h + 0.06, 0.1, WOOD, x + d * (w / 2 + 0.04), y + h / 2, z));
+    g.add(block(0.17, h - 0.06, 0.03, clothMaterial({ base: '#2f5d66', accent: '#8fc0b4', cell: 5, border: PALETTE.thread }), x + d * (w / 2 - 0.085), y + h / 2, z - 0.02));
+  }
+  g.add(block(w + 0.26, 0.1, 0.14, WOOD, x, y + h + 0.06, z));
+  // A small envelope over the lintel, so it reads as the post's own door.
+  g.add(block(0.24, 0.16, 0.03, plain(CREAM), x, y + h + 0.2, z + 0.02), block(0.05, 0.05, 0.02, plain('#b8473a'), x, y + h + 0.2, z + 0.045));
+  return g;
+}
+
 /** The ladder let down from the roof: hangs from its top edge, rolled up until then (view.ts scales it). */
 export function buildDropLadder(x: number, top: number, bottom: number, z: number): THREE.Group {
   const g = ladderParts(bottom - top);
@@ -279,8 +297,8 @@ export function buildDropLadder(x: number, top: number, bottom: number, z: numbe
   return g;
 }
 
-/** The door on the rack: the panel turns on its left edge; frame and lintel stay. */
-export function buildAlleyDoor(x: number, w: number, h: number, y: number, z: number): { main: THREE.Group; frame: THREE.Group; bar: THREE.Group } {
+/** A side route's door: the panel turns on its left edge; frame and lintel stay. The bar hangs on the side it is worked from. */
+export function buildAlleyDoor(x: number, w: number, h: number, y: number, z: number, front = false): { main: THREE.Group; frame: THREE.Group; bar: THREE.Group } {
   const main = new THREE.Group();
   main.position.set(x - w / 2, y, z);
   main.userData.glbName = 'alley_door';
@@ -293,9 +311,9 @@ export function buildAlleyDoor(x: number, w: number, h: number, y: number, z: nu
   frame.userData.glbName = 'alley_door';
   for (const dx of [-w / 2 - 0.05, w / 2 + 0.05]) frame.add(block(0.08, h + 0.06, 0.1, WOOD, x + dx, y + h / 2, z));
   frame.add(block(w + 0.24, 0.1, 0.14, WOOD, x, y + h + 0.06, z));
-  // The bar, seen from the alley: on the wall by the door, turned up once it is off.
+  // The bar: on the wall by the door (seen from the alley in level 3), turned up once it is off.
   const bar = new THREE.Group();
-  bar.position.set(x + w / 2 + 0.12, y + 0.55, -1.93);
+  bar.position.set(x + w / 2 + 0.12, y + 0.55, front ? z + 0.09 : -1.93);
   bar.add(block(0.4, 0.07, 0.05, plain('#c23b30'), -0.18, 0, 0), block(0.09, 0.09, 0.07, HONEY, 0, 0, 0.01));
   return { main, frame, bar };
 }

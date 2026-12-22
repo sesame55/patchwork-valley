@@ -597,9 +597,11 @@ export interface BackLayer {
   room: { minX: number; maxX: number; height: number };
   /**
    * What the greybox is: 'room' (level 2's workroom, default), 'lane' (level 4's boardwalk by the cart
-   * track) or 'alley' (level 3's lane behind the houses, open at both ends).
+   * track) or 'alley' (level 3's lane behind the houses,
+   * open at both ends) or 'hall' (level 7's sorting hall behind the whole post office: like an alley, but
+   * out of sight until you go in).
    */
-  kind?: 'room' | 'lane' | 'alley';
+  kind?: 'room' | 'lane' | 'alley' | 'hall';
   /** The guide's text while there. Default: only optional things here, go back the way you came. */
   guide?: string;
   /** What the front is called from the back (F target, step-out line). Default 工坊前面. */
@@ -608,7 +610,7 @@ export interface BackLayer {
   blocked?: string;
   /**
    * Codex's model under public/assets/models/ replacing the greybox (node `back_room`, `back_lane` for
-   * a lane, `back_alley` for an alley). Default shop_back.glb for a room; the others keep their greybox until one is set (H05 §13, H01 §18.49).
+   * a lane, `back_alley` for an alley, `back_hall` for a hall). Default shop_back.glb for a room; the others keep their greybox until one is set (H05 §13, H01 §18.49).
    */
   model?: string;
 }

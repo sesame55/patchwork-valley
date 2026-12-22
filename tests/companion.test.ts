@@ -229,7 +229,7 @@ describe('線團鼠 · level 7 (倒掛郵局)', () => {
   it('is piece 7 and the first of the level’s ✦ finds; not there at the spawn', () => {
     expect(C.id).toBe('post-mouse');
     expect(C.yarn?.part).toBe(7);
-    expect(exploreItems(invertedPost).map((i) => i.id)).toEqual(['post-mouse', 'post-chute-letter', 'post-home-letter']);
+    expect(exploreItems(invertedPost).map((i) => i.id)).toEqual(['post-mouse', 'post-chute-letter', 'post-home-letter', 'post-slot-tag']);
     const g = new Game(invertedPost);
     for (let i = 0; i < 60; i++) g.update(1 / 120, { move: 0, jump: false });
     expect(g.state.critter.at).toBe(0);

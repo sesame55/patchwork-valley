@@ -267,7 +267,7 @@ export class GameView {
     this.scene.add(fill);
     if (look) {
       const B = level.backLayer;
-      this.look = new LookView(look, B && { z: B.z, minX: B.room.minX, maxX: B.room.maxX });
+      this.look = new LookView(look, B && { z: B.z, minX: B.kind === 'hall' ? -Infinity : B.room.minX, maxX: B.kind === 'hall' ? Infinity : B.room.maxX });
       this.scene.add(this.look.root);
     }
 
@@ -767,7 +767,7 @@ export class GameView {
     }
     // Fade what stands in front of the back room while the actor is in there.
     // An alley's own people stand behind the walk, so they stay anyway; the front ones fade with the front.
-    const keep = [this.actor.root, this.focusRing, ...(BL?.kind === 'alley' ? [] : [this.residents.root])];
+    const keep = [this.actor.root, this.focusRing, ...(BL?.kind === 'alley' || BL?.kind === 'hall' ? [] : [this.residents.root])];
     this.back?.fade(this.scene, keep, depth);
     if (this.look) {
       const lamp = L.toggles?.find((t) => t.visual === 'lamp');
@@ -1365,7 +1365,7 @@ export class GameView {
     const c = game.state.critter;
     const wind = c.found ? Math.min(1, this.followT / 0.6) : 0;
     // Not from an alley: what it crosses in front has faded away there.
-    line.visible = (c.at > 0 || c.t < 1) && wind < 1 && !(game.state.layer && this.level.backLayer?.kind === 'alley');
+    line.visible = (c.at > 0 || c.t < 1) && wind < 1 && !(game.state.layer && ['alley', 'hall'].includes(this.level.backLayer?.kind ?? ''));
     if (!line.visible) return;
     const pts: [number, number][] = C.spots.slice(0, c.from + 1).map((q) => [q.x, q.y + 0.03]);
     pts.push([m.position.x, m.position.y + 0.08]);
@@ -1784,6 +1784,7 @@ export class GameView {
           // 探索 find: gone once taken; the glint shows only while it can be taken.
           const ready = (!t.needs || !!s.toggles[t.needs]) && toggleReady(game, t);
           main.visible = !s.toggles[t.id] && (ready || !t.look?.appears);
+          if (t.layer && this.back?.hidden) main.visible &&= this.back.depth(game) > 0;
           if (extra) {
             extra.visible = ready;
             extra.rotation.y = s.time * 3;

@@ -570,6 +570,8 @@ function postGuidance(game: Game): Guidance {
   const signNote = game.toggle('sign') && !s.toggles.sign ? '不確定走哪邊，可以先翻看左岸的路牌。' : '';
   const below = region === 'valley' || (region === 'air' && p.y < 1.9);
   const onTop = region === 'right' || (region === 'cloth' && s.anchor === 'upper');
+  // 分信間 (H01 §18.51): once its upper door is unbolted, the stairs join the two floors.
+  const hall = !!s.toggles.hallDoor;
 
   if (s.won)
     return {
@@ -582,7 +584,7 @@ function postGuidance(game: Game): Guidance {
   if (so.basket === 'delivered')
     return below
       ? g(5, '走出歪窗門', '歪窗小門打開了。往右走出郵局。')
-      : g(5, '下到下層', '布籃已經送進歪窗小門。從右平台左緣跳下下層，往右走出郵局。');
+      : g(5, '下到下層', '布籃已經送進歪窗小門。從右平台左緣跳下下層，往右走出郵局。' + (hall ? '也可以從分信間的階梯走下去。' : ''));
   if (so.basket === 'loop') return g(4, '布籃繞上層', '布籃正從上層出口繞過空郵袋回收架，等它回到托盤。');
   if (so.basket === 'down') return g(4, '布籃送往下層', '布籃正從下層出口滑向歪窗小門。');
 
@@ -593,7 +595,9 @@ function postGuidance(game: Game): Guidance {
         3,
         '收回身線',
         s.latched
-          ? '分揀盤扣住了。按 X 收回身線，爬郵袋堆回左岸，過橋到右平台的托盤放籃。'
+          ? hall
+            ? '分揀盤扣住了。按 X 收回身線，走進分信間（拉柄左邊的門按 W），沿階梯上到右平台的托盤放籃。'
+            : '分揀盤扣住了。按 X 收回身線，爬郵袋堆回左岸，過橋到右平台的托盤放籃。'
           : '分揀盤扣住了。按 X 收回身線，再用布橋把接籃架抬到頂扣住。',
       );
     if (r.teeth > 0) return g(3, '扣住分揀盤', '窗口露出歪窗，盤子轉向下層了。到拉柄右邊的止回扣按 F 扣住。');
@@ -617,12 +621,13 @@ function postGuidance(game: Game): Guidance {
 
   if (!r.latched) {
     if (below) return g(2, '掛上身線', `到分揀盤正下方的拉柄按 F，掛上身線。${signNote}`);
-    return g(2, '下到下層', '分揀盤在下層。從左岸邊緣跳下去，或按 2 接成坡道走下去；回來時爬郵袋堆。');
+    return g(2, '下到下層', '分揀盤在下層。從左岸邊緣跳下去，或按 2 接成坡道走下去；回來時爬郵袋堆。' + (onTop ? (hall ? '右邊的門通分信間，階梯也通下層。' : '右平台後面有一扇閂著的門，拉開就多一道階梯可走。') : ''));
   }
 
   if (r.teeth < 0 && so.postmark)
     return g(3, '改選下層', '上層只會繞回托盤。到下層的止回扣按 F 解扣，再掛身線改拉右邊腳墊。');
   if (!onTop) {
+    if (hall && below) return g(4, '回到右平台', '走進分信間（拉柄左邊的門按 W），沿階梯上到右平台的托盤。');
     const bridge = s.anchor === 'upper' && !game.slack ? '走過布橋' : '按 1 搭橋、按 E 收緊，再走過去';
     return g(4, '回到右平台', region === 'left' ? `${bridge}，到右平台的托盤。` : `爬郵袋堆回左岸，${bridge}，到右平台的托盤。`);
   }

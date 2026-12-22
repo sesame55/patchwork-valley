@@ -9,7 +9,8 @@ import { block, rope } from './sideRoutes';
  * The 2.5D back layer in the scene (H01 §18.13), greybox: a small room behind the play plane, how
  * deep the actor is (0 front … 1 back), and fading whatever in front would hide them there.
  * Reads the game only. Codex's model replaces the room through the node `back_room` (H01 §18.13),
- * or level 4's lane (`back_lane`, H05 §13) and level 3's alley (`back_alley`, H01 §18.49) once
+ * or level 4's lane (`back_lane`, H05 §13), level 3's alley (`back_alley`, H01 §18.49) and level 7's hall
+ * (`back_hall`, §18.51) once
  * `BackLayer.model` names their file.
  */
 const std = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
@@ -173,9 +174,151 @@ function buildAlley(B: BackLayer): THREE.Group {
   return g;
 }
 
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  turn?: number;
+  color?: string;
+}
+
+/** Many flat boxes at one depth in a single draw. */
+function many(list: Box[], z: number, depth: number, mat: THREE.Material): THREE.InstancedMesh {
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, depth), mat, list.length);
+  const at = new THREE.Object3D();
+  list.forEach((b, i) => {
+    at.position.set(b.x, b.y, z);
+    at.rotation.set(0, 0, b.turn ?? 0);
+    at.scale.set(b.w, b.h, 1);
+    at.updateMatrix();
+    mesh.setMatrixAt(i, at.matrix);
+    if (b.color) mesh.setColorAt(i, new THREE.Color(b.color));
+  });
+  return mesh;
+}
+
+/**
+ * Level 7's sorting hall (H01 §18.51), greybox: a wall of pigeonholes from floor to ceiling, stairs of
+ * letter drawers up to the platform's door, lamps, and sacks. Drawers and letters are instanced.
+ */
+function buildHall(B: BackLayer): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'back_hall';
+  const z = B.z;
+  const depth = 0.44;
+  const wallZ = z - 0.42;
+  const wood = std('#7a4a32');
+  const dark = std('#1d2a44');
+  const edge = std('#a87245');
+  const knob = new THREE.MeshStandardMaterial({ color: '#d9a94e', roughness: 0.4, metalness: 0.5 });
+  const [low, high] = [B.solids[0], B.solids[B.solids.length - 1]];
+  const [x0, x1] = [-6.9, 6.9];
+  const ceiling = B.portal.y + B.room.height;
+  // Behind everything, wider than the screen: nothing of the front shows past the hall's ends.
+  g.add(block(x1 - x0, 8.5, 0.04, dark, 0, 2.4, wallZ - 0.12));
+  g.add(block(x1 - x0, 0.9, 0.7, std('#5b3524'), 0, ceiling + 0.45, z - 0.05));
+  // Floors: the lower one runs on to the left, the landing to the right, both past what can be reached.
+  const floor = (a: number, b: number, top: number) => {
+    g.add(block(b - a, 0.07, depth + 0.04, std('#c39a5f'), (a + b) / 2, top - 0.035, z));
+    g.add(block(b - a, top + 2.53, depth, wood, (a + b) / 2, (top - 0.07 - 2.6) / 2, z));
+  };
+  floor(x0, low.maxX, low.top);
+  floor(high.minX, x1, high.top);
+  for (const s of B.solids.slice(1, -1)) {
+    const x = (s.minX + s.maxX) / 2;
+    const w = s.maxX - s.minX;
+    g.add(block(w - 0.01, s.top + 2.55, depth, wood, x, (s.top - 0.05 - 2.6) / 2, z));
+    g.add(block(w, 0.05, depth + 0.03, edge, x, s.top - 0.025, z));
+  }
+  // Drawer fronts down the stairs and under both floors, each with its knob.
+  const front = z + depth / 2 + 0.012;
+  const faces = ['#94603c', '#86543a', '#a06c44'];
+  const boxes: Box[] = [];
+  const knobs: Box[] = [];
+  const drawers = (a: number, b: number, top: number, count: number) => {
+    const w = (b - a) / count;
+    for (let i = 0; i < count; i++)
+      for (let y = top - 0.27; y > -2.4; y -= 0.3) {
+        const x = a + (i + 0.5) * w;
+        boxes.push({ x, y, w: w - 0.035, h: 0.25, color: faces[(boxes.length * 2) % 3] });
+        knobs.push({ x, y: y + 0.02, w: 0.045, h: 0.045 });
+      }
+  };
+  for (const s of B.solids.slice(1, -1)) drawers(s.minX, s.maxX, s.top, 1);
+  drawers(high.minX, 6.65, high.top, 6);
+  drawers(-6.75, low.maxX, low.top, 14);
+  g.add(many(boxes, front, 0.025, std('#ffffff')), many(knobs, front + 0.02, 0.04, knob));
+  // The pigeonholes: one instanced board set and one instanced set of letters.
+  const [cw, ch] = [0.44, 0.34];
+  const cols = Math.floor((x1 - x0) / cw);
+  const bottom = low.top + 0.32;
+  const rows = Math.floor((ceiling - 0.1 - bottom) / ch);
+  const frame = std('#6a4230');
+  for (let i = 0; i <= cols; i++) g.add(block(0.035, rows * ch, 0.16, frame, x0 + i * cw, bottom + (rows * ch) / 2, wallZ));
+  for (let j = 0; j <= rows; j++) g.add(block(cols * cw, 0.035, 0.17, frame, x0 + (cols * cw) / 2, bottom + j * ch, wallZ));
+  const paper = ['#e6dabd', '#d8c69c', '#cbb68c', '#c98f6a', '#8fa9a6', '#b9c0cc'];
+  const spots: Box[] = [];
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  // 歪窗那戶's own slot, over the find: edged in worn brass, and empty.
+  const own = { i: Math.floor((-1.6 - x0) / cw), j: 1 };
+  const [ox, oy] = [x0 + (own.i + 0.5) * cw, bottom + (own.j + 0.5) * ch];
+  for (const d of [-1, 1])
+    g.add(block(0.045, ch + 0.045, 0.03, knob, ox + (d * cw) / 2, oy, wallZ + 0.1), block(cw + 0.045, 0.045, 0.03, knob, ox, oy + (d * ch) / 2, wallZ + 0.1));
+  for (let i = 0; i < cols; i++)
+    for (let j = 0; j < rows; j++) {
+      const x = x0 + (i + 0.5) * cw;
+      const y = bottom + j * ch;
+      if (i === own.i && j === own.j) continue;
+      for (let k = Math.floor(rnd() * 4); k > 0; k--) {
+        const h = 0.13 + rnd() * 0.1;
+        spots.push({ x: x + (rnd() - 0.5) * 0.24, y: y + 0.02 + h / 2, w: 0.05 + rnd() * 0.12, h, turn: (rnd() - 0.5) * 0.3, color: paper[Math.floor(rnd() * paper.length)] });
+      }
+    }
+  g.add(many(spots, wallZ + 0.01, 0.03, std('#ffffff')));
+  // Lamps on long cords.
+  const lit = new THREE.MeshStandardMaterial({ color: '#ffe2a0', emissive: '#ffc46a', emissiveIntensity: 1 });
+  const lamp = (x: number, drop: number) => {
+    const y = ceiling - drop;
+    g.add(rope([x, ceiling, z - 0.1], [x, y, z - 0.1], 0.012));
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.2, 16), lit);
+    m.position.set(x, y - 0.1, z - 0.1);
+    g.add(m, block(0.3, 0.03, 0.3, edge, x, y + 0.015, z - 0.1));
+  };
+  lamp(-1.6, 1.75);
+  lamp(0.7, 1.35);
+  lamp(3.0, 0.75);
+  lamp(5.35, 0.7);
+  // Sacks waiting on the lower floor's far end and up on the landing.
+  const sack = (x: number, y: number, s: number) => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.2 * s, 18, 14), clothMaterial({ base: '#b8935a', accent: '#8c6a3a', cell: 5 }));
+    m.scale.y = 1.15;
+    m.position.set(x, y + 0.21 * s, z - 0.08);
+    g.add(m, block(0.1 * s, 0.1 * s, 0.1 * s, std('#b8473a'), x, y + 0.45 * s, z - 0.08));
+  };
+  sack(-2.45, low.top, 1);
+  sack(-2.8, low.top, 1.2);
+  sack(5.55, high.top, 1);
+  // Both ways out: a low arch on the camera side.
+  for (const o of [B.portal, ...(B.portals ?? [])]) {
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.022, 6, 24, Math.PI), std('#e3b468'));
+    arch.position.set(o.x, o.y + 0.72, z + 0.2);
+    g.add(arch);
+  }
+  return g;
+}
+
+const KINDS = {
+  room: { node: 'back_room', build: buildRoom },
+  lane: { node: 'back_lane', build: buildLane },
+  alley: { node: 'back_alley', build: buildAlley },
+  hall: { node: 'back_hall', build: buildHall },
+};
+
 /** Its model: named in the level data, or level 2's workroom. The others keep their greybox until named. */
 export function backLayerFile({ backLayer: B }: LevelData): string | undefined {
-  const file = B && (B.model ?? (B.kind === 'lane' || B.kind === 'alley' ? undefined : 'shop_back.glb'));
+  const file = B && (B.model ?? ((B.kind ?? 'room') === 'room' ? 'shop_back.glb' : undefined));
   return file && `models/${file}`;
 }
 
@@ -189,12 +332,15 @@ export class BackLayerView {
   readonly root: THREE.Group;
   private faded: Faded[] | null = null;
   private shown = 0;
+  /** Cords drawn as plain lines in front of an alley or a hall: off (an unseen layer) while inside. */
+  private readonly lines: THREE.Object3D[] = [];
   private readonly B: BackLayer;
 
   constructor(level: LevelData, onRoom: (room: THREE.Object3D) => void) {
     const B = (this.B = level.backLayer!);
-    const node = B.kind === 'lane' ? 'back_lane' : B.kind === 'alley' ? 'back_alley' : 'back_room';
-    this.root = B.kind === 'lane' ? buildLane(B) : B.kind === 'alley' ? buildAlley(B) : buildRoom(B);
+    const { node, build } = KINDS[B.kind ?? 'room'];
+    this.root = build(B);
+    this.root.visible = !this.hidden;
     const file = backLayerFile(level);
     if (!file) return;
     void loadModel(file).then(gltf => {
@@ -207,6 +353,11 @@ export class BackLayerView {
       this.root.add(room);
       onRoom(room);
     });
+  }
+
+  /** A hall is out of sight until you go in (the front has its own dark wall there). */
+  get hidden(): boolean {
+    return this.B.kind === 'hall';
   }
 
   /** How far into the back the actor is: 0 front, 1 back, eased while stepping. */
@@ -231,6 +382,8 @@ export class BackLayerView {
     if (depth <= 0 && this.shown <= 0) return;
     if (!this.faded) this.faded = this.findOccluders(scene, keep);
     this.shown = depth;
+    if (this.hidden) this.root.visible = depth > 0.001;
+    for (const l of this.lines) l.layers.set(depth > 0.3 ? 31 : 0);
     const opacity = 1 - (1 - BACK_FADE) * depth;
     for (const f of this.faded) {
       const on = depth > 0.001;
@@ -245,12 +398,14 @@ export class BackLayerView {
     const { minX, maxX, height } = this.B.room;
     const y0 = this.B.portal.y + 0.05;
     const area = new THREE.Box3(new THREE.Vector3(minX - 0.2, y0, -Infinity), new THREE.Vector3(maxX + 0.2, y0 + height + 0.3, Infinity));
-    // An alley runs behind the whole lane: everything in front of it goes, or it would hang in the air.
-    if (this.B.kind === 'alley') area.set(new THREE.Vector3(-Infinity, -Infinity, -Infinity), new THREE.Vector3(Infinity, Infinity, Infinity));
+    // An alley or a hall runs behind the whole level: everything in front of it goes, or it would hang in the air.
+    const whole = this.B.kind === 'alley' || this.B.kind === 'hall';
+    if (whole) area.set(new THREE.Vector3(-Infinity, -Infinity, -Infinity), new THREE.Vector3(Infinity, Infinity, Infinity));
     const box = new THREE.Box3();
     const out: Faded[] = [];
     scene.updateMatrixWorld();
     scene.traverse((o) => {
+      if (whole && (o as THREE.Line).isLine && !skip.has(o)) this.lines.push(o);
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh || skip.has(o) || !o.visible) return;
       box.setFromObject(mesh);
@@ -258,7 +413,7 @@ export class BackLayerView {
       // A lane has no back wall: the track, cart and rack behind it (or level with it) stay solid.
       if (this.B.kind === 'lane' && box.max.z < this.B.z + 0.35) return;
       // An alley keeps what hangs on its wall (the door's bar) and the bunting over it.
-      if (this.B.kind === 'alley' && box.max.z < this.B.z + 0.12) return;
+      if (whole && box.max.z < this.B.z + 0.12) return;
       const copy = (m: THREE.Material) => {
         const c = m.clone();
         // clone() leaves these behind; without them the weave (render/look.ts) would blink off.

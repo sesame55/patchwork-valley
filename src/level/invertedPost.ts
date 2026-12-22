@@ -1,4 +1,4 @@
-import type { LevelData } from './types';
+import type { LevelData, Solid } from './types';
 
 /**
  * Level 7 · 倒掛郵局 (H01 §11), greybox. The post office hangs under the patch shop's floor, so its
@@ -14,11 +14,30 @@ import type { LevelData } from './types';
  *    postmark (first time only); unlatch and choose again. Lower: it goes through the door, which opens.
  *  - The mailbags by the left wall are a return ladder from the lower floor up to the left bank.
  *  - Optional: the route sign on the left bank shows which outlet has the crooked window.
+ *
+ * A side route (H01 §18.51), greybox: 分信間 — the hall of pigeonholes behind the post office, with stairs of
+ * letter drawers from the lower floor up to the right platform. Its upper door is bolted on the platform's
+ * side, so the first way over is still the bridge; once unbolted, every trip between the disc and the tray
+ * can take the stairs. The rack still needs the taut bridge.
  */
 
 const TOP = 2.5;
 const FLOOR = 0.42;
 const PLATFORM_BOTTOM = 2.2;
+
+/** 分信間: the lower way in (between the left pad and the handle), the upper door (right of the tray). */
+const HALL_IN = -0.3;
+const HALL_DOOR = 4.65;
+const HALL_STAIR = { left: 0.95, width: 0.3, count: 9 };
+const hallStairs: Solid[] = Array.from({ length: HALL_STAIR.count }, (_, k) => ({
+  minX: HALL_STAIR.left + k * HALL_STAIR.width,
+  maxX: HALL_STAIR.left + (k + 1) * HALL_STAIR.width,
+  top: Math.round((FLOOR + ((k + 1) * (TOP - FLOOR)) / (HALL_STAIR.count + 1)) * 1000) / 1000,
+  bottom: -1.2,
+  region: 'back',
+  style: 'wood',
+}));
+const HALL_LANDING = HALL_STAIR.left + HALL_STAIR.count * HALL_STAIR.width; // 3.65
 
 export const invertedPost: LevelData = {
   id: 'inverted-post',
@@ -34,6 +53,26 @@ export const invertedPost: LevelData = {
   bounds: { minX: -5.6, maxX: 5.62 },
   depth: { back: -1.4, front: 0.7 },
   spawn: { x: -4.8, y: TOP },
+  backLayer: {
+    name: '分信間',
+    kind: 'hall',
+    z: -1.6,
+    solids: [
+      { minX: -2.4, maxX: HALL_STAIR.left, top: FLOOR, bottom: -1.2, region: 'back', style: 'floor' },
+      ...hallStairs,
+      { minX: HALL_LANDING, maxX: 5.4, top: TOP, bottom: -1.2, region: 'back', style: 'floor' },
+    ],
+    bounds: { minX: -2.1, maxX: 5.15 },
+    portal: { x: HALL_IN, y: FLOOR, reach: 0.3, front: '下層' },
+    portals: [
+      { x: HALL_DOOR, y: TOP, reach: 0.27, front: '右平台', needs: 'hallDoor', shut: '門閂在右平台那一側。從右平台按 F 拉開，這扇門才會通。' },
+    ],
+    zoom: 1.2,
+    room: { minX: -2.4, maxX: 5.4, height: 4.1 },
+    front: '郵局前面',
+    blocked: '在分信間裡碰不到布橋和分揀盤。走到門邊按 S（或 ↓）回到前面。',
+    guide: '整面牆都是信格。抽屜疊成的階梯連著上下兩層：下面的門通分揀盤，上面的門通右平台。走到門邊按 S（或 ↓）出去。',
+  },
   // Revisits: the ramp, so the whole level can be walked to the crooked-window door and back.
   mendedAnchor: 'lower',
   cloth: {
@@ -211,6 +250,32 @@ export const invertedPost: LevelData = {
       collect: 'post-home-letter',
       visual: 'curio',
       look: { shape: 'card', color: '#c35b3c', z: -0.4, appears: true },
+    },
+    {
+      // 分信間的捷徑: bolted on the platform's side, so the bridge comes first.
+      id: 'hallDoor',
+      name: '分信間的門閂',
+      label: '拉開門閂',
+      spot: { x: HALL_DOOR, y: TOP, radius: 0.3 },
+      doneText: '門閂拉開了。門後是分信間，一道階梯直通下層。按 W（或 ↑）進去，以後上下層不必再繞郵袋堆和布橋。',
+      optional: true,
+      mended: true,
+      visual: 'door',
+      art: { minX: HALL_DOOR - 0.27, maxX: HALL_DOOR + 0.27, top: TOP + 1.08, bottom: TOP, z: -1.3 },
+    },
+    {
+      // 分信間: away from the stairs, at the foot of the wall of pigeonholes.
+      id: 'slotTag',
+      name: '「歪窗那戶」的信格',
+      label: '看看那一格',
+      layer: 1,
+      spot: { x: -1.6, y: FLOOR, radius: 0.35 },
+      doneText: '每一格都貼著名牌。「歪窗那戶」那一格是空的，邊角卻磨得發亮，像是有人天天來看。名牌掉在地上，你先替他們收好。',
+      optional: true,
+      curio: true,
+      collect: 'post-slot-tag',
+      visual: 'curio',
+      look: { shape: 'card', color: '#e2c27a', z: -1.75, glintY: 0.45 },
     },
   ],
   decor: [
