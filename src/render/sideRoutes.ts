@@ -3,10 +3,11 @@ import type { LevelData, Solid } from '../level/types';
 import { PALETTE, clothMaterial, plain } from './fabric';
 
 /**
- * Level 3's roof and alley (H01 §18.49), greybox. Each part carries the node name that replaces it once
- * Codex's lane_props.glb has it (`userData.glbName`); until then it stays when the models load.
+ * The side routes' parts (H01 §18.49 on), greybox. Each carries the node name that replaces it once the
+ * level's own props GLB has it (`userData.glbName`); until then it stays when the models load.
  *   lane_roof    — the plank along the clothes line, the awnings, their posts and lines, and the far roofs
- *   roof_ladder  — the ladder let down to the rack (scales from its top: rolled up → full length)
+ *   ferry_track_walk — level 5: the walk by the cart track, its hung boards, lanterns, cart, and the far night
+ *   roof_ladder  — the ladder let down (03, 05; scales from its top: rolled up → full length)
  *   alley_door   — the door on the rack (turns on its left edge)
  */
 const WOOD = plain(PALETTE.wood);
@@ -105,10 +106,129 @@ function farRoofs(): THREE.Group {
   return g;
 }
 
-/** Everything of the roof that doesn't move, and the ladder that is always there. */
+/** Everything of a high route that doesn't move, and the ladder that is always there. */
 export function buildRoof(L: LevelData): THREE.Group | null {
   const roof = L.solids.filter((b) => b.style === 'roof');
   if (!roof.length) return null;
+  const g = L.id === 'return-ferry' ? buildTrackWalk(roof) : buildLaneRoof(L, roof);
+  for (const c of L.climbs ?? []) {
+    if (c.needs) continue;
+    const l = ladderParts(c.top - c.bottom + 0.45);
+    l.position.set(c.x, c.bottom, -0.34);
+    g.add(l);
+  }
+  return g;
+}
+
+/** Boards across a walk, their tops at the solid's. */
+function boards(b: Solid, n: number, depth: number): THREE.Mesh[] {
+  const w = (b.maxX - b.minX) / n;
+  return Array.from({ length: n }, (_, i) => block(w - 0.02, 0.07, depth, i % 2 ? HONEY : WOOD, b.minX + (i + 0.5) * w, b.top - 0.035, 0));
+}
+
+/**
+ * Level 5's walk beside the cart track (H01 §18.50): two fixed stretches on arms from the track, two boards
+ * hung from a line of lanterns between them, the parked cart, and the night beyond the houses.
+ */
+function buildTrackWalk([right, near, far, left]: Solid[]): THREE.Group {
+  const g = new THREE.Group();
+  g.name = 'ferry_track_walk';
+  g.userData.glbName = 'ferry_track_walk';
+  for (const b of [right, left]) {
+    g.add(...boards(b, Math.round((b.maxX - b.minX) / 0.38), 0.56));
+    for (let x = b.minX + 0.15; x < b.maxX; x += (b.maxX - b.minX - 0.3) / 2) g.add(block(0.07, 0.08, 0.75, WOOD, x, b.top - 0.11, -0.42));
+  }
+  // The line: a pole at the river end of each stretch, sagging in between.
+  const z = -0.32;
+  const a = { x: left.maxX - 0.1, y: left.top + 1.86 };
+  const b = { x: right.minX + 0.1, y: right.top + 2.06 };
+  for (const [o, floor] of [[a, left.top], [b, right.top]] as const) g.add(block(0.07, o.y - floor + 0.06, 0.07, WOOD, o.x, (o.y + floor) / 2, z));
+  const onLine = (x: number) => {
+    const u = (x - a.x) / (b.x - a.x);
+    return a.y + (b.y - a.y) * u - 0.3 * 4 * u * (1 - u);
+  };
+  const N = 10;
+  for (let i = 0; i < N; i++) {
+    const [x0, x1] = [i, i + 1].map((k) => a.x + ((b.x - a.x) * k) / N);
+    g.add(rope([x0, onLine(x0), z], [x1, onLine(x1), z]));
+  }
+  // Each board hangs by two cords at the back, where they don't cross the player.
+  for (const s of [near, far]) {
+    g.add(...boards(s, 5, 0.5));
+    for (const x of [s.minX + 0.07, s.maxX - 0.07]) g.add(rope([x, s.top - 0.04, -0.24], [x, onLine(x), z], 0.012));
+  }
+  // Small paper lanterns between the cords.
+  const lit = new THREE.MeshStandardMaterial({ color: '#ffdf9a', emissive: '#ffb95a', emissiveIntensity: 0.95, roughness: 0.8 });
+  const red = new THREE.MeshStandardMaterial({ color: '#e07a55', emissive: '#c2482c', emissiveIntensity: 0.6, roughness: 0.8 });
+  [-1.35, -0.65, 0.45, 1.25].forEach((x, i) => {
+    const y = onLine(x) - 0.15;
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 10), i % 2 ? red : lit);
+    m.scale.y = 1.15;
+    m.position.set(x, y, z);
+    g.add(m, block(0.07, 0.025, 0.07, WOOD, x, y + 0.1, z), block(0.07, 0.025, 0.07, WOOD, x, y - 0.1, z));
+  });
+  // 送貨小車: parked past the ladder, short of one wheel (it lies on the river's catch cloth).
+  const cart = new THREE.Group();
+  const cloth = clothMaterial({ base: '#3f8f86', accent: '#a7d8c8', cell: 5, border: PALETTE.thread });
+  cart.add(block(0.78, 0.26, 0.4, cloth, 0, 0.27, 0), block(0.84, 0.05, 0.46, HONEY, 0, 0.42, 0), block(0.84, 0.05, 0.46, WOOD, 0, 0.13, 0));
+  const wheel = (x: number) => {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 18), plain('#b9824a'));
+    w.rotation.x = Math.PI / 2;
+    w.position.set(x, 0.1, 0.24);
+    w.castShadow = true;
+    return w;
+  };
+  // The bare axle rests on a block.
+  cart.add(wheel(-0.26), block(0.05, 0.05, 0.08, WOOD, 0.26, 0.1, 0.24), block(0.16, 0.08, 0.16, HONEY, 0.26, 0.04, 0.18));
+  cart.position.set(-4.55, left.top, -0.42);
+  g.add(cart, farNight());
+  return g;
+}
+
+/** Above the river's roofs once the camera is up: a patched moon, stitched stars, 04's tower and 06's chimney. */
+function farNight(): THREE.Group {
+  const g = new THREE.Group();
+  const z = -2.5;
+  const add = (geo: THREE.BufferGeometry, color: string, x: number, y: number, dz = 0, turn = 0) => {
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+    m.position.set(x, y, z + dz);
+    m.rotation.z = turn;
+    g.add(m);
+  };
+  const flat = (w: number, h: number, color: string, x: number, y: number, dz = 0) => add(new THREE.PlaneGeometry(w, h), color, x, y + h / 2, dz);
+  const gable = (w: number, h: number, color: string, x: number, y: number) =>
+    add(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(0, h)])), color, x, y, 0.01);
+  // The moon: one round cloth with a patch, its edge in running stitch.
+  add(new THREE.CircleGeometry(0.52, 48), '#e9dcae', 3.45, 6.25);
+  flat(0.3, 0.26, '#d9c78f', 3.3, 6.22, 0.012);
+  for (let i = 0; i < 26; i++) {
+    const t = (i / 26) * Math.PI * 2;
+    add(new THREE.PlaneGeometry(0.075, 0.016), '#a8935c', 3.45 + Math.cos(t) * 0.44, 6.25 + Math.sin(t) * 0.44, 0.012, t + Math.PI / 2);
+  }
+  // Stars: two crossed stitches each.
+  for (const [x, y, s] of [[-4.9, 6.75, 0.09], [-3.9, 6.1, 0.07], [-3.0, 6.7, 0.08], [-1.7, 6.75, 0.09], [-0.2, 6.6, 0.07], [1.3, 6.8, 0.08], [2.55, 5.75, 0.07], [4.5, 6.75, 0.09]])
+    for (const t of [0.78, -0.78]) add(new THREE.PlaneGeometry(s * 1.7, 0.018), '#c9d6ee', x, y, 0.01, t);
+  // 04 (left): the station tower with its flag; 06 (right): the dyehouse's chimney. Dark, windows lit.
+  const wall = '#2b3d5c';
+  const roof = '#223150';
+  const lit = '#ffc873';
+  flat(0.5, 1.55, wall, -5.9, 4.45);
+  gable(0.72, 0.42, roof, -5.9, 6.0);
+  flat(0.13, 0.2, lit, -5.9, 5.45, 0.02);
+  flat(0.03, 0.4, roof, -5.9, 6.36);
+  flat(0.34, 0.19, '#a8473f', -5.72, 6.56, 0.02);
+  flat(1.1, 0.95, '#304363', -5.0, 4.5);
+  gable(1.3, 0.38, '#26375a', -5.0, 5.45);
+  flat(1.6, 0.9, wall, 5.5, 4.5);
+  gable(1.9, 0.5, roof, 5.5, 5.4);
+  flat(0.24, 1.3, '#26375a', 5.05, 5.2);
+  flat(0.13, 0.18, lit, 5.75, 4.95, 0.02);
+  for (const [x, y, s] of [[5.12, 6.72, 0.1], [5.24, 6.95, 0.14], [5.42, 7.24, 0.18]]) add(new THREE.CircleGeometry(s, 20), '#3d5273', x, y);
+  return g;
+}
+
+/** Level 3's roof (H01 §18.49). */
+function buildLaneRoof(L: LevelData, roof: Solid[]): THREE.Group {
   const g = new THREE.Group();
   g.name = 'lane_roof';
   g.userData.glbName = 'lane_roof';
@@ -147,12 +267,6 @@ export function buildRoof(L: LevelData): THREE.Group | null {
   const px = house.minX + 0.14;
   const floor = L.solids.find((b) => b.style !== 'roof' && px > b.minX && px <= b.maxX)?.top ?? 0;
   g.add(block(0.08, house.top - 0.1 - floor, 0.08, WOOD, px, (house.top - 0.1 + floor) / 2, -0.62));
-  for (const c of L.climbs ?? []) {
-    if (c.needs) continue;
-    const l = ladderParts(c.top - c.bottom + 0.45);
-    l.position.set(c.x, c.bottom, -0.34);
-    g.add(l);
-  }
   g.add(farRoofs());
   return g;
 }

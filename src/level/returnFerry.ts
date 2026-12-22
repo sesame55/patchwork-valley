@@ -1,4 +1,4 @@
-import type { LevelData } from './types';
+import type { LevelData, Solid } from './types';
 
 /**
  * Level 5 · 回線渡口 (H01 §11), greybox. Chapter 2 opens here: the body line (身線, H01 §10).
@@ -11,10 +11,29 @@ import type { LevelData } from './types';
  * X winds the line back, walk onto the raft, F winds the raft's own clockwork across to the right bank,
  * then F at the receiving table hands the basket over. Optional: with the raft stopped mid-river
  * (tooth 1) the rubbing board by the pad slides out (ferry-ripple).
+ *
+ * A side route (H01 §18.50), greybox: 軌道步道 — level 4's cart track passes right over the river. A ladder
+ * on the right bank goes up to the walk beside it, over two swinging boards, to a rolled-up ladder over the
+ * left bank. Only the right end is open at first, so the first crossing is still the raft's; once the
+ * ladder is down the river can be walked over both ways, which no basket can.
  */
 
 const BANK = 2;
 const WATER = 0;
+
+/**
+ * 軌道步道, right to left: the walk, two boards hung over the river, the walk again, like an
+ * arched bridge: hop up to the middle (0.24 each), walk down the other side. Above the track's rail (4.53).
+ */
+const TRACK: [minX: number, maxX: number, top: number][] = [
+  [2.0, 4.3, 4.62],
+  [0.12, 1.58, 4.86],
+  [-1.72, -0.28, 5.1],
+  [-5.2, -2.12, 4.86],
+];
+/** Between the life ring and the receiving table; between the rubbing board and the bell. */
+const LADDER_RIGHT = 2.42;
+const LADDER_LEFT = -3.1;
 
 export const returnFerry: LevelData = {
   id: 'return-ferry',
@@ -26,9 +45,15 @@ export const returnFerry: LevelData = {
     { minX: -6.4, maxX: -1.6, top: BANK, bottom: -1.2, region: 'left', style: 'bank' },
     { minX: -1.6, maxX: 1.6, top: WATER, bottom: -1.2, region: 'water', style: 'water' },
     { minX: 1.6, maxX: 6.4, top: BANK, bottom: -1.2, region: 'right', style: 'bank' },
+    ...TRACK.map(([minX, maxX, top]): Solid => ({ minX, maxX, top, bottom: top - 0.1, region: 'roof', style: 'roof' })),
   ],
   bounds: { minX: -5.5, maxX: 5.5 },
   depth: { back: -1.2, front: 0.7 },
+  rise: { from: 3.2, to: 4.6, lift: 1.7 },
+  climbs: [
+    { id: 'up', name: '軌道的梯子', x: LADDER_RIGHT, bottom: BANK, top: TRACK[0][2], reach: 0.25 },
+    { id: 'down', name: '放下的梯子', x: LADDER_LEFT, bottom: BANK, top: TRACK[3][2], reach: 0.2, needs: 'trackLadder' },
+  ],
   spawn: { x: -3, y: BANK },
   // No bridge here (noBridge): kept only because every level carries one cloth.
   cloth: { root: { x: -1.6, y: BANK }, hangEnd: { x: -1.5, y: 1.2 }, width: 1.5, thickness: 0.08 },
@@ -147,6 +172,31 @@ export const returnFerry: LevelData = {
       collect: 'ferry-dye-strip',
       visual: 'curio',
       look: { shape: 'card', color: '#7a3b5a', z: -0.55 },
+    },
+    {
+      // 軌道步道: the parked cart at its far end is the one that lost the wheel down in the river.
+      id: 'trackNote',
+      name: '小車裡的貨單',
+      label: '看看小車裡的貨單',
+      spot: { x: -4.55, y: TRACK[3][2], radius: 0.35 },
+      doneText: '一輛送貨小車停在軌道邊，少了一顆輪子。車裡夾著一張舊貨單：「廣場 → 河邊，布籃一只。」簽收欄上，是師傅的字。',
+      optional: true,
+      curio: true,
+      collect: 'ferry-track-note',
+      visual: 'curio',
+      look: { shape: 'card', color: '#efe6d2', z: -0.12, glintY: 0.5 },
+    },
+    {
+      // 軌道步道的捷徑: lets the ladder down to the left bank; from then on the river can be walked over.
+      id: 'trackLadder',
+      name: '捲起的梯子',
+      label: '放下梯子',
+      spot: { x: LADDER_LEFT, y: TRACK[3][2], radius: 0.35 },
+      doneText: '繩梯嘩啦一聲放到左岸。按 S（或 ↓）爬下去，以後不搖鈴也能走過河。',
+      optional: true,
+      mended: true,
+      visual: 'ladder',
+      art: { minX: LADDER_LEFT - 0.2, maxX: LADDER_LEFT + 0.2, top: TRACK[3][2], bottom: BANK, z: -0.34 },
     },
   ],
   decor: [

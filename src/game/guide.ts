@@ -474,13 +474,27 @@ function ferryGuidance(game: Game): Guidance {
   const g = (step: number, title: string, text: string): Guidance => ({ step, title, text, hint, done });
   const ripple = game.toggle('ripple') && !s.toggles.ripple;
 
+  if (region === 'roof') {
+    // 軌道步道 (H01 §18.50): optional; walks over the river, but only the raft carries the basket.
+    const open = !!s.toggles.trackLadder;
+    const rest = f.basket === 'handed' ? '' : '布籃還是要靠渡筏載。';
+    return {
+      step: s.won ? 6 : basketMoved ? 5 : 1,
+      title: '（可選）軌道步道',
+      text: open
+        ? `兩頭的梯子各通一岸，走到梯子旁按 S（或 ↓）爬下去。${rest}`
+        : `這是廣場小車的軌道，正好架在河上。踩著吊板往左走，盡頭有一把捲起的梯子，可以放到左岸。${rest}`,
+      hint,
+      done,
+    };
+  }
   if (s.won) {
     // Looking around: the river is the one stretch that takes more than walking (H01 §18.34).
     const back = (title: string, text: string): Guidance => ({ step: 6, title, text, hint, done });
     if (region === 'right' && !f.riding && !raftDocked(game, 'far'))
-      return back('搖鈴叫渡筏過來', '渡筏在左岸。到右岸邊的鈴旁按 F，它會划過來接你；往右走進染坊，就到風箱染坊。');
+      return back('搖鈴叫渡筏過來', '渡筏在左岸。到右岸邊的鈴旁按 F，它會划過來接你；也可以爬梯子，走上面的軌道過河。往右走進染坊，就到風箱染坊。');
     if (region === 'left' && !f.riding && !raftDocked(game, 'near') && !r.hooked)
-      return back('搖鈴召回渡筏', '渡筏在對岸。到岸邊的鈴旁按 F，把它叫回來。');
+      return back('搖鈴召回渡筏', '渡筏在對岸。到岸邊的鈴旁按 F，把它叫回來。' + (s.toggles.trackLadder ? '也可以爬梯子，走上面的軌道過河。' : ''));
     if (region === 'raft' && !f.riding && !r.hooked)
       return back('轉動筏上發條', '站在渡筏中央按 F，渡筏會載你到對岸；也可以直接走上岸。');
     return {
@@ -492,7 +506,7 @@ function ferryGuidance(game: Game): Guidance {
       done,
     };
   }
-  if (s.climb) return g(1, '爬上回梯', '沿回梯爬回左岸。');
+  if (s.climb) return s.climb.straight ? g(basketMoved ? 5 : 1, '爬梯子', '梯子通到上面的軌道步道。') : g(1, '爬上回梯', '沿回梯爬回左岸。');
   if (region === 'water' || (region === 'air' && p.y < 1.5))
     return g(basketMoved ? 4 : 1, '從回梯爬上左岸', '掉進河裡了，下面有接布接著。往左走到回梯，就會爬回左岸。');
   if (f.riding) return g(4, '渡筏過河中', '站穩，護欄會擋著。等渡筏靠岸。');
