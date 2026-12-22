@@ -75,7 +75,31 @@
             <div class="loading-bar" id="loading-bar" role="progressbar" aria-label="載入進度" aria-valuemin="0" aria-valuemax="100"></div>
             <p id="loading-text" role="status">正在鋪開布面…</p>
           </div>
+          <div class="seam-thread" aria-hidden="true"></div>
+          <p class="seam-label" id="seam-label"></p>
         </div>
+        <script>
+          // Walked in through a door: the same cloth the last page pulled over (src/ui/seam.ts).
+          (function () {
+            try {
+              var s = JSON.parse(sessionStorage.getItem('patchwork-valley.seam'));
+              if (!s || !/[?&]from=/.test(location.search)) return;
+              var el = document.getElementById('loading');
+              el.dataset.dir = s.dir;
+              el.classList.add('seam-on');
+              // Hold the layout of the last page until this one has its own text (LoadingScreen.settle).
+              var stage = el.closest('.stage');
+              if (s.stage) stage.style.cssText = 'flex:none;height:' + s.stage + 'px';
+              document.getElementById('levels').add(new Option(s.goal.replace('前往 ', '')));
+              document.body.classList.add('seam-load');
+              document.getElementById('seam-label').innerHTML = s.html;
+              addEventListener('DOMContentLoaded', function () {
+                var g = document.getElementById('goal');
+                if (g.textContent === '—') g.textContent = s.goal;
+              });
+            } catch (e) {}
+          })();
+        </script>
 
         <div class="win" id="win" hidden>
           <div class="card">

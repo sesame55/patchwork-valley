@@ -16,6 +16,7 @@ import { extraModels } from './render/extras';
 import { loadModel } from './render/models';
 import { GameView } from './render/view';
 import { EXTRA_WAIT_MS, LoadingScreen, atMost } from './ui/loading';
+import { arrivalLine, pullSeam, seamFor } from './ui/seam';
 import { Hud } from './ui/hud';
 import { PerfPanel } from './ui/perf';
 import { STORY_SEEN, StoryCards, storyOnEntry } from './ui/story';
@@ -79,8 +80,7 @@ async function start() {
   const arrival = arrivalDoor(level.id, fromDoor, new Set(saved.levels));
   if (arrival) {
     placeAtDoor(game, arrival);
-    const fromName = LEVELS[arrival.to.level]?.name ?? '';
-    if (revisit) game.say(`從${fromName}沿著修好的路回到${level.name}。往${arrival.dir === 1 ? '右' : '左'}走進門口，就回${fromName}。`);
+    if (revisit) game.say(arrivalLine(arrival));
     else if (!checkpoint) game.say(level.lines?.opening ?? '');
   }
   // 繼續 points at the level last actually played; opening, refreshing or browsing only sets lastViewed.
@@ -98,6 +98,7 @@ async function start() {
   // ---------- level navigation ----------
   // One compact select instead of a row of links, so the header stays on one line (✓ done, ✦ finds).
   const picker = document.getElementById('levels') as HTMLSelectElement;
+  picker.replaceChildren(); // a name put there while loading (index.html)
   const finished = new Set(loadProgress().levels);
   const found = new Set(loadProgress().found);
   LEVEL_ORDER.forEach((l, i) => {
@@ -186,7 +187,7 @@ async function start() {
     view.setPixelRatio(step === 2 ? 1 : Math.min(window.devicePixelRatio || 1, 2));
   });
   const perf = new PerfPanel(game, view, assets, quality, new URLSearchParams(location.search).has('debug'));
-  if (arrival) view.walkIn(arrival.arrive, arrival.dir === 1 ? -1 : 1, true);
+  if (arrival) view.walkIn(arrival.arrive, arrival.dir === 1 ? -1 : 1, true, loading.slides);
   else if (entering) view.walkIn();
   const hud = new Hud(game, view);
   hud.played = () => played;
@@ -257,9 +258,11 @@ async function start() {
   const marker = document.getElementById('walk-marker')!;
   /**
    * Arrived through a door: a direction key still held from the last page (key repeat) must not walk
-   * you anywhere; a fresh press or any key release unlocks it (H01 §18.2 進門先解除方向鍵).
+   * you back out; a fresh press or any key release unlocks it (H01 §18.2 進門先解除方向鍵). Held the way
+   * you were going, it carries on once the walk-in is over (H01 §18.43).
    */
   let dirLock = !!arrival;
+  let carried = false;
 
   // ---------- doors to neighbouring levels (H01 §18.2, 01↔02 prototype) ----------
   const finishedBase = new Set(saved.levels);
@@ -285,6 +288,8 @@ async function start() {
     touch.clear();
     walkTarget = null;
     jump = false;
+    const slid = d.trip !== 'river';
+    if (slid) pullSeam(seamFor(d));
     view.doorOut(d.dir, () => {
       const to = levelUrl(target, location.search);
       const go = () => location.assign(to + (to.includes('?') ? '&' : '?') + 'from=' + encodeURIComponent(d.id));
@@ -295,7 +300,7 @@ async function start() {
         onRiver = true;
         riverTrip(assets.character, game.finishedBefore, go);
       } else go();
-    });
+    }, slid);
   };
 
   /** Actions that change the level (not view toggles, book or map): they count as playing it. */
@@ -432,7 +437,10 @@ async function start() {
     const d = direction(key);
     if (d) {
       e.preventDefault();
-      if (dirLock && e.repeat) return;
+      if (dirLock && e.repeat) {
+        if (d === arrival?.dir) return;
+        carried = true;
+      } else if (!e.repeat) carried = false;
       dirLock = false;
       held.add(d);
       return;
@@ -522,6 +530,8 @@ async function start() {
     acc = modalOpen() ? 0 : acc + dt;
     while (acc >= STEP) {
       let move = Number(held.has(1) || touch.has(1)) - Number(held.has(-1) || touch.has(-1));
+      if (!view.entering) carried = false;
+      if (carried) move = 0;
       if (move) walkTarget = null;
       else if (walkTarget) {
         const p = game.state.player;
@@ -598,6 +608,7 @@ async function start() {
     perf.frame(real * 1000, now);
     canvas.dataset.frames = String(++frames);
     // The first frame compiles the shaders: lift the cloth after it.
+    if (frames === 1) loading.settle();
     if (frames === 2) loading.done();
     requestAnimationFrame(frame);
   };

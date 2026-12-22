@@ -290,3 +290,33 @@ header::after{inset:2px}
 .focus-tag .n .k{display:none}
 .focus-tag .n .t{display:inline;margin-right:3px;font-weight:800;color:#a8453a}
 }
+/* Walking on to the next station (ui/seam.ts, H01 §18.43): the loading cloth slides over from the side
+   you walk towards and off behind you, one red thread sewn across both pages. */
+.seam-thread,.seam-label{display:none}
+.seam-on{--from:104%;--to:-104%;box-shadow:0 0 22px #1a0f0899}
+.seam-on[data-dir='-1']{--from:-104%;--to:104%}
+.seam-on::before,.seam-on::after{content:'';position:absolute;inset:0 auto 0 7px;border-left:3px dashed #a8653a}
+.seam-on::after{inset:0 7px 0 auto}
+.seam-on .loading-card{display:none}
+.seam-on.slow .loading-card{display:grid;position:absolute;bottom:10%;padding:14px 22px}
+.seam-on.slow .loading-card :is(b,.loading-bar){display:none}
+.seam-on .seam-thread{display:block;position:absolute;left:0;right:0;top:50%;height:4px;margin-top:-2px;background:repeating-linear-gradient(90deg,#af8054aa 0 14px,transparent 14px 24px)}
+.seam-on .seam-thread::before{content:'';position:absolute;inset:-1px auto -1px 0;width:calc(50% + var(--done,0%)/2);background:repeating-linear-gradient(90deg,#b8372c 0 14px,transparent 14px 24px);transition:width .2s}
+.seam-on[data-dir='-1'] .seam-thread::before{inset:-1px 0 -1px auto}
+.seam-on .seam-label{display:flex;align-items:center;gap:14px;position:relative;max-width:88%;margin:0;padding:12px 20px;color:#8a6a48;background:var(--cloth);border:1px solid #e8b979;border-radius:12px;outline:1px dashed var(--seam);outline-offset:-5px;box-shadow:0 4px 12px #5b3a2240;font-size:16px;white-space:nowrap}
+.seam-label b{margin-right:6px}
+.seam-label .to{color:#532f20;font-weight:800;font-size:19px}
+.seam-label i{font-style:normal;color:#b8372c;font-weight:800;font-size:20px}
+.seam-on.seam-in{animation:seam-in .5s .04s cubic-bezier(.4,0,.3,1) both}
+.seam-on.seam-out{animation:seam-out .65s cubic-bezier(.5,0,.4,1) both;pointer-events:none}
+@keyframes seam-in{from{transform:translateX(var(--from))}to{transform:none}}
+@keyframes seam-out{from{transform:none}to{transform:translateX(var(--to))}}
+body.loading.seam-load :is(.top,.dock){opacity:1}
+@media(max-width:480px){.seam-on .seam-label{gap:8px;padding:9px 13px;font-size:12px}.seam-label .to{font-size:14px}}
+@media(prefers-reduced-motion:reduce){
+.seam-on.seam-in{animation:seam-fade .3s both}
+.seam-on.seam-out{animation:seam-fade .3s reverse both}
+.seam-on .seam-thread::before{transition:none}
+}
+@keyframes seam-fade{from{opacity:0}to{opacity:1}}
+@media(max-width:640px) and (orientation:portrait){body.seam-load .view{min-height:100%}}
