@@ -4,7 +4,7 @@ import { LEVEL_ORDER, levelUrl } from '../level';
 import type { LevelData } from '../level/types';
 
 /**
- * 拼布城市地圖 (H01 §15.11 D): the eight stations on Codex's base map (public/city.png,
+ * 拼布城市地圖 (H01 §15.11 D): the eight stations on Codex's base map (public/city.webp,
  * 1536 × 1024) with the route drawn over it as SVG. Upper row 01–04 (the sheet's front),
  * lower row 05–08 (the lining), joined along the river on the right (X 1490).
  *
@@ -17,7 +17,7 @@ import type { LevelData } from '../level/types';
  * stitched red in about 1.5 s, then the next level loads. Any key or click skips.
  *
  * Station icons (H01 §15.11 G): Codex's embroidered badges (public/assets/stations/, 384 × 384
- * transparent PNG) replace the dots once loaded; if one fails to load its dot stays. Names, numbers,
+ * transparent WebP) replace the dots once loaded; if one fails to load its dot stays. Names, numbers,
  * ✓ and ✦ stay in the HTML buttons.
  */
 
@@ -38,8 +38,8 @@ const LOOP_X = 52;
 const FUTURE: Record<number, string> = {};
 /** Badge files by station index (H01 §15.11 G). */
 export const ICONS = [
-  '01-bridge.png', '02-machine.png', '03-cloth.png', '04-cart.png',
-  '05-raft.png', '06-vat.png', '07-mailbox.png', '08-window.png',
+  '01-bridge.webp', '02-machine.webp', '03-cloth.webp', '04-cart.webp',
+  '05-raft.webp', '06-vat.webp', '07-mailbox.webp', '08-window.webp',
 ];
 /** Badge centre sits this far below its node; edge length, larger for the current station. */
 const ICON_DOWN = 9;
@@ -177,7 +177,7 @@ export class CityMap {
     const map = document.createElement('div');
     map.className = 'city-map';
     const art = svg('svg', { viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' });
-    art.append(svg('image', { href: `${import.meta.env.BASE_URL}city.png`, x: 0, y: 0, width: W, height: H }));
+    art.append(svg('image', { href: `${import.meta.env.BASE_URL}city.webp`, x: 0, y: 0, width: W, height: H }));
     // The loop's last segment (08 → 01) only once level 8 is finished or being stitched.
     const last = LEVEL_ORDER[NODES.length - 1];
     const loop = this.travelling === NODES.length - 1 || (!!last && finished.has(last.id));

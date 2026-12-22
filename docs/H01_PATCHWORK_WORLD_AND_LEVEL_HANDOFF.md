@@ -3,13 +3,13 @@
 | 欄位 | 內容 |
 | --- | --- |
 | 交接編號 | H01 |
-| 文件修訂 | v3.50（§18.32：載入畫面、共用模型載入器，274 項測試通過）。v3.49（§18.31：瀏覽器上一頁不再鎖死、低扣眼等布翻開才能掛、對話框讓開提示；新增「目前狀態」，更正各關過時的狀態說明）。較早的修訂紀錄移到文末「附錄：修訂紀錄」。 |
+| 文件修訂 | v3.51（§18.33：城市底圖與站點圖改 WebP）。v3.50（§18.32：載入畫面、共用模型載入器，274 項測試通過）。v3.49（§18.31：瀏覽器上一頁不再鎖死、低扣眼等布翻開才能掛、對話框讓開提示；新增「目前狀態」，更正各關過時的狀態說明）。較早的修訂紀錄移到文末「附錄：修訂紀錄」。 |
 | 設計基準 | 八關都已接入正式模型。§01–08 保留首章設計沿革，已實作細節以 H02–H05 和程式為準。 |
 | 接手分工 | Claude 負責關卡、互動、UI、存檔與測試。Codex 負責 Blender 角色與場景、GLB、動畫和遊戲內美術驗收。 |
 | 下一個可交付版本 | 見下方「目前狀態」的待辦。批次分工見 §18.24。 |
 | 文件維護 | 每關更新原交接文件，沿用既有編號。西文檔名維持原樣，改動以文件版本記錄。第四關在有專用交接前更新本文件。 |
 
-## 目前狀態（v3.50）
+## 目前狀態（v3.51）
 
 接手時先讀這一節，細節再看對應章節。各節標題的「未驗證」是寫下當時的狀態，之後的驗收以 §18.15、§18.20、§18.22、§18.23 為準。
 
@@ -25,7 +25,7 @@
 
 **待辦（Claude）**
 1. 05 ↔ 06 雙向門，先解決渡筏在哪一岸（§18.30 第 6 項）。
-2. 圖片改 WebP，並整理其餘程式（§18.31 第 5 項）。
+2. 整理其餘程式：拆 view.ts、合併樣式表與居民動作（§18.31 第 5 項）。
 3. 批次 18 線軸垂降、拉升的單場試驗（§18.24）。
 
 **待辦（Codex）**
@@ -998,7 +998,7 @@
 
 #### D．拼布城市地圖給 Claude
 
-[底圖 city.png](../public/city.png) 為 1536 × 1024，尚未畫進度線。[地圖互動預覽](images/review6/city-preview.png) 已試過 M、Esc、切換 05／06、停用 07／08。請在 src/ui/city.ts 製作 dialog，從 src/main.ts、index.html、src/style.css 接入按鈕與快捷鍵。使用 Vite BASE_URL 或相對路徑，勿假設部署在網域根目錄。
+[底圖 city.webp](../public/city.webp) 為 1536 × 1024，尚未畫進度線。[地圖互動預覽](images/review6/city-preview.png) 已試過 M、Esc、切換 05／06、停用 07／08。請在 src/ui/city.ts 製作 dialog，從 src/main.ts、index.html、src/style.css 接入按鈕與快捷鍵。使用 Vite BASE_URL 或相對路徑，勿假設部署在網域根目錄。
 
 - 以 SVG viewBox 0 0 1536 1024 疊加。依 01 至 08 順序，路線節點為 (230,474)、(586,474)、(944,474)、(1302,474)、(1302,919)、(944,919)、(586,919)、(230,919)。站名中心上移 36。04→05 沿右邊 X 1490 轉彎，不穿過船。未通段用米色虛線，完成段用紅色實線。
 - 以 LEVEL_ORDER、levelUrl 和 loadProgress 的 levels、found、exploreItems 讀取已開站、完成與探索數量。保留原存檔鍵，直接選關不能補勾先前關卡。未開放顯示名稱但不可點。保留原選關和收集冊。
@@ -1037,18 +1037,18 @@
 
 [八站布章](images/batch2/stations.png) · [桌面地圖](images/batch2/map.png) · [小視窗](images/batch2/compact.png)
 
-八張 384 × 384 透明 PNG 位於 public/assets/stations/。站名、數字、完成記號與探索數由程式繪製。
+八張 384 × 384 透明 WebP（v3.51 由 PNG 轉換）位於 public/assets/stations/。站名、數字、完成記號與探索數由程式繪製。
 
 | 站序 | 圖案 | 檔案 |
 | --- | --- | --- |
-| 01 | 懸掛布橋 | [01-bridge.png](../public/assets/stations/01-bridge.png) |
-| 02 | 復古縫紉機 | [02-machine.png](../public/assets/stations/02-machine.png) |
-| 03 | 木夾與花布 | [03-cloth.png](../public/assets/stations/03-cloth.png) |
-| 04 | 送貨小車 | [04-cart.png](../public/assets/stations/04-cart.png) |
-| 05 | 線軸渡筏 | [05-raft.png](../public/assets/stations/05-raft.png) |
-| 06 | 靛藍染缸 | [06-vat.png](../public/assets/stations/06-vat.png) |
-| 07 | 倒掛郵箱 | [07-mailbox.png](../public/assets/stations/07-mailbox.png) |
-| 08 | 發光歪窗 | [08-window.png](../public/assets/stations/08-window.png) |
+| 01 | 懸掛布橋 | [01-bridge.webp](../public/assets/stations/01-bridge.webp) |
+| 02 | 復古縫紉機 | [02-machine.webp](../public/assets/stations/02-machine.webp) |
+| 03 | 木夾與花布 | [03-cloth.webp](../public/assets/stations/03-cloth.webp) |
+| 04 | 送貨小車 | [04-cart.webp](../public/assets/stations/04-cart.webp) |
+| 05 | 線軸渡筏 | [05-raft.webp](../public/assets/stations/05-raft.webp) |
+| 06 | 靛藍染缸 | [06-vat.webp](../public/assets/stations/06-vat.webp) |
+| 07 | 倒掛郵箱 | [07-mailbox.webp](../public/assets/stations/07-mailbox.webp) |
+| 08 | 發光歪窗 | [08-window.webp](../public/assets/stations/08-window.webp) |
 
 - Claude 請在 src/ui/city.ts 的 CityMap.render 依 NODES 索引取圖，用 import.meta.env.BASE_URL 加 assets/stations/ 與檔名。上排從左往右 01–04，下排從左往右 08、07、06、05。第八站已開放。批次 2 截圖的停用狀態為當時預覽。
 - 預覽在瀏覽器暫時替換 SVG 圓點，保留原路線和 HTML 按鈕。以 1536 × 1024 座標計，圖心 (x, y+9)，一般邊長 72、當前站 88 加金色光暈，未開放灰階、透明度 65%。載入失敗時保留原圓點。圖示不攔截指標事件。
@@ -1854,7 +1854,7 @@ Claude 接手時請保留原 x 3.0 交件、x 5.2 試染布及第六關 x 4.6 �
 
 #### 批次 14 接入約定
 
-- Codex 負責立體布面、翻面操作、正反面配對、桌機畫面和動態預覽。沿用 public/city.png 和 assets/stations 的圖示，站名、進度、按鈕用 HTML。CityMap.toggle、travel、closeLoop 的呼叫方式保留。
+- Codex 負責立體布面、翻面操作、正反面配對、桌機畫面和動態預覽。沿用 public/city.webp 和 assets/stations 的圖示，站名、進度、按鈕用 HTML。CityMap.toggle、travel、closeLoop 的呼叫方式保留。
 - Claude 負責選站、解鎖、讀檔與跨關規則。以 LEVEL_ORDER、loadProgress、exploreItems、levelUrl 為唯一資料來源。地圖顯示層只讀資料，不改存檔格式。翻看另一面不代表已去過該站，也不增加穿牆捷徑。
 - 展開時對準所在面。正面由左到右 01、02、03、04，襯裡由左到右 08、07、06、05。四個位置依序對應歪窗、郵件滑道、試染布、河階。翻面保留同欄焦點，標籤不鏡像。總覽可看八站與紅線。自動縫線換關沿用總覽，不新增第二次翻頁。
 - 驗收請測初始、部分完成、全八站與舊存檔。02 翻至 07 再翻回、拖曳未過門檻取消、翻動中點站不換關、鍵盤方向與 Enter、M/Esc 關閉、減少動態、總覽直接選站、04→05 和 08→01 縫線。驗收時比對翻看前後存檔，測試資料不要寫入使用者存檔。
@@ -2195,7 +2195,7 @@ Claude 請保留 §18.24 的導覽資料與進度分工。拿到本批程式後�
 | --- | --- | --- |
 | ✅ 載入畫面（v3.50） | 模型下載完之前只有深藍畫面 | 加載入提示 |
 | ✅ 模型載入（v3.50） | 9 個檔案各自建立 GLTFLoader，後來加的模型不在 manifest，網路慢時灰盒會先露出來 | 合成共用載入器 |
-| 檔案大小 | GLB 共 57.9 MB，Meshopt 試算 21.4 MB；city.png 4.4 MB，WebP（品質 90）約 0.8 MB；站點圖 1.9 MB，WebP 約 0.4 MB | 不減面數。GLB 會動到正式檔，要使用者和 Codex 同意並比對畫面 |
+| 檔案大小 | GLB 共 57.9 MB，Meshopt 試算 21.4 MB。圖片已在 v3.51 處理（§18.33） | 不減面數。GLB 會動到正式檔，要使用者和 Codex 同意並比對畫面 |
 | view.ts | 1,812 行 | 先拆線團鼠、08 結局、身線 |
 | 居民動作 | district.ts 與 work17.ts 每幀寫同一隻手，後者蓋掉前者 | 合併成一份 |
 | 樣式表 | style.css 與 quilt.css 有 60 個相同選擇器 | 合併 |
@@ -2243,6 +2243,19 @@ Claude 請保留 §18.24 的導覽資料與進度分工。拿到本批程式後�
 | 空存檔從首頁進入 | ✅ 揭幕後播放開場布卡 |
 
 - **沒有測到**：線上版與真實網路、真實顯示卡上的揭幕流暢度、走門換關時布幕銜接的觀感、手機寬度。
+
+### 18.33｜城市底圖與站點圖改 WebP（Claude，2026-12-22，v3.51）
+
+| 檔案 | 原本 | 現在 |
+| --- | --- | --- |
+| public/city.webp（1536 × 1024） | 4.4 MB | 0.83 MB |
+| public/assets/stations/01–08 .webp（384 × 384） | 1.9 MB | 0.42 MB |
+
+- 品質 90，尺寸不變，透明度逐像素相同，PSNR 35.9～39.1 dB。使用者已同意替換 Codex 的圖檔。
+- 引用處為 city.ts、cityFaces.ts、story.ts，其他地方共用 city.ts 的 `ICONS`。之前各節提到的 city.png 指的是同一張圖。
+- 原始 PNG 已從 public 移除，可用 `git show 37cfdb1:public/city.png` 或 `37cfdb1:public/assets/stations/` 取回。**Codex 之後修圖請從原始 PNG 或自己的原檔開始**，不要從 WebP 再壓一次；交付 WebP，檔名照舊。
+- 布橋貼圖 bridge-cloth.png 只有 5 KB，沒有轉換。
+- 測試結果：274 項測試與建置通過。建置後的版本在雲端無頭 Chrome 打開地圖三個分頁、收集冊、開場布卡，圖片都正常顯示，沒有讀取失敗。線上版與實機未測。
 
 ## 附錄：修訂紀錄（v3.48 以前）
 

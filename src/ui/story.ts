@@ -5,9 +5,9 @@
  * badges and the thread logo. Codex's illustrations can replace `art` later.
  */
 export const STORY_CARDS: { text: string; art: string; alt: string }[] = [
-  { text: '我住在一張舊被單上。每戶人家，都縫過這條路。', art: 'assets/stations/01-bridge.png', alt: '舊被單谷的布橋布章' },
+  { text: '我住在一張舊被單上。每戶人家，都縫過這條路。', art: 'assets/stations/01-bridge.webp', alt: '舊被單谷的布橋布章' },
   { text: '師傅出門補橋那天，把最後一卷紅線繞在我身上。', art: 'assets/thread-logo.svg', alt: '一卷紅線' },
-  { text: '窗裡的燈還沒亮。我想沿著他的針腳，去找他。', art: 'assets/stations/08-window.png', alt: '歪窗布章' },
+  { text: '窗裡的燈還沒亮。我想沿著他的針腳，去找他。', art: 'assets/stations/08-window.webp', alt: '歪窗布章' },
 ];
 
 /** Seen-once id in progress.seen. */

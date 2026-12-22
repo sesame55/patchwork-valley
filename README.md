@@ -205,7 +205,7 @@ src/
   ui/hud.ts                 狀態徽章、扣眼標籤、提示、完成畫面
   ui/loading.ts             載入畫面：格紋布、紅線進度、出錯時的重新整理
   ui/book.ts                收集冊（B）：補丁板、布冊背面、✦ 探索
-  ui/city.ts                拼布城市地圖（M）：city.png 底圖加 SVG 路線與站點
+  ui/city.ts                拼布城市地圖（M）：city.webp 底圖加 SVG 路線與站點
 tests/flow.test.ts          第一關流程、網格與碰撞同步、恢復路徑
 tests/patchShop.test.ts     第二關工具架、門栓、樣片、兩條通關路線
 tests/returnFerry.test.ts   第五關身線、扣住、渡河、搖鈴、拓印、回梯

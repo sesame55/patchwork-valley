@@ -16,7 +16,7 @@ export function cityFaces(card: HTMLElement, overview: HTMLElement, note: HTMLEl
   const stage = document.createElement('div');
   stage.className = 'atlas-stage';
   const image = new Image();
-  image.src = import.meta.env.BASE_URL + 'city.png';
+  image.src = import.meta.env.BASE_URL + 'city.webp';
   image.alt = '';
   image.draggable = false;
   const thread = document.createElement('div');
