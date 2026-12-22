@@ -8,6 +8,7 @@ import { loadProgress, yarnPieces } from '../game/progress';
 import { WAIST, lineLength, linePoints, lineSnag, toggleReady } from '../game/reel';
 import type { LevelData } from '../level/types';
 import { type LoadedAssets, fitToHeight, propsCritter, setShadows } from './assets';
+import { LetterBasket } from './letters';
 import { ResidentsView } from './residents';
 import { BackLayerView } from './backLayer';
 import { ClothMesh } from './clothMesh';
@@ -212,6 +213,7 @@ export class GameView {
   readonly back?: BackLayerView;
   /** Residents (H01 §18.11): greybox people and what their errands change. */
   readonly residents: ResidentsView;
+  private readonly letterBasket: LetterBasket;
   /** Selection ring (showFocus). */
   private readonly focusRing = new THREE.Mesh(
     new THREE.RingGeometry(0.3, 0.345, 48),
@@ -431,6 +433,7 @@ export class GameView {
       this.scene.add(this.back.root);
     }
     this.residents = new ResidentsView(level);
+    this.letterBasket = new LetterBasket(level, this.residents.root);
     setShadows(this.residents.root);
     this.scene.add(this.residents.root);
     // Flat on the floor; squashed in depth so it reads as a ring round the thing, not a disc.
@@ -616,6 +619,7 @@ export class GameView {
     this.animateCritter(game, dt);
     this.animatePatcher(game, dt);
     this.residents.update(game, dt);
+    this.letterBasket.update(game, dt);
     this.updateHandleTug(game, dt);
 
     const R = L.rack;

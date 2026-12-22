@@ -282,3 +282,11 @@ header::after{inset:2px}
 @media(max-width:870px){h1{font-size:15px;letter-spacing:0}.brand{gap:4px;flex:none}}
 @media(max-height:500px) and (min-width:600px) and (max-width:800px){.brand img{display:none}.level-pick select{max-width:172px}}
 @media(min-width:771px) and (max-width:820px){.brand img{display:none}}
+/* Touch: the tag's end is a button to pick the next thing (no Tab key there). */
+.focus-tag .n{padding:2px 4px}
+.focus-tag .n .t{display:none}
+@media(hover:none) and (pointer:coarse){
+.focus-tag .n{border-left:1px solid #b98a52;padding:6px 8px}
+.focus-tag .n .k{display:none}
+.focus-tag .n .t{display:inline;margin-right:3px;font-weight:800;color:#a8453a}
+}

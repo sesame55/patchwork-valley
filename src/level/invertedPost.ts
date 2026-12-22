@@ -136,8 +136,8 @@ export const invertedPost: LevelData = {
       inScene: true,
       // They hang over the drop; the mailbag ladder's head on the left bank is where you can hear them.
       from: { x: -2.5, y: TOP },
-      // Under their (upside-down) head, over the sorting disc.
-      bubble: { x: 0.3, y: 1.5 },
+      // Under their (upside-down) head, clear of the player and the selection tag on a phone too.
+      bubble: { x: 2.2, y: 1.2 },
       reach: 0.35,
       lines: {
         first: '別怕，倒過來的是我，不是你。郵局就掛在工坊的地板底下，待久就習慣了。',

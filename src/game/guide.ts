@@ -1,6 +1,7 @@
 import { STIFF } from './cloth';
 import type { LevelData } from '../level/types';
 import type { Game, Interaction } from './game';
+import { letterNote } from './letters';
 import { collectibles } from './progress';
 import { lineSnag, onPad, raftDocked, settled, snagAdvice } from './reel';
 
@@ -73,11 +74,11 @@ export function guidance(game: Game): Guidance {
     return {
       ...g,
       title: '（可選）補蓋繞圈郵戳',
-      text: '郵差留了一個練習郵包在接籃架托盤。把分揀盤轉向上層（左邊腳墊）並扣住，再到托盤按 F 送出，不做也不影響通關。' + finds(game, {}, 'postmark-loop'),
+      text: '郵差留了一個練習郵包在接籃架托盤。把分揀盤轉向上層（左邊腳墊）並扣住，再到托盤按 F 送出，不做也不影響通關。' + letterNote(game) + finds(game, {}, 'postmark-loop'),
       hint: interactionHint(game),
     };
   }
-  return { ...g, hint: interactionHint(game) };
+  return { ...g, text: g.text + letterNote(game), hint: interactionHint(game) };
 }
 
 function levelGuidance(game: Game): Guidance {

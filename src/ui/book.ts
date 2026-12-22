@@ -2,6 +2,8 @@ import { ICONS } from './city';
 import { BOOK_BACK, PATCH_BOARD, YARN_FULL_LINE, YARN_PARTS, exploreItems, loadProgress, yarnComplete, yarnPieces } from '../game/progress';
 import { LEVEL_ORDER, levelUrl } from '../level';
 import type { LevelData, Resident } from '../level/types';
+import { forTouch } from './touch';
+import { LETTERS, delivered, holding } from '../game/letters';
 import type { QuestState } from '../game/progress';
 
 /**
@@ -144,6 +146,9 @@ export class Book {
       const done = people.filter(({ r }) => progress.quests[r.id] === (r.quest ? 'done' : 'met')).length;
       addFilter(`居民 ${done}/${people.length}`, this.residentsPage(people, progress.quests, found));
     }
+    const bag = { quests: progress.quests, hasFound: (id: string) => found.has(id) };
+    if (LETTERS.some((l) => holding(bag, l) || delivered(bag, l)))
+      addFilter(`信件 ${LETTERS.filter((l) => delivered(bag, l)).length}/${LETTERS.length}`, this.lettersPage(bag, people));
     this.root.replaceChildren(card);
     close.focus();
   }
@@ -250,6 +255,35 @@ export class Book {
             : `委託：找${item}。「${r.lines.waiting ?? r.lines.first}」`;
       cell.append(status);
       cell.classList.toggle('done', q === (r.quest ? 'done' : 'met'));
+      grid.append(cell);
+    }
+    sec.append(t, note, grid);
+    return sec;
+  }
+
+  /** 郵差的三封信 (H01 §18.41): the envelope as it looks; what it said, and to whom, once delivered. */
+  private lettersPage(bag: Parameters<typeof holding>[0], people: { r: Resident; L: LevelData }[]): HTMLElement {
+    const sec = document.createElement('section');
+    const t = document.createElement('h3');
+    t.textContent = '郵差的三封信';
+    const note = document.createElement('p');
+    note.className = 'book-note';
+    note.textContent = forTouch('走近居民，按 Tab 挑一封信，再按 F 交給對方。給錯了沒關係，對方會說說看到什麼。');
+    const grid = document.createElement('div');
+    grid.className = 'book-grid';
+    for (const l of LETTERS) {
+      const done = delivered(bag, l);
+      const to = done ? people.find(({ r }) => r.id === l.to) : undefined;
+      const known = done || holding(bag, l);
+      const cell = this.cell({ id: l.id, name: l.name, level: to?.L, text: l.look }, known);
+      if (!to) cell.querySelector('.book-where')!.textContent = known ? '在你的布袋裡' : '還沒拿到';
+      if (done) {
+        const line = document.createElement('span');
+        line.className = 'book-line';
+        line.textContent = `✓ 交給了${to?.r.name}。${l.id === 'letter-home' ? l.content : `「${l.content}」`}`;
+        cell.append(line);
+      }
+      cell.classList.toggle('done', done);
       grid.append(cell);
     }
     sec.append(t, note, grid);

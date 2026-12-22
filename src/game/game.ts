@@ -1,5 +1,6 @@
 import type { LevelData, ReelDef, RegionTag, Resident, Solid, Spot, Toggle, Vec2 } from '../level/types';
 import type { QuestState } from './progress';
+import { CARRIER, HANDOUT, LETTERS, basketFull, carrierLine, delivered, heldLetters } from './letters';
 import { residentStage, talkLabel, talkTo } from './residents';
 import { type Anchor, type ClothShape, STIFF, clamp, heightAtX, lerp, slopeAtX, targetSag } from './cloth';
 import { raftGround, raftWalls, reelAct, reelInteractions, reelLimit, reelPull, reelRetract, reelStep, toggleReady } from './reel';
@@ -147,7 +148,7 @@ export const BACK_BLOCKED = '在後面的工作間裡碰不到布橋和機關。
 
 export type InteractionId =
   | 'cover' | 'check' | 'doorBar' | 'sample' | 'toggle' | 'hook' | 'reelCheck' | 'winder' | 'bell' | 'bellFar' | 'post' | 'critter' | 'place'
-  | 'ladder' | 'entrance' | 'resident' | 'layer';
+  | 'ladder' | 'entrance' | 'resident' | 'letter' | 'layer';
 
 /**
  * What kind of thing an interaction is (H01 §18.10). The kind sets its tier: F goes to the lowest
@@ -266,7 +267,33 @@ export class Game {
       this.quests = { ...this.quests, [r.id]: t.quest };
       this.onQuest?.(r.id, t.quest);
     }
-    this.state.talk = { id: r.id, line: t.line, at: this.state.uiTime };
+    this.state.talk = { id: r.id, line: carrierLine(this, r) ?? t.line, at: this.state.uiTime };
+    return true;
+  }
+
+  private setLetter(id: string, state: QuestState): void {
+    this.quests = { ...this.quests, [id]: state };
+    this.onQuest?.(id, state);
+  }
+
+  /** Letters (H01 §18.41): `key` is 'basket', or the letter shown to resident `to`. */
+  private letter(key: string, to: string): boolean {
+    const say = (line: string) => (this.state.talk = { id: to, line, at: this.state.uiTime });
+    if (key === 'basket') {
+      for (const l of LETTERS) if (l.id !== 'letter-home' && !this.quests[l.id]) this.setLetter(l.id, 'met');
+      say(HANDOUT);
+      this.say('兩封信順著繩子滑進取信籃。你把它們收進布袋，信封的樣子記在收集冊裡。');
+      return true;
+    }
+    const l = heldLetters(this).find((x) => x.id === key);
+    if (!l) return false;
+    if (l.to !== to) {
+      say(l.clues[to] ?? '這封我認不出來。');
+      return true;
+    }
+    this.setLetter(l.id, 'done');
+    say(l.thanks);
+    this.say(LETTERS.every((x) => delivered(this, x)) ? '三封信都送到了。回倒掛郵局告訴郵差一聲吧。' : `「${l.name}」送到了，收進收集冊。`);
     return true;
   }
 
@@ -679,6 +706,14 @@ export class Game {
         id: 'resident', kind: 'resident', key: r.id, name: r.name, at: { x, y },
         label: talkLabel(r, this.residentStage(r)), ready: true, reason: '', distance: Math.abs(p.x - x),
       });
+      // Letters come after the talk, so handing one over is always a choice (Tab); the carrier only hands out.
+      const letter = (key: string, name: string, label: string): Interaction => ({
+        id: 'letter', kind: 'resident', key, name, at: { x, y }, label, ready: true, reason: '',
+        distance: Math.abs(p.x - x), run: () => this.letter(key, r.id),
+      });
+      if (r.id === CARRIER) {
+        if (basketFull(this)) out.splice(-1, 0, letter('basket', '取信籃', '領信'));
+      } else for (const l of heldLetters(this)) out.push(letter(l.id, l.name, `交給${r.name}`));
     }
     if (L.cover && this.canFlip()) {
       const z = L.cover.triggers.find((t) => Math.abs(p.y - t.y) < 0.3 && p.x >= t.minX && p.x <= t.maxX)!;

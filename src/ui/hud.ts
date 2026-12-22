@@ -1,3 +1,4 @@
+import { forTouch } from './touch';
 import { STIFF } from '../game/cloth';
 import type { Game } from '../game/game';
 import { type Guidance, guidance, stepsFor } from '../game/guide';
@@ -8,7 +9,8 @@ import { Cues } from './cues';
 import { lineLength, lineSnag, raftDocked } from '../game/reel';
 
 /** Seconds a resident's reply stays over their head. */
-const TALK_SECONDS = 6;
+/** Long enough to read: six seconds, more for a letter read out. */
+const talkSeconds = (line: string) => Math.max(6, 2 + line.length * 0.16);
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 interface Rect {
@@ -314,7 +316,7 @@ export class Hud {
       li.className = done ? 'done' : i + 1 === guide.step ? 'now' : '';
     });
     $('goal').textContent = guide.title;
-    $('guide').textContent = guide.text;
+    $('guide').textContent = forTouch(guide.text);
     $('note').textContent = s.notice;
     hint.hidden = !hintText || g.frozen;
     hint.textContent = hintText;
@@ -377,11 +379,11 @@ export class Hud {
     const P = g.level.patcher;
     const el = $('speech');
     const p = g.state.player;
-    // A resident just talked to (H01 §18.11): their line, for TALK_SECONDS or until you walk away.
+    // A resident just talked to (H01 §18.11): their line, for talkSeconds or until you walk away.
     const talk = g.state.talk;
     const talkAt = talk && this.view.residentPosition(talk.id);
     const who = talk && g.level.residents?.find((r) => r.id === talk.id);
-    if (talk && talkAt && g.state.uiTime - talk.at < TALK_SECONDS && Math.abs(p.x - (who?.from ?? talkAt).x) < 2.2) {
+    if (talk && talkAt && g.state.uiTime - talk.at < talkSeconds(talk.line) && Math.abs(p.x - (who?.from ?? talkAt).x) < 2.2) {
       el.dataset.who = who?.name ?? '';
       const b = who?.bubble;
       this.showSpeech(el, talk.line, b ? { x: b.x, y: b.y - 1.15, z: 0 } : talkAt, actor, hint);

@@ -269,9 +269,9 @@ async function start() {
   const updateGate = mountGate(view.scene, game, finishedForDoors);
   const doorSign = document.getElementById('door-sign')!;
   const focusTag = document.getElementById('focus-tag') as HTMLButtonElement;
-  // Clicking the tag does what F does.
-  focusTag.addEventListener('click', () => {
-    act('flip');
+  // Clicking the tag does what F does; its 「1/3」 end does what Tab does (the only way on a phone).
+  focusTag.addEventListener('click', (e) => {
+    act((e.target as HTMLElement).closest('.n') ? 'focus-next' : 'flip');
     focusTag.blur();
     canvas.focus?.();
   });
@@ -555,7 +555,7 @@ async function start() {
       const all = game.interactions();
       const i = all.findIndex((x) => interactionKey(x) === interactionKey(focus));
       const what = focus.ready ? `<span class="k">F</span>${focus.label}` : missingHint(game, focus) || focus.reason;
-      const html = `<b>${focus.name}</b>｜${what}` + (all.length > 1 ? `<span class="n"><span class="k">Tab</span>${i + 1}/${all.length}</span>` : '');
+      const html = `<b>${focus.name}</b>｜${what}` + (all.length > 1 ? `<span class="n"><span class="k">Tab</span><span class="t">換</span>${i + 1}/${all.length}</span>` : '');
       if (focusTag.innerHTML !== html) focusTag.innerHTML = html;
       focusTag.classList.toggle('blocked', !focus.ready);
       // Just under the floor line at the thing, clear of the hint labels and speech above; kept on screen.
