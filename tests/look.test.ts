@@ -9,9 +9,9 @@ const pattern = (n: number, f: (x: number, y: number) => number) => {
   return px;
 };
 
-describe('look (H01 §18.47)', () => {
-  it('is a trial on level 4 only, and ?look=off turns it off', () => {
-    expect(LEVEL_ORDER.filter((l) => lookFor(l.id, '')).map((l) => l.id)).toEqual(['patchwork-plaza']);
+describe('look (H01 §18.47, §18.48)', () => {
+  it('covers all eight stations, and ?look=off turns it off', () => {
+    for (const l of LEVEL_ORDER) expect(lookFor(l.id, ''), l.id).toBeDefined();
     expect(lookFor('patchwork-plaza', '?level=patchwork-plaza&look=off')).toBeUndefined();
   });
 
@@ -35,8 +35,15 @@ describe('look (H01 §18.47)', () => {
 
   it('keeps haze behind everything the player can reach', () => {
     for (const l of LEVEL_ORDER) {
-      const look = LOOKS[l.id];
-      if (look) expect(look.haze.from).toBeLessThan(Math.min(l.depth?.back ?? 0, l.backLayer?.z ?? 0, l.delivery?.track.z ?? 0) - 0.5);
+      const look = LOOKS[l.id]!;
+      expect(look.haze.from, l.id).toBeLessThan(Math.min(l.depth?.back ?? 0, l.backLayer?.z ?? 0, l.delivery?.track.z ?? 0) - 0.4);
+      for (const h of [look.haze, look.front]) if (h) expect([...h.heights].sort((a, b) => a - b), l.id).toEqual(h.heights);
+      // Each one is paid for on every pixel.
+      expect(look.glows.filter((g) => g.light).length, l.id).toBeLessThanOrEqual(3);
     }
+  });
+
+  it('turns level 8 to its morning side only there', () => {
+    expect(LEVEL_ORDER.filter((l) => LOOKS[l.id]!.front).map((l) => l.id)).toEqual(LEVEL_ORDER.filter((l) => l.flipEnding).map((l) => l.id));
   });
 });

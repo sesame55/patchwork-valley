@@ -266,7 +266,8 @@ export class GameView {
     fill.position.set(2, 1, 7);
     this.scene.add(fill);
     if (look) {
-      this.look = new LookView(look);
+      const B = level.backLayer;
+      this.look = new LookView(look, B && { z: B.z, minX: B.room.minX, maxX: B.room.maxX });
       this.scene.add(this.look.root);
     }
 
@@ -765,7 +766,7 @@ export class GameView {
     this.back?.fade(this.scene, [this.actor.root, this.focusRing, this.residents.root], depth);
     if (this.look) {
       const lamp = L.toggles?.find((t) => t.visual === 'lamp');
-      this.look.update(this.scene, !lamp || !!s.toggles[lamp.id], s.uiTime);
+      this.look.update(this.scene, { lampOn: !lamp || !!s.toggles[lamp.id], time: s.uiTime, inside: depth, front: !!this.scenery.flipEnding?.front.visible });
     }
     this.renderer.render(this.scene, this.camera);
   }
