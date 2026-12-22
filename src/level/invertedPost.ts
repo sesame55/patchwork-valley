@@ -34,6 +34,8 @@ export const invertedPost: LevelData = {
   bounds: { minX: -5.6, maxX: 5.62 },
   depth: { back: -1.4, front: 0.7 },
   spawn: { x: -4.8, y: TOP },
+  // Revisits: the ramp, so the whole level can be walked to the crooked-window door and back.
+  mendedAnchor: 'lower',
   cloth: {
     root: { x: -2.06, y: TOP },
     hangEnd: { x: -1.72, y: 0.78 },

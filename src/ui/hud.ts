@@ -173,6 +173,8 @@ export class Hud {
       const at = this.view.project(p.x, p.y + 1.05, 0);
       const w = hint.offsetWidth;
       const h = hint.offsetHeight;
+      // Whole inside the view, also at a level's far ends.
+      at.x = Math.max(w / 2 + 4, Math.min($('view').clientWidth - w / 2 - 4, at.x));
       let y = at.y;
       for (let i = 0; i < 2; i++) {
         const clash = rects.find((r) => overlaps({ l: at.x - w / 2, r: at.x + w / 2, t: y - h, b: y }, r));

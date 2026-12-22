@@ -159,7 +159,7 @@ export interface LevelData {
   noBridge?: boolean;
   /**
    * Where the cloth is stitched when the level opens mended (revisit). Default upper (the bridge).
-   * 02 and 03 use lower: the road between the doors (H01 §18.24) runs along their low floor, so a
+   * 02, 03 and 07 use lower: the road between the doors (H01 §18.24) runs along their low floor, so a
    * player walking through, either way, never has to know to press 2 first.
    */
   mendedAnchor?: 'upper' | 'lower';

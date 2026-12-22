@@ -3,7 +3,7 @@ import type { Game } from './game';
 /**
  * Walking between neighbouring levels (H01 §18.2 保留橫向操作，讓路可以走回去). One level is loaded at a
  * time; a door at a level's edge leads to the paired door of the next level, which places the actor
- * on safe ground beside it, facing away from it. 01↔02↔…↔06 (H01 §18.24, §18.28, §18.34): 04→05 plays
+ * on safe ground beside it, facing away from it. 01↔02↔…↔08 (H01 §18.24, §18.28, §18.34, §18.38): 04→05 plays
  * batch 15's river steps on the way (`trip`); the back layers (02 workroom, 04 lane) are not doors.
  *
  * The table is its own list (never derived from X or nextLevel). Each door names where it is, which
@@ -178,6 +178,62 @@ export const DOORS: DoorDef[] = [
     label: '回 05 回線渡口',
     opensWhen: 'return-ferry',
     sign: { x: -5.7, y: 2.65 },
+  },
+  {
+    // 06 vat floor, where the basket went: down the ramp and through the gap between the two cloths.
+    id: 'dye-east',
+    level: 'bellows-dyehouse',
+    dir: 1,
+    // Between the floor (0.42) and the foot of the ramp (0.54): both count.
+    zone: { minX: 1.6, maxX: 2.05, y: 0.48 },
+    to: { level: 'inverted-post', door: 'post-west' },
+    // On the vat floor, right of the mouse (0.3): walking left takes the wall ladder up to the rim.
+    arrive: { x: 1.1, y: 0.42 },
+    label: '往 07 倒掛郵局',
+    opensWhen: 'bellows-dyehouse',
+    afterWin: true,
+    sign: { x: 1.7, y: 1.5 },
+  },
+  {
+    // 07 left bank, its far end: back up to the dyehouse's vat.
+    id: 'post-west',
+    level: 'inverted-post',
+    dir: -1,
+    zone: { minX: -5.6, maxX: -5.3, y: 2.5 },
+    to: { level: 'bellows-dyehouse', door: 'dye-east' },
+    // The usual spawn, clear of the road sign (−3.6).
+    arrive: { x: -4.8, y: 2.5 },
+    label: '回 06 風箱染坊',
+    opensWhen: 'bellows-dyehouse',
+    sign: { x: -5.3, y: 3.55 },
+  },
+  {
+    // 07 lower floor: past the opened crooked-window door (gate 4.2–4.8), on the old exit.
+    id: 'post-east',
+    level: 'inverted-post',
+    dir: 1,
+    zone: { minX: 5.2, maxX: 5.62, y: 0.42 },
+    to: { level: 'quilt-reverse', door: 'reverse-west' },
+    // In the open doorway, right of the letter's reach (…4.2).
+    arrive: { x: 4.5, y: 0.42 },
+    label: '往 08 被單的另一面',
+    opensWhen: 'inverted-post',
+    afterWin: true,
+    sign: { x: 5.3, y: 1.55 },
+  },
+  {
+    // 08 left bank, its far end, past the old button's reach (−5.7…). The small door drops you on the
+    // valley floor, so you come in at the usual spawn; the way back is up the residents' ladder (or the
+    // ramp, before it is there) and left.
+    id: 'reverse-west',
+    level: 'quilt-reverse',
+    dir: -1,
+    zone: { minX: -5.95, maxX: -5.72, y: 2.5 },
+    to: { level: 'inverted-post', door: 'post-east' },
+    arrive: { x: -0.2, y: 0.42 },
+    label: '回 07 倒掛郵局',
+    opensWhen: 'inverted-post',
+    sign: { x: -5.6, y: 3.55 },
   },
 ];
 

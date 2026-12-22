@@ -433,3 +433,64 @@ describe('05 ↔ 06 door', () => {
     expect(g.interactions().some((i) => i.id === 'bellFar')).toBe(false);
   });
 });
+
+describe('06 ↔ 07 ↔ 08 (H01 §18.38)', () => {
+  const [DYE, POST, BACK] = ['bellows-dyehouse', 'inverted-post', 'quilt-reverse'];
+  const all = new Set([DYE, POST, BACK]);
+
+  it('pairs both ways, and waits for the win on the way out', () => {
+    for (const [a, b, opens] of [['dye-east', 'post-west', DYE], ['post-east', 'reverse-west', POST]]) {
+      expect(door(a).to.door).toBe(b);
+      expect(door(b).to.door).toBe(a);
+      const g = new Game(LEVELS[door(a).level]);
+      expect(doorBlocked(g, door(a), new Set())).toBe('這段路還沒修通');
+      expect(doorBlocked(g, door(a), new Set([opens]))).toBe('先走完這一關');
+      expect(arrivalDoor(door(b).level, a, new Set())).toBeUndefined();
+      expect(arrivalDoor(door(b).level, a, new Set([opens]))?.id).toBe(b);
+    }
+  });
+
+  it('coming in never bounces you back, whether the level ahead is finished or not', () => {
+    for (const [lvl, via, fin] of [
+      [POST, 'dye-east', new Set([DYE])], [POST, 'dye-east', all], [DYE, 'post-west', all],
+      [BACK, 'post-east', new Set([DYE, POST])], [BACK, 'post-east', all], [POST, 'reverse-west', all],
+    ] as const) {
+      const { g, door: d, sense } = arrive(lvl, via, new Set(fin));
+      expect(walk(g, sense, 1.5, 0), `${lvl} ${via}`).toBeUndefined();
+      expect(g.state.player.grounded).toBe(true);
+      expect(g.state.player.x).toBeCloseTo(d!.arrive.x, 5);
+    }
+  });
+
+  it('mended, 06 to 08 and back three times by walking alone', () => {
+    for (let i = 0; i < 3; i++) {
+      let at = DYE;
+      let via = 'ferry-east';
+      const path: string[] = [];
+      for (const move of [1, 1, -1, -1, -1]) {
+        const { g, sense } = arrive(at, via, new Set([...all, 'return-ferry']));
+        const out = walk(g, sense, 12, move);
+        path.push(out?.id ?? `stuck in ${at}`);
+        if (!out) break;
+        via = out.id;
+        at = out.to.level;
+      }
+      expect(path).toEqual(['dye-east', 'post-east', 'reverse-west', 'post-west', 'dye-west']);
+    }
+  });
+
+  it('08 unfinished: the ramp leads back up to the door, with nothing solved', () => {
+    const { g, sense } = arrive(BACK, 'post-east', new Set([DYE, POST]));
+    g.thread('lower');
+    walk(g, sense, 1.5, 1);
+    expect(walk(g, sense, 12, -1)?.id).toBe('reverse-west');
+  });
+
+  it('07 coming and going leaves the practice bag alone, and its run blocks the doors', () => {
+    const { g } = arrive(POST, 'reverse-west', all);
+    expect(g.state.sorter.practice).toBeLessThan(0);
+    expect(g.state.sorter.basket).toBe('delivered');
+    g.state.sorter.practice = 0;
+    expect(doorBlocked(g, door('post-west'), all)).toContain('分揀盤');
+  });
+});
