@@ -1,5 +1,5 @@
 import type { Object3D } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from './models';
 import type { Game } from '../game/game';
 
 export const jobs: Record<string,[string,string,string,number,number,number]> = {
@@ -11,6 +11,8 @@ export const jobs: Record<string,[string,string,string,number,number,number]> = 
   'bellows-dyehouse':['resident_dye-artisan','sleeve_R','pot',.07,-.205,.152],
   'inverted-post':['resident_post-carrier','sleeve_L','lens',-.124,-.207,.14],
 };
+
+export const jobFile = (id: string) => (Object.hasOwn(jobs, id) ? `models/work_${jobs[id][2]}.glb` : undefined);
 
 // The two existing mixers own the child's and patcher's arms. The other five
 // have rigid sleeves. Work in local space so the post carrier stays inverted.
@@ -71,12 +73,12 @@ export function bindJob(person:Object3D,id:string,tool:Object3D) {
 }
 
 export function startJob(scene:Object3D,id:string) {
-  if(typeof window==='undefined'||!Object.hasOwn(jobs,id))return;
+  const file=jobFile(id);
+  if(typeof window==='undefined'||!file)return;
   const [name,joint,job]=jobs[id];
   const media=matchMedia('(prefers-reduced-motion: reduce)');
   let update:ReturnType<typeof bindJob>, person:Object3D|undefined,tool:Object3D|undefined;
-  new GLTFLoader().load(import.meta.env.BASE_URL+'assets/models/work_'+job+'.glb',
-    gltf=>{tool=gltf.scene},undefined,e=>console.warn(job,e));
+  void loadModel(file).then(gltf=>{tool=gltf?.scene});
   return (game:Game,dt:number)=>{
     if(!tool)return;
     if(!update){

@@ -19,7 +19,7 @@
     <link rel="stylesheet" href="/src/style.css" />
     <link rel="stylesheet" href="/src/quilt.css" />
   </head>
-  <body>
+  <body class="loading">
     <main>
       <header>
         <div class="brand"><img src="/assets/thread-logo.svg" alt="" />
@@ -68,6 +68,14 @@
 
         <div class="ending-veil" id="ending-veil" aria-hidden="true"></div>
         <p class="ending-caption" id="ending-caption" aria-live="polite" hidden></p>
+
+        <div class="loading-cloth" id="loading">
+          <div class="loading-card">
+            <b id="loading-title"></b>
+            <div class="loading-bar" id="loading-bar" role="progressbar" aria-label="載入進度" aria-valuemin="0" aria-valuemax="100"></div>
+            <p id="loading-text" role="status">正在鋪開布面…</p>
+          </div>
+        </div>
 
         <div class="win" id="win" hidden>
           <div class="card">

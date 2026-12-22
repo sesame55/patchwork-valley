@@ -206,3 +206,19 @@ main{height:auto;padding:6px;gap:8px}
 .story-hint{font-size:13px;color:#7a5a40}
 .book-head .replay{margin-left:auto;margin-right:8px}
 .pin.away{visibility:hidden}
+
+/* Loading (H01 §18.32): the door veil's cloth over the scene, with a red thread sewn across a patch as the
+   models arrive. The patch waits a moment, so a cached level never flashes it. */
+.loading-cloth{position:absolute;inset:0;z-index:20;display:grid;place-items:center;border-radius:inherit;transition:opacity .3s}
+.loading-cloth.lift{opacity:0;pointer-events:none}
+.loading-card{display:grid;justify-items:center;gap:12px;width:min(340px,80%);padding:24px 28px;color:var(--ink);background:var(--cloth);border:1px solid #e8b979;border-radius:14px;outline:1px dashed var(--seam);outline-offset:-7px;box-shadow:0 4px 12px #5b3a2240;animation:loading-in .25s .35s both}
+.loading-card b{font-size:20px;letter-spacing:.06em;color:#532f20}
+.loading-card p{margin:0;font-size:14px;text-align:center}
+.loading-card button{color:#fff7e0;background:#22595a}
+.loading-bar{position:relative;width:100%;height:8px;background:repeating-linear-gradient(90deg,#af805466 0 9px,transparent 9px 15px) center/100% 2px no-repeat}
+.loading-bar::before{content:'';position:absolute;inset:2px auto 2px 0;width:var(--done,0%);background:repeating-linear-gradient(90deg,#b8372c 0 9px,transparent 9px 15px);transition:width .2s}
+@keyframes loading-in{from{opacity:0}}
+/* Nothing here answers before the level is up; the level picker does. */
+body.loading :is(.top,.dock){opacity:.55;pointer-events:none}
+body.loading .badges{visibility:hidden}
+@media(prefers-reduced-motion:reduce){.loading-cloth,.loading-bar::before{transition:none}.loading-card{animation-duration:.01s}}

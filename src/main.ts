@@ -12,7 +12,10 @@ import { CityMap, ICONS } from './ui/city';
 import { LEVELS, LEVEL_ORDER, levelFromUrl, levelUrl, nextLevel } from './level';
 import { loadAssets } from './render/assets';
 import { QualityGuard, qualityMode } from './render/quality';
+import { extraModels } from './render/extras';
+import { loadModel } from './render/models';
 import { GameView } from './render/view';
+import { EXTRA_WAIT_MS, LoadingScreen, atMost } from './ui/loading';
 import { Hud } from './ui/hud';
 import { PerfPanel } from './ui/perf';
 import { STORY_SEEN, StoryCards, storyOnEntry } from './ui/story';
@@ -24,6 +27,9 @@ const STEP = 1 / 120;
  * A step costs about 5 µs, so 30 steps in one frame are nothing next to drawing it (H01 §18.9).
  */
 const MAX_FRAME = 0.25;
+
+/** Set once the loading screen is up: what to show if start() breaks before the level is on screen. */
+let onStartError: () => void = () => {};
 
 async function start() {
   // Back or Forward can bring this page back exactly as it was left (bfcache): mid door walk-out, map
@@ -48,6 +54,8 @@ async function start() {
   }
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   const level = levelFromUrl(location.search);
+  const loading = new LoadingScreen(level.name);
+  onStartError = () => loading.fail();
   const game = new Game(level);
   const saved = loadProgress();
   // What earlier runs found (read-only here; the HUD records new finds).
@@ -86,13 +94,6 @@ async function start() {
   };
   document.title = `世界從接縫打開｜${level.name}`;
   document.querySelector('header .kicker')!.textContent = level.kicker;
-  // Character and cloth texture are shared; each level has its own scene (levels 2–4 also a props file).
-  const assets = await loadAssets(level.id, level.usesAssetManifest, !!level.critter);
-  document.getElementById('assets')!.textContent =
-    `資產｜角色：${assets.status.character}　場景：${assets.status.scene}` +
-    `　機關：${assets.status.props}` +
-    (level.critter ? `　線團鼠：${assets.status.companion}` : '') +
-    `　布料材質：${assets.status.clothTexture}`;
 
   // ---------- level navigation ----------
   // One compact select instead of a row of links, so the header stays on one line (✓ done, ✦ finds).
@@ -137,6 +138,16 @@ async function start() {
   const noSave = document.getElementById('no-save')!;
   noSave.hidden = storageAvailable();
 
+  // Character and cloth texture are shared; each level has its own scene (levels 2–4 also a props file).
+  // The optional models start downloading at the same time (H01 §18.32).
+  const extras = Promise.all(extraModels(level).map(loadModel));
+  const assets = await loadAssets(level.id, level.usesAssetManifest, !!level.critter);
+  document.getElementById('assets')!.textContent =
+    `資產｜角色：${assets.status.character}　場景：${assets.status.scene}` +
+    `　機關：${assets.status.props}` +
+    (level.critter ? `　線團鼠：${assets.status.companion}` : '') +
+    `　布料材質：${assets.status.clothTexture}`;
+
   const book = new Book(level);
   const city = new CityMap(level);
   const story = new StoryCards();
@@ -154,12 +165,15 @@ async function start() {
     view = new GameView(canvas, level, assets);
   } catch (e) {
     document.getElementById('error')!.hidden = false;
+    loading.done();
     console.error(e);
     // No 3D: the level picker above still switches levels; keep the map and book usable too.
     document.getElementById('map-toggle')!.addEventListener('click', () => (book.toggle(false), city.toggle()));
     document.getElementById('book-toggle')!.addEventListener('click', () => (city.toggle(false), book.toggle()));
     return;
   }
+  // Lift the cloth on finished scenery, not greybox figures that change a moment later.
+  await atMost(extras, EXTRA_WAIT_MS);
   view.closeup = new URLSearchParams(location.search).has('closeup');
   // Shadows off on a software renderer or when FPS stays low; ?quality=high|low overrides (H01 §18.9).
   const quality = new QualityGuard(qualityMode(location.search), view.gpu, (step) => {
@@ -578,6 +592,8 @@ async function start() {
     quality.frame(real);
     perf.frame(real * 1000, now);
     canvas.dataset.frames = String(++frames);
+    // The first frame compiles the shaders: lift the cloth after it.
+    if (frames === 2) loading.done();
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
@@ -586,5 +602,8 @@ async function start() {
   (window as unknown as { __pv: unknown }).__pv = { game, view, perf, quality };
 }
 
-start();
+start().catch((e) => {
+  console.error(e);
+  onStartError();
+});
 

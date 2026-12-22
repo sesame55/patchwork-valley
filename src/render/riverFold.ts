@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from './models';
 import './riverFold.css';
 
 const smooth = (a:number,b:number,x:number) => {
@@ -7,13 +8,8 @@ const smooth = (a:number,b:number,x:number) => {
   return u*u*(3-2*u);
 };
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-let pending: Promise<GLTF | null> | undefined;
-export function warmRiver() {
-  if (!pending && !reduced()) pending = new GLTFLoader()
-    .loadAsync(import.meta.env.BASE_URL + 'assets/models/river_fold.glb')
-    .catch(() => null);
-  return pending;
-}
+// Fetched ahead once level 4 is won, so the film is ready when the basket is followed.
+export const warmRiver = () => (reduced() ? undefined : loadModel('models/river_fold.glb'));
 
 // The landing, twenty treads and dock share one continuous path around the quilt edge.
 export function riverScene(model: GLTF, hero: GLTF, canvas: HTMLCanvasElement) {

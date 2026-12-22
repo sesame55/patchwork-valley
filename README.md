@@ -199,8 +199,11 @@ src/
   render/clothMesh.ts       每格依曲線重建布片網格
   render/placeholders.ts    暫代美術，角色比例依 art/reference/hero-final.png（Codex 的 GLB 交付後替換）
   render/assets.ts          依 public/assets/manifest.json 載入 GLB 與材質（主角、布料四關共用，場景與機關依關卡）
+  render/models.ts          唯一的 GLB 載入器：進度、耗時、失敗紀錄（loadModel）
+  render/extras.ts          每關另外要下載的模型清單，向各模組收集
   render/modelBinding.ts    第二到四關：機關模型跟著隱藏的暫代件動，暫代網格移到鏡頭不畫的 layer
   ui/hud.ts                 狀態徽章、扣眼標籤、提示、完成畫面
+  ui/loading.ts             載入畫面：格紋布、紅線進度、出錯時的重新整理
   ui/book.ts                收集冊（B）：補丁板、布冊背面、✦ 探索
   ui/city.ts                拼布城市地圖（M）：city.png 底圖加 SVG 路線與站點
 tests/flow.test.ts          第一關流程、網格與碰撞同步、恢復路徑

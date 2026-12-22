@@ -1,4 +1,4 @@
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from './models';
 import type { Mesh, Object3D } from 'three';
 
 const pieces: Record<string, [string, string]> = {
@@ -8,10 +8,13 @@ const pieces: Record<string, [string, string]> = {
   'bellows-dyehouse': ['dye_fold','flap'],
 };
 
+export const foldFile = (id: string) => (Object.hasOwn(pieces, id) ? `models/${pieces[id][0]}.glb` : undefined);
+
 // Keep the original hinge, animation binding and interaction volumes.
 export function mountFold(props: Object3D, id: string, angle: number) {
-  if (typeof window === 'undefined' || !Object.hasOwn(pieces, id)) return;
-  const [file, name] = pieces[id];
+  const file = foldFile(id);
+  if (typeof window === 'undefined' || !file) return;
+  const name = pieces[id][1];
   const pivot = props.getObjectByName(name);
   if (!pivot) return;
   const weights: number[][] = [];
@@ -22,7 +25,9 @@ export function mountFold(props: Object3D, id: string, angle: number) {
     const crease = reduced.matches ? 0 : Math.sin(Math.PI * u) ** 2 * (id === 'patchwork-plaza' ? .99 : .84);
     for (const w of weights) { w[0] = curl; w[1] = crease; }
   };
-  new GLTFLoader().load(import.meta.env.BASE_URL + 'assets/models/' + file + '.glb', ({scene}) => {
+  void loadModel(file).then(gltf => {
+    if (!gltf) return;
+    const { scene } = gltf;
     scene.traverse(node => {
       const m = node as Mesh;
       if (m.morphTargetInfluences?.length === 2) {
@@ -34,7 +39,7 @@ export function mountFold(props: Object3D, id: string, angle: number) {
     for (const child of pivot.children) child.visible = false;
     pivot.add(scene);
     update();
-  }, undefined, e => console.warn(file, e));
+  });
   return update;
 }
 

@@ -1,7 +1,7 @@
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from './models';
 import * as THREE from 'three';
 import type { Game } from '../game/game';
-import type { BackLayer } from '../level/types';
+import type { BackLayer, LevelData } from '../level/types';
 
 /**
  * The 2.5D back layer in the scene (H01 §18.13), greybox: a small room behind the play plane, how
@@ -101,6 +101,12 @@ function buildLane(B: BackLayer): THREE.Group {
   return g;
 }
 
+/** Its model: named in the level data, or level 2's workroom. A lane keeps its greybox until named (H05 §13). */
+export function backLayerFile({ backLayer: B }: LevelData): string | undefined {
+  const file = B && (B.model ?? (B.kind === 'lane' ? undefined : 'shop_back.glb'));
+  return file && `models/${file}`;
+}
+
 interface Faded {
   mesh: THREE.Mesh;
   own: THREE.Material | THREE.Material[];
@@ -111,15 +117,16 @@ export class BackLayerView {
   readonly root: THREE.Group;
   private faded: Faded[] | null = null;
   private shown = 0;
+  private readonly B: BackLayer;
 
-  constructor(private readonly B: BackLayer, onRoom: (room: THREE.Object3D) => void) {
+  constructor(level: LevelData, onRoom: (room: THREE.Object3D) => void) {
+    const B = (this.B = level.backLayer!);
     const lane = B.kind === 'lane';
     this.root = lane ? buildLane(B) : buildRoom(B);
-    // A lane keeps its greybox until Codex's file is set in the level data (H05 §13).
-    const file = B.model ?? (lane ? null : 'shop_back.glb');
+    const file = backLayerFile(level);
     if (!file) return;
-    new GLTFLoader().load(import.meta.env.BASE_URL + 'assets/models/' + file, ({scene}) => {
-      const room = scene.getObjectByName(lane ? 'back_lane' : 'back_room');
+    void loadModel(file).then(gltf => {
+      const room = gltf?.scene.getObjectByName(lane ? 'back_lane' : 'back_room');
       if (!room) return;
       room.position.set((B.room.minX + B.room.maxX) / 2, B.portal.y, B.z);
       room.traverse(o => { if (o instanceof THREE.Mesh) o.receiveShadow = true; });
@@ -127,7 +134,7 @@ export class BackLayerView {
       this.root.name = 'room_mount';
       this.root.add(room);
       onRoom(room);
-    }, undefined, e => console.warn(file, e));
+    });
   }
 
   /** How far into the back the actor is: 0 front, 1 back, eased while stepping. */

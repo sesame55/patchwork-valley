@@ -1,23 +1,28 @@
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from './models';
 import type { Group } from 'three';
 import type { Game } from '../game/game';
+
+const models: Record<string, [string, string]> = {
+  'laundry-lane': ['lane_life', 'resident_lane-neighbor'],
+  'patchwork-plaza': ['plaza_life', 'resident_plaza-tailor'],
+  'return-ferry': ['ferry_life', 'resident_ferry-receiver'],
+  'bellows-dyehouse': ['dye_life', 'resident_dye-artisan'],
+};
+export const districtFile = (id: string) => (Object.hasOwn(models, id) ? `models/${models[id][0]}.glb` : undefined);
 
 // H01 §18.17–18.18. Scenery only, with no new interaction targets or collision.
 export function districtLife(parent: Group, id: string) {
   const lane = id === 'laundry-lane';
   const ferry = id === 'return-ferry';
   const dye = id === 'bellows-dyehouse';
-  const models: Record<string, [string, string]> = {
-    'laundry-lane': ['lane_life', 'resident_lane-neighbor'],
-    'patchwork-plaza': ['plaza_life', 'resident_plaza-tailor'],
-    'return-ferry': ['ferry_life', 'resident_ferry-receiver'],
-    'bellows-dyehouse': ['dye_life', 'resident_dye-artisan'],
-  };
-  if (!Object.hasOwn(models, id)) return;
-  const [file, resident] = models[id];
+  const file = districtFile(id);
+  if (!file) return;
+  const resident = models[id][1];
   const right = lane || ferry || dye;
   let animate: ((game: Game) => void) | undefined;
-  new GLTFLoader().load(import.meta.env.BASE_URL + 'assets/models/' + file + '.glb', ({ scene }) => {
+  void loadModel(file).then((gltf) => {
+    if (!gltf) return;
+    const { scene } = gltf;
     const person = scene.getObjectByName(resident);
     if (!person) return;
     const face = person.getObjectByName('face');
@@ -52,6 +57,6 @@ export function districtLife(parent: Group, id: string) {
         if (patch) patch.rotation.x = 0.16 * Math.sin(t * 1.8 - i * 0.88);
       });
     };
-  }, undefined, e => console.warn(file, e));
+  });
   return (game: Game) => animate?.(game);
 }

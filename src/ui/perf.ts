@@ -1,6 +1,7 @@
 import type { Game } from '../game/game';
 import type { LoadedAssets } from '../render/assets';
 import type { QualityGuard } from '../render/quality';
+import { modelLoads } from '../render/models';
 import type { GameView } from '../render/view';
 
 /**
@@ -63,6 +64,9 @@ export class PerfPanel {
       .filter((k) => t[k] !== undefined)
       .map((k) => `${k} ${t[k]}ms`)
       .join('  ');
+    const loads = modelLoads();
+    const failed = loads.filter((l) => l.state === 'failed').map((l) => l.file.replace('models/', ''));
+    const slowest = loads.reduce<(typeof loads)[number] | undefined>((a, l) => (!a || l.ms > a.ms ? l : a), undefined);
     const p = this.game.state.player;
     const where = this.game.state.climb ? '梯' : p.onCloth ? '布' : p.grounded ? '地' : '空';
     const q = this.quality;
@@ -73,6 +77,7 @@ export class PerfPanel {
       `geometries ${n(info.memory.geometries)}   textures ${n(info.memory.textures)}   programs ${info.programs?.length ?? 0}`,
       `載入 總 ${t.total ?? '–'}ms（manifest ${t.manifest ?? '–'}ms）`,
       `  ${glb || '無 GLB'}`,
+      `GLB ${loads.filter((l) => l.state === 'done').length}/${loads.length}   ${(loads.reduce((a, l) => a + l.bytes, 0) / 1e6).toFixed(1)}MB   最慢 ${slowest ? `${slowest.file.replace('models/', '')} ${slowest.ms}ms` : '–'}${failed.length ? `   失敗 ${failed.join('、')}` : ''}`,
       `關卡 ${this.game.level.id}`,
       `角色 x ${p.x.toFixed(2)}  y ${p.y.toFixed(2)}  vx ${p.vx.toFixed(2)}  ${where}`,
       `畫質 ${['完整', '無陰影', '無陰影＋1×'][q.step]}${q.reason ? `（${q.reason}）` : ''}  陰影 ${this.view.shadows ? '開' : '關'}  像素比 ${this.view.renderer.getPixelRatio()}`,

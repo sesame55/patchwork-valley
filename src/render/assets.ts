@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from './models';
 
 /**
  * Asset manifest: public/assets/manifest.json.
@@ -60,7 +61,6 @@ export async function loadAssets(levelId: string, levelOneScene: boolean, wantsC
   } catch {
     return result;
   }
-  const gltf = new GLTFLoader();
   const level = manifest.levels?.[levelId];
   const paths = {
     character: manifest.character,
@@ -72,14 +72,9 @@ export async function loadAssets(levelId: string, levelOneScene: boolean, wantsC
     const path = paths[slot];
     if (!path) return;
     const t = performance.now();
-    try {
-      result[slot] = await gltf.loadAsync(BASE + path);
-      result.status[slot] = path;
-      result.timings[slot] = since(t);
-    } catch (e) {
-      console.warn(`[assets] ${slot} 載入失敗，改用暫代：`, e);
-      result.status[slot] = '載入失敗，暫代';
-    }
+    result[slot] = await loadModel(path);
+    if (result[slot]) result.timings[slot] = since(t);
+    result.status[slot] = result[slot] ? path : '載入失敗，暫代';
   };
   const tryTexture = async () => {
     if (!manifest.clothTexture) return;

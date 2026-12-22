@@ -1,17 +1,22 @@
 import type { Object3D } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from './models';
 import type { Game } from '../game/game';
 
 type Frame = (game: Game, t: number) => void;
 const ramp = (x: number) => Math.max(0, Math.min(1, x));
 
+const files: Record<string, string> = { 'inverted-post': 'post_life', 'quilt-reverse': 'quilt_cast' };
+export const finaleFile = (id: string) => (Object.hasOwn(files, id) ? `models/${files[id]}.glb` : undefined);
+
 // Keep the original scene playable if the optional character file is unavailable.
 export function attachFinale(props: Object3D, id: string): Frame | undefined {
   const post = id === 'inverted-post';
-  if (!post && id !== 'quilt-reverse') return;
-  const file = post ? 'post_life' : 'quilt_cast';
+  const file = finaleFile(id);
+  if (!file) return;
   let animate: Frame | undefined;
-  new GLTFLoader().load(import.meta.env.BASE_URL + 'assets/models/' + file + '.glb', ({scene}) => {
+  void loadModel(file).then(gltf => {
+    if (!gltf) return;
+    const { scene } = gltf;
     if (post) {
       const carrier = scene.getObjectByName('resident_post-carrier');
       const stamp = scene.getObjectByName('postal_stamp');
@@ -83,6 +88,6 @@ export function attachFinale(props: Object3D, id: string): Frame | undefined {
         o.scale.x = Math.max(0.001, f);
       });
     };
-  }, undefined, err => console.warn(file, err));
+  });
   return (game, t) => animate?.(game, t);
 }

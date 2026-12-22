@@ -1,5 +1,5 @@
 import type { Scene, Object3D } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from './models';
 import { DOORS, doorBlocked } from '../game/doors';
 import type { Game } from '../game/game';
 
@@ -13,21 +13,27 @@ const models: Record<string, readonly [string, number, number]> = {
   'shop-west': ['shop_gate', -5.3, -0.38],
 };
 
+const fileOf = (door: string) => `models/${models[door][0]}.glb`;
+const gated = (level: string) => DOORS.filter((d) => d.level === level && Object.hasOwn(models, d.id));
+export const gateFiles = (level: string) => gated(level).map((d) => fileOf(d.id));
+
 // Optional scenery only. DoorSense remains the authority on traversal.
 export function mountGate(scene: Scene, game: Game, finished: () => ReadonlySet<string>) {
-  const doors = DOORS.filter(d => d.level === game.level.id && Object.hasOwn(models, d.id));
+  const doors = gated(game.level.id);
   if (!doors.length) return;
   const lamps: { door: (typeof doors)[number]; lamp?: Object3D }[] = doors.map(door => ({ door }));
   let replaceLane = false;
   for (const entry of lamps) {
-    const [file, x, z] = models[entry.door.id];
-    new GLTFLoader().load(import.meta.env.BASE_URL + 'assets/models/' + file + '.glb', ({scene: root}) => {
+    const [, x, z] = models[entry.door.id];
+    void loadModel(fileOf(entry.door.id)).then(gltf => {
+      if (!gltf) return;
+      const root = gltf.scene;
       root.position.set(x, entry.door.zone.y, z);
       entry.lamp = root.getObjectByName('door_lamp');
       if (entry.lamp) entry.lamp.visible = false;
       scene.add(root);
       if (entry.door.id === 'lane-east') replaceLane = true;
-    }, undefined, e => console.warn(file, e));
+    });
   }
   return (busy: boolean) => {
     if (replaceLane) {

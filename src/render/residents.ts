@@ -1,5 +1,5 @@
 import { districtLife } from './district';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from './models';
 import * as THREE from 'three';
 import type { Game } from '../game/game';
 import type { LevelData, Resident } from '../level/types';
@@ -91,9 +91,19 @@ function buildWorkbench(id: string): THREE.Group {
   return g;
 }
 
+/** Models for a resident's body and the change their errand brings. */
+const ART: Record<string, { body?: string; change?: string }> = {
+  'valley-kid': { body: 'models/valley_kid.glb', change: 'models/valley_flag.glb' },
+  'shop-patcher': { change: 'models/shop_bench.glb' },
+};
+export const residentFiles = (level: LevelData) =>
+  (level.residents ?? []).flatMap((r) => [ART[r.id]?.body, ART[r.id]?.change]);
+
 // Keep the placement wrapper stable while the optional art loads.
 function swapArt(p: Placed, host: THREE.Group, file: string) {
-  new GLTFLoader().load(import.meta.env.BASE_URL + 'assets/models/' + file + '.glb', ({scene, animations}) => {
+  void loadModel(file).then(gltf => {
+    if (!gltf) return;
+    const { scene, animations } = gltf;
     const model = scene.getObjectByName(host.name);
     if (!model) return;
     model.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = o.receiveShadow = true; });
@@ -112,7 +122,7 @@ function swapArt(p: Placed, host: THREE.Group, file: string) {
       }
       mixer.update(dt);
     };
-  }, undefined, e => console.warn(file, e));
+  });
 }
 
 interface Placed {
@@ -147,12 +157,10 @@ export class ResidentsView {
       p.change.visible = false;
       this.root.add(p.change);
       this.placed.push(p);
-      if (r.id === 'valley-kid' && p.body) {
-        swapArt(p, p.body, 'valley_kid');
-        p.change.position.x -= 0.15; // Keep the pennant clear of the hat brim.
-        swapArt(p, p.change, 'valley_flag');
-      }
-      if (r.id === 'shop-patcher') swapArt(p, p.change, 'shop_bench');
+      if (r.id === 'valley-kid') p.change.position.x -= 0.15; // Keep the pennant clear of the hat brim.
+      const art = ART[r.id];
+      if (art?.body && p.body) swapArt(p, p.body, art.body);
+      if (art?.change) swapArt(p, p.change, art.change);
     }
   }
 
