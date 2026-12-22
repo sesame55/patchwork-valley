@@ -29,6 +29,7 @@ export function mountGate(scene: Scene, game: Game, finished: () => ReadonlySet<
       if (!gltf) return;
       const root = gltf.scene;
       root.position.set(x, entry.door.zone.y, z);
+      root.userData.ownFinish = true; // fine work: no weave laid over it (render/look.ts)
       entry.lamp = root.getObjectByName('door_lamp');
       if (entry.lamp) entry.lamp.visible = false;
       scene.add(root);

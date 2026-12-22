@@ -185,6 +185,9 @@ export class BackLayerView {
       if (this.B.kind === 'lane' && box.max.z < this.B.z + 0.35) return;
       const copy = (m: THREE.Material) => {
         const c = m.clone();
+        // clone() leaves these behind; without them the weave (render/look.ts) would blink off.
+        c.onBeforeCompile = m.onBeforeCompile;
+        c.customProgramCacheKey = m.customProgramCacheKey;
         c.userData.baseOpacity = m.transparent ? m.opacity : 1;
         c.transparent = true;
         c.depthWrite = false;

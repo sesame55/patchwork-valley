@@ -12,6 +12,7 @@ import { CityMap, ICONS } from './ui/city';
 import { LEVELS, LEVEL_ORDER, levelFromUrl, levelUrl, nextLevel } from './level';
 import { fetchAhead } from './render/ahead';
 import { loadAssets } from './render/assets';
+import { lookFor } from './render/look';
 import { QualityGuard, qualityMode } from './render/quality';
 import { extraModels } from './render/extras';
 import { loadModel } from './render/models';
@@ -169,7 +170,7 @@ async function start() {
   });
   let view: GameView;
   try {
-    view = new GameView(canvas, level, assets);
+    view = new GameView(canvas, level, assets, lookFor(level.id, location.search));
   } catch (e) {
     document.getElementById('error')!.hidden = false;
     loading.done();
@@ -185,6 +186,7 @@ async function start() {
   // Shadows off on a software renderer or when FPS stays low; ?quality=high|low overrides (H01 §18.9).
   const quality = new QualityGuard(qualityMode(location.search), view.gpu, (step) => {
     view.setShadows(step === 0);
+    view.setDetail(step === 0);
     view.setPixelRatio(step === 2 ? 1 : Math.min(window.devicePixelRatio || 1, 2));
   });
   const perf = new PerfPanel(game, view, assets, quality, new URLSearchParams(location.search).has('debug'));

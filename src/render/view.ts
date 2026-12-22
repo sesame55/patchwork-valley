@@ -9,6 +9,7 @@ import { WAIST, lineLength, linePoints, lineSnag, toggleReady } from '../game/re
 import type { LevelData } from '../level/types';
 import { type LoadedAssets, fitToHeight, propsCritter, setShadows } from './assets';
 import { LetterBasket, LetterChange } from './letters';
+import { LookView, type Look } from './look';
 import { ResidentsView } from './residents';
 import { BackLayerView } from './backLayer';
 import { ClothMesh } from './clothMesh';
@@ -217,6 +218,8 @@ export class GameView {
   readonly residents: ResidentsView;
   private readonly letterBasket: LetterBasket;
   private readonly letterChange: LetterChange;
+  /** Cloth weave and evening light, on the levels that have a look (H01 §18.47). */
+  private readonly look?: LookView;
   /** Selection ring (showFocus). */
   private readonly focusRing = new THREE.Mesh(
     new THREE.RingGeometry(0.3, 0.345, 48),
@@ -227,6 +230,7 @@ export class GameView {
     readonly canvas: HTMLCanvasElement,
     private readonly level: LevelData,
     assets: LoadedAssets,
+    look?: Look,
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -235,14 +239,14 @@ export class GameView {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     // 1.25 (was 1.05): the user found the scenes too dark (H01 §16 item 10).
-    this.renderer.toneMappingExposure = 1.25;
-    this.scene.background = new THREE.Color('#1a2240');
+    this.renderer.toneMappingExposure = look?.exposure ?? 1.25;
+    this.scene.background = new THREE.Color(look?.background ?? '#1a2240');
 
     // Warm key light from the upper left, cool fill: soft handmade-diorama lighting.
     // Ground bounce warm beige (was a dusky purple #937182) so the shadows read warm, not mauve.
-    this.scene.add(new THREE.HemisphereLight('#c9d4ff', '#b89a7e', 1.55));
-    const key = new THREE.DirectionalLight('#ffe6bf', 2.4);
-    key.position.set(-5, 9, 7);
+    this.scene.add(new THREE.HemisphereLight(...(look?.sky ?? (['#c9d4ff', '#b89a7e', 1.55] as const))));
+    const key = new THREE.DirectionalLight(look?.key.color ?? '#ffe6bf', look?.key.power ?? 2.4);
+    key.position.set(...(look?.key.at ?? ([-5, 9, 7] as const)));
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
     const sc = key.shadow.camera;
@@ -255,12 +259,16 @@ export class GameView {
     key.shadow.bias = -0.0008;
     key.shadow.normalBias = 0.02;
     this.scene.add(key);
-    const rim = new THREE.DirectionalLight('#8fb0ff', 0.6);
+    const rim = new THREE.DirectionalLight(...(look?.rim ?? (['#8fb0ff', 0.6] as const)));
     rim.position.set(6, 4, -5);
     this.scene.add(rim);
-    const fill = new THREE.DirectionalLight('#ffecd8', 0.85);
+    const fill = new THREE.DirectionalLight(...(look?.fill ?? (['#ffecd8', 0.85] as const)));
     fill.position.set(2, 1, 7);
     this.scene.add(fill);
+    if (look) {
+      this.look = new LookView(look);
+      this.scene.add(this.look.root);
+    }
 
     this.job17 = startJob(this.scene, level.id);
     this.scenery = buildScenery(level);
@@ -360,6 +368,8 @@ export class GameView {
     this.scene.add(this.actor.root);
 
     this.cloth = new ClothMesh(level.cloth.width, level.cloth.thickness, level.id === 'old-sheet-valley' || level.id === 'patch-shop');
+    // It bends every frame: threads fixed in the world would slide across it.
+    this.cloth.mesh.userData.ownFinish = true;
     if (assets.clothTexture) this.cloth.setTexture(assets.clothTexture);
     if (!level.noBridge) this.scene.add(this.cloth.mesh, this.cloth.seam);
 
@@ -478,6 +488,11 @@ export class GameView {
       const m = (o as THREE.Mesh).material;
       if (m) for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true;
     });
+  }
+
+  /** Raised threads on or off (quality fallback). */
+  setDetail(on: boolean): void {
+    this.look?.setDetail(on);
   }
 
   setPixelRatio(r: number): void {
@@ -748,6 +763,10 @@ export class GameView {
     }
     // Fade what stands in front of the back room while the actor is in there.
     this.back?.fade(this.scene, [this.actor.root, this.focusRing, this.residents.root], depth);
+    if (this.look) {
+      const lamp = L.toggles?.find((t) => t.visual === 'lamp');
+      this.look.update(this.scene, !lamp || !!s.toggles[lamp.id], s.uiTime);
+    }
     this.renderer.render(this.scene, this.camera);
   }
 
