@@ -163,8 +163,8 @@ export class Hud {
     const nudge = this.nudge(guide);
     // A failure nudge replaces the short “還缺…” hint; a stand-still nudge only fills an empty one.
     const hintText = nudge.startsWith('缺的是') ? nudge : guide.hint || nudge;
-    this.placeSpeech(actor);
     const hint = $('hint');
+    let hintRect: Rect | null = null;
     if (hintText && !g.frozen) {
       const at = this.view.project(p.x, p.y + 1.05, 0);
       const w = hint.offsetWidth;
@@ -177,12 +177,14 @@ export class Hud {
       }
       hint.style.left = `${at.x}px`;
       hint.style.top = `${y}px`;
+      hintRect = { l: at.x - w / 2, r: at.x + w / 2, t: y - h, b: y };
     }
+    this.placeSpeech(actor, hintRect);
 
     const walkable = g.walkable;
     const slack = g.slack;
     const key = [
-      s.anchor, s.tension, s.flipped, s.unlocked, s.won, s.roaming, walkable, slack, g.settled, g.canFlip(),
+      s.anchor, s.tension, s.flipped, g.lowerOpen, s.unlocked, s.won, s.roaming, walkable, slack, g.settled, g.canFlip(),
       s.latched, g.rackAtTop, s.doorOpening, s.sample, g.interactions().map((i) => i.id + i.ready).join(','),
       Object.values(s.toggles).join(','), s.critter.found, s.critter.at, s.cartStarted, s.cart >= 1, s.delivered,
       guide.title, guide.hint, nudge, s.noticeId, this.view.oblique, this.view.endingDone,
@@ -363,7 +365,7 @@ export class Hud {
   }
 
   /** 補丁匠's line while the player is near them (same layer, within ~1.6 units), or a resident's reply. */
-  private placeSpeech(actor: Rect): void {
+  private placeSpeech(actor: Rect, hint: Rect | null): void {
     const g = this.game;
     const P = g.level.patcher;
     const el = $('speech');
@@ -373,7 +375,7 @@ export class Hud {
     const talkAt = talk && this.view.residentPosition(talk.id);
     if (talk && talkAt && g.state.uiTime - talk.at < TALK_SECONDS && Math.abs(p.x - talkAt.x) < 2.2) {
       el.dataset.who = g.level.residents?.find((r) => r.id === talk.id)?.name ?? '';
-      this.showSpeech(el, talk.line, talkAt, actor);
+      this.showSpeech(el, talk.line, talkAt, actor, hint);
       return;
     }
     const at = this.view.patcherPosition();
@@ -384,18 +386,19 @@ export class Hud {
       return;
     }
     el.dataset.who = '補丁匠';
-    this.showSpeech(el, g.patcherAfter && P.after ? P.after.line : P.line, at, actor);
+    this.showSpeech(el, g.patcherAfter && P.after ? P.after.line : P.line, at, actor, hint);
   }
 
-  private showSpeech(el: HTMLElement, line: string, at: { x: number; y: number; z: number }, actor: Rect): void {
+  private showSpeech(el: HTMLElement, line: string, at: { x: number; y: number; z: number }, actor: Rect, hint: Rect | null): void {
     if (el.textContent !== line) el.textContent = line;
     el.hidden = false;
     const pos = this.view.project(at.x, at.y + 1.15, at.z);
+    // Keep clear of the actor's head and of the hint over it: lift above whichever is in the way.
+    let y = pos.y;
+    for (const r of [actor, hint])
+      if (r && overlaps({ l: pos.x - el.offsetWidth / 2, r: pos.x + el.offsetWidth / 2, t: y - el.offsetHeight, b: y }, r)) y = r.t - 10;
     el.style.left = `${pos.x}px`;
-    el.style.top = `${pos.y}px`;
-    // Keep clear of the actor: lift above them if the bubble would cover their head.
-    const r = { l: pos.x - el.offsetWidth / 2, r: pos.x + el.offsetWidth / 2, t: pos.y - el.offsetHeight, b: pos.y };
-    if (overlaps(r, actor)) el.style.top = `${actor.t - 10}px`;
+    el.style.top = `${y}px`;
   }
 
   /** Body-line levels: line length, then the raft (level 5) or bellows (level 6), and the basket. */

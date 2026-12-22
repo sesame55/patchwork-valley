@@ -154,7 +154,7 @@ describe('百衲布廣場 · two orders, one delivery', () => {
 
   it('the old ticket is optional and does not start the cart', () => {
     const g = new Game(L);
-    g.state.flipped = true;
+    Object.assign(g.state, { flipped: true, flap: 1 });
     g.thread('lower');
     tick(g, 1);
     expect(goTo(g, spot('ticket').x, 'yard')).toBe(true);

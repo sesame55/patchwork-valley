@@ -26,6 +26,11 @@ const STEP = 1 / 120;
 const MAX_FRAME = 0.25;
 
 async function start() {
+  // Back or Forward can bring this page back exactly as it was left (bfcache): mid door walk-out, map
+  // stitch or river film, input locked and progress out of date. Load it afresh from the save instead.
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) location.reload();
+  });
   // index.html adds ?fresh= when it reloaded past a stale cached page; keep the address clean.
   const url = new URL(location.href);
   // ?enter: arrived through "前往下一關" (H01 §15.7), so the actor walks in; also kept out of the address.
@@ -190,7 +195,6 @@ async function start() {
   const next = nextLevel(level);
   const river = level.id === 'patchwork-plaza' && next?.id === 'return-ferry';
   let onRiver = false;
-  if (river) window.addEventListener("pageshow", e => { if (e.persisted) onRiver = false; });
   const nextButton = document.getElementById('next-level') as HTMLButtonElement;
   if (next) {
     nextButton.hidden = false;

@@ -187,6 +187,9 @@ export interface Interaction {
 /** Stable identity of an interaction, for the Tab selection. */
 export const interactionKey = (it: Interaction): string => it.id + ':' + (it.toggle ?? it.key ?? '');
 
+/** How far a cover must have swung (0–1) before the low eyelet behind it shows and takes the cloth. */
+export const COVER_CLEAR = 0.85;
+
 const near = (p: Player, spot: Spot) =>
   p.grounded && !p.onCloth && Math.abs(p.y - spot.y) < 0.1 && Math.abs(p.x - spot.x) <= spot.radius;
 /**
@@ -380,9 +383,12 @@ export class Game {
     return this.walkable && !this.slack;
   }
 
-  /** The low eyelet can be used: no cover hides it, or the cover is flipped. */
+  /**
+   * The low eyelet can be used: no cover hides it, or the cover has swung far enough to show it
+   * (H01 §18.28, §18.31). `flipped` is true from the key press; `flap` is how far the cloth really is.
+   */
   get lowerOpen(): boolean {
-    return !this.level.cover || this.state.flipped;
+    return !this.level.cover || (this.state.flipped && this.state.flap >= COVER_CLEAR);
   }
 
   toggle(id: string): Toggle | undefined {
@@ -524,7 +530,8 @@ export class Game {
       return false;
     }
     if (anchor === 'lower' && !this.lowerOpen) {
-      this.say(`還找不到低扣眼。先翻開${this.level.cover?.name ?? '遮布'}看看。`);
+      const name = this.level.cover?.name ?? '遮布';
+      this.say(s.flipped ? `${name}還在翻開，等低扣眼露出來再接。` : `還找不到低扣眼。先翻開${name}看看。`);
       return false;
     }
     if (s.anchor === anchor) {

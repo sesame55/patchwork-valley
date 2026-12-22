@@ -89,7 +89,7 @@ describe('cloth shape', () => {
 
   it('switching eyelets repeatedly keeps the surface on the curve', () => {
     const g = new Game(L);
-    g.state.flipped = true;
+    Object.assign(g.state, { flipped: true, flap: 1 });
     for (const a of ['upper', 'lower', 'upper', 'lower', 'upper'] as const) {
       g.thread(a);
       tick(g, 0.15);
@@ -151,6 +151,7 @@ describe('player', () => {
     // From the valley the flap can be lifted from below; then the ramp leads home.
     expect(walkUntil(g, 1, () => g.canFlip())).toBe(true);
     expect(g.flip()).toBe(true);
+    tick(g, 0.6); // the cover has to swing clear of the low eyelet first
     g.thread('lower');
     tick(g, 1);
     expect(walkUntil(g, 1, () => g.state.player.x > 1.6)).toBe(true);

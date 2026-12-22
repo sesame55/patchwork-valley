@@ -191,6 +191,7 @@ describe('風箱染坊 · full route', () => {
     expect(walkUntil(g, 1, () => g.region() === 'right' && p(g).x > 2.3)).toBe(true);
     walkTo(g, 2.5);
     expect(g.interact()).toBe(true);
+    tick(g, 0.6); // the cover has to swing clear of the low eyelet first
     expect(g.thread('lower')).toBe(true);
     tick(g, 1.5);
     // Down into the vat, back up the ramp (or the vat ladder) to the ledge.

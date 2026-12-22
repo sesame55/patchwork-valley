@@ -67,7 +67,7 @@ describe('補丁工坊 · tool rack', () => {
 describe('補丁工坊 · door and exit', () => {
   it('the door bar explains what is missing and the gate blocks until fully open', () => {
     const g = new Game(L);
-    g.state.flipped = true;
+    Object.assign(g.state, { flipped: true, flap: 1 });
     g.thread('lower');
     tick(g, 1);
     p(g).x = L.doorBar!.x;
@@ -100,7 +100,7 @@ describe('補丁工坊 · door and exit', () => {
 
   it('the lower floor runs under the platform, whose underside stops jumps', () => {
     const g = new Game(L);
-    g.state.flipped = true;
+    Object.assign(g.state, { flipped: true, flap: 1 });
     g.thread('lower');
     tick(g, 1);
     p(g).x = 3.0;
@@ -168,6 +168,7 @@ describe('補丁工坊 · full routes', () => {
     expect(g.region()).toBe('valley');
     expect(walkUntil(g, 1, () => g.canFlip())).toBe(true);
     expect(g.interact()).toBe(true);
+    tick(g, 0.6); // the cover has to swing clear of the low eyelet first
     g.thread('lower');
     tick(g, 1);
     expect(walkUntil(g, 1, () => p(g).x > 1.6)).toBe(true);

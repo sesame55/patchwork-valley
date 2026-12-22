@@ -242,7 +242,7 @@ describe('風箱染坊 · exploration', () => {
     const g = new Game(L6);
     place(g, stamp.spot.x, stamp.spot.y);
     expect(g.interact()).toBe(false);
-    g.state.flipped = true;
+    Object.assign(g.state, { flipped: true, flap: 1 });
     place(g, stamp.spot.x, stamp.spot.y);
     expect(g.interact()).toBe(true);
     expect(g.state.toggles.postage).toBe(true);
