@@ -6,7 +6,7 @@ import { exploreItems, loadProgress, record, saveCheckpoint, setLastLevel, setLa
 import { applyRepaired, capture, restore } from './game/save';
 import { DoorSense, arrivalDoor, doorAhead, placeAtDoor, type DoorDef } from './game/doors';
 import { interactionKey } from './game/game';
-import { missingHint } from './game/guide';
+import { guidance, missingHint } from './game/guide';
 import { Book } from './ui/book';
 import { CityMap, ICONS } from './ui/city';
 import { LEVELS, LEVEL_ORDER, levelFromUrl, levelUrl, nextLevel } from './level';
@@ -179,6 +179,18 @@ async function start() {
     document.getElementById('map-toggle')!.addEventListener('click', () => (book.toggle(false), city.toggle()));
     document.getElementById('book-toggle')!.addEventListener('click', () => (city.toggle(false), book.toggle()));
     return;
+  }
+  // ?fx: two looks to try out, downloaded only then (H01 §18.54).
+  const trying = new URLSearchParams(location.search).has('fx');
+  if (trying) {
+    try {
+      const [{ FxView, fxMode }, { mountFxTry }] = await Promise.all([import('./render/fx'), import('./ui/fxTry')]);
+      const fx = new FxView(fxMode(location.search)!, lookFor(level.id, location.search));
+      view.setFx(fx);
+      mountFxTry(fx);
+    } catch (e) {
+      console.warn('畫面試看沒有載入', e);
+    }
   }
   // Lift the cloth on finished scenery, not greybox figures that change a moment later.
   await atMost(extras, EXTRA_WAIT_MS);
@@ -604,6 +616,7 @@ async function start() {
       doorSign.style.left = `${at.x}px`;
       doorSign.style.top = `${at.y}px`;
     }
+    if (trying) view.fxTarget = hud.cues.on ? hud.cues.targetFor(guidance(game)) : null;
     view.render(game, dt);
     // Level 8 ending, not skipped: the map closes the loop back to 01, then the win card shows.
     if (!game.state.won) loopShown = false;
