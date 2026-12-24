@@ -13,7 +13,7 @@ import { LEVELS, LEVEL_ORDER, levelFromUrl, levelUrl, nextLevel } from './level'
 import { fetchAhead } from './render/ahead';
 import { loadAssets } from './render/assets';
 import { lookFor } from './render/look';
-import { QualityGuard, qualityMode } from './render/quality';
+import { QualityGuard, pixelRatio, qualityMode, type QualityStep } from './render/quality';
 import { extraModels } from './render/extras';
 import { loadModel } from './render/models';
 import { GameView } from './render/view';
@@ -196,10 +196,11 @@ async function start() {
   await atMost(extras, EXTRA_WAIT_MS);
   view.closeup = new URLSearchParams(location.search).has('closeup');
   // Shadows off on a software renderer or when FPS stays low; ?quality=high|low overrides (H01 §18.9).
+  const sharpen = (step: QualityStep) => view.setPixelRatio(pixelRatio(step, window.devicePixelRatio, canvas.clientWidth));
   const quality = new QualityGuard(qualityMode(location.search), view.gpu, (step) => {
     view.setShadows(step === 0);
     view.setDetail(step === 0);
-    view.setPixelRatio(step === 2 ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    sharpen(step);
   });
   const perf = new PerfPanel(game, view, assets, quality, new URLSearchParams(location.search).has('debug'));
   if (arrival) view.walkIn(arrival.arrive, arrival.dir === 1 ? -1 : 1, true, loading.slides);
@@ -223,6 +224,7 @@ async function start() {
   const resize = () => {
     const r = canvas.getBoundingClientRect();
     view.resize(r.width, r.height);
+    sharpen(quality.step);
   };
   new ResizeObserver(resize).observe(canvas);
   resize();

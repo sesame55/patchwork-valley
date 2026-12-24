@@ -7,8 +7,8 @@ import type { Look } from './look';
  *
  *  - glow: soft light that leads the way. Shafts under the lamps (or slanting in by day), drifting
  *    specks, a trail of lights from the worker toward the current goal, a gentle bloom.
- *  - print: the picture as if printed on paper. Edges wander a little and redraw five times a second,
- *    a thin ink edge, grain and faint dots in the shade.
+ *  - print: the picture as if printed on paper. A thin ink line that wanders and is redrawn five times
+ *    a second, grain and faint dots in the shade. Only the ink moves: the picture under it stays sharp.
  *
  * ?fx or ?fx=glow,print shows both, ?fx=glow or ?fx=print one, ?fx=none starts plain with the button.
  */
@@ -123,7 +123,7 @@ export class FxView {
         transparent: true,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
-        uniforms: { power: { value: this.night ? 0.2 : 0.1 }, color: { value: new THREE.Color(warm) } },
+        uniforms: { power: { value: this.night ? 0.12 : 0.05 }, color: { value: new THREE.Color(warm) } },
         vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         fragmentShader: `varying vec2 vUv; uniform float power; uniform vec3 color;
           void main(){ float d = min(1.0, length(vUv - 0.5) * 2.0); gl_FragColor = vec4(color, power * pow(1.0 - d, 2.0)); }`,
@@ -148,7 +148,7 @@ export class FxView {
           for (int i = 0; i < 4; i++) { vec2 o = vec2(float(i & 1), float(i >> 1)) * 2.0 - 1.0; c += min(texture2D(map, vUv + o * px).rgb, vec3(4.0)); }
           c *= 0.25;
           float l = max(c.r, max(c.g, c.b));
-          gl_FragColor = vec4(c * smoothstep(0.45, 1.1, l), 1.0);
+          gl_FragColor = vec4(c * smoothstep(0.7, 1.3, l), 1.0);
         }`,
     });
     this.join = new THREE.ShaderMaterial({
@@ -317,24 +317,31 @@ vec3 halo( vec2 uv ) {
 
 void main() {
   vec2 p = vUv * view;
-  vec2 uv = vUv;
-  if ( print > 0.0 ) {
-    // The line drawn again and again: slow bends stay, the small shake changes with every drawing.
-    vec2 bend = texture2D( noise, p / 5200.0 ).xy - 0.5;
-    vec2 shake = texture2D( noise, p / 2300.0 + tick ).xy - 0.5;
-    vec2 fray = texture2D( noise, p / 420.0 + tick.yx ).zw - 0.5;
-    // Quieter round the worker, so the face stays clear.
-    float calm = mix( 0.4, 1.0, smoothstep( 0.07, 0.16, length( ( vUv - focus ) * vec2( view.x / view.y, 1.0 ) ) ) );
-    uv += calm * ( bend * 2.4 + shake * 1.7 + fray * 1.5 ) / view;
-  }
-  vec3 c = texture2D( map, uv ).rgb;
+  vec3 c = texture2D( map, vUv ).rgb;
+  vec2 e = 1.0 / view;
+  // Straight from the drawn pixel, and a little crisper than it was drawn.
+  vec3 near = 0.25 * ( texture2D( map, vUv + vec2( e.x, 0.0 ) ).rgb + texture2D( map, vUv - vec2( e.x, 0.0 ) ).rgb
+    + texture2D( map, vUv + vec2( 0.0, e.y ) ).rgb + texture2D( map, vUv - vec2( 0.0, e.y ) ).rgb );
+  float lit = max( c.r, max( c.g, c.b ) );
+  c = max( c * 0.6, c + clamp( ( c - near ) * 0.45, -0.12, 0.12 ) * ( 1.0 - smoothstep( 0.8, 1.4, lit ) ) );
   float edge = 0.0;
   if ( print > 0.0 ) {
-    vec2 e = 1.1 / view;
+    // The ink is drawn again and again: slow bends stay, the small shake changes with every drawing.
+    vec2 bend = texture2D( noise, p / 5200.0 ).xy - 0.5;
+    vec2 shake = texture2D( noise, p / 2300.0 + tick ).xy - 0.5;
+    // Quieter round the worker, so the face stays clear.
+    float calm = mix( 0.25, 1.0, smoothstep( 0.07, 0.16, length( ( vUv - focus ) * vec2( view.x / view.y, 1.0 ) ) ) );
+    vec2 uv = vUv + calm * ( bend * 2.2 + shake * 1.8 ) / view;
     vec3 a = texture2D( map, uv + vec2( e.x, 0.0 ) ).rgb, b = texture2D( map, uv - vec2( e.x, 0.0 ) ).rgb;
     vec3 d = texture2D( map, uv + vec2( 0.0, e.y ) ).rgb, f = texture2D( map, uv - vec2( 0.0, e.y ) ).rgb;
-    vec3 rise = ( abs( a - b ) + abs( d - f ) ) / ( c + a + b + d + f + 0.12 );
-    edge = smoothstep( 0.14, 0.6, max( rise.r, max( rise.g, rise.b ) ) * 2.0 );
+    vec3 rise = ( abs( a - b ) + abs( d - f ) ) / ( a + b + d + f + 0.12 );
+    edge = smoothstep( 0.3, 0.85, max( rise.r, max( rise.g, rise.b ) ) * 2.0 );
+    // The pencil presses now harder, now lighter.
+    edge *= calm * ( 0.6 + 0.8 * texture2D( noise, p / 1700.0 + tick.yx ).z );
+    // Ink goes on the darker side: a white thread stays white.
+    vec3 mean = 0.25 * ( a + b + d + f );
+    vec3 luma = vec3( 0.3, 0.59, 0.11 );
+    edge *= 1.0 - smoothstep( 0.0, 0.25, dot( c - mean, luma ) / ( dot( mean, luma ) + 0.02 ) );
     // Light has no outline.
     vec3 top = max( max( a, b ), max( d, f ) );
     edge *= 1.0 - smoothstep( 0.75, 1.3, max( top.r, max( top.g, top.b ) ) );
@@ -344,7 +351,7 @@ void main() {
     vec2 q = ( vUv - focus ) * vec2( view.x / view.y, 1.0 );
     float away = smoothstep( 0.35, 1.25, length( q ) );
     c *= mix( vec3( 1.0 ), mix( vec3( 0.9 ), vec3( 0.6, 0.72, 0.84 ), night ), away );
-    c += halo( vUv ) * mix( 0.3, 0.7, night );
+    c += halo( vUv ) * mix( 0.18, 0.42, night );
   }
   gl_FragColor = vec4( c, 1.0 );
   #include <tonemapping_fragment>
@@ -352,16 +359,16 @@ void main() {
   if ( print > 0.0 ) {
     vec3 o = gl_FragColor.rgb;
     float l = dot( o, vec3( 0.3, 0.59, 0.11 ) );
-    o *= 1.0 - 0.34 * edge;
+    o *= 1.0 - 0.5 * clamp( edge, 0.0, 1.0 );
     // Dots in the shade, on a slant like a screen print.
     vec2 r = mat2( 0.7071, -0.7071, 0.7071, 0.7071 ) * p / 3.6;
     vec2 cell = fract( r ) - 0.5;
     float dotted = smoothstep( 0.42, 0.24, length( cell ) );
-    o *= 1.0 - 0.2 * dotted * smoothstep( 0.42, 0.12, l );
+    o *= 1.0 - 0.1 * dotted * smoothstep( 0.42, 0.12, l );
     // Ink never gets blacker than the paper lets it, and lies unevenly.
-    o = mix( vec3( 0.075, 0.065, 0.085 ), vec3( 0.985, 0.965, 0.93 ), o );
+    o = mix( vec3( 0.025, 0.02, 0.03 ), vec3( 1.0, 0.985, 0.955 ), o );
     o *= 1.0 + 0.1 * ( texture2D( noise, p / 9000.0 + 0.37 ).z - 0.5 );
-    o += 0.1 * ( texture2D( noise, p / 256.0 + tick ).x - 0.5 ) * ( 1.0 - 0.4 * l );
+    o += 0.05 * ( texture2D( noise, p / 256.0 + tick ).x - 0.5 ) * ( 1.0 - 0.4 * l );
     float speck = texture2D( noise, p / 640.0 + 0.61 ).w;
     o = mix( o, vec3( 0.96, 0.92, 0.84 ), 0.16 * smoothstep( 0.93, 0.99, speck ) );
     gl_FragColor.rgb = o;

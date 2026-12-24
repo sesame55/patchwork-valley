@@ -1,8 +1,8 @@
 /**
  * Render quality fallback (H01 §18.9). The official models stay as they are; on a software renderer
- * or a machine that can't keep up, the shadow pass goes first, then the doubled pixel ratio.
+ * or a machine that can't keep up, the shadow pass goes first, then part of the resolution.
  *
- * Steps: 0 full (shadows, pixel ratio up to 2), 1 no shadows, 2 no shadows and pixel ratio 1.
+ * Steps: 0 full (shadows, full resolution), 1 no shadows, 2 no shadows and a lower resolution.
  * It only ever steps down during a visit, so the picture never flickers between settings.
  * ?quality=high keeps step 0 whatever happens; ?quality=low starts at step 2.
  */
@@ -25,6 +25,17 @@ export const QUALITY_SETTLE = 3;
 export const QUALITY_WINDOW = 4;
 /** Below this average FPS over a window, step down once. */
 export const QUALITY_MIN_FPS = 20;
+
+/**
+ * Pixels drawn per CSS pixel. A phone's picture is small, so it gets all of a 3x screen (a cap of 2
+ * left it stretched and soft); a wide desktop canvas stops at 2. The low step keeps about 1000 pixels
+ * across, so a phone never falls to a third of its screen (H01 §18.55).
+ */
+export function pixelRatio(step: QualityStep, screen: number, cssWidth: number): number {
+  const w = Math.max(1, cssWidth);
+  const cap = step === 2 ? Math.max(1, 1000 / w) : Math.max(2, 1800 / w);
+  return Math.min(screen || 1, 3, cap);
+}
 
 export class QualityGuard {
   step: QualityStep = 0;

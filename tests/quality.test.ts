@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { QUALITY_SETTLE, QUALITY_WINDOW, QualityGuard, isSoftwareGpu, qualityMode, type QualityStep } from '../src/render/quality';
+import { QUALITY_SETTLE, QUALITY_WINDOW, QualityGuard, isSoftwareGpu, pixelRatio, qualityMode, type QualityStep } from '../src/render/quality';
 
 const SWIFT = 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)';
 const GPU = 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)';
@@ -79,5 +79,20 @@ describe('shadow flags from glTF extras', () => {
     expect([wall.castShadow, wall.receiveShadow]).toEqual([true, true]);
     expect([cloth.castShadow, cloth.receiveShadow]).toEqual([false, true]);
     expect([label.castShadow, label.receiveShadow]).toEqual([false, false]);
+  });
+});
+
+describe('sharpness (H01 §18.55)', () => {
+  it('fills a phone screen, and stays sharp enough when slowed down', () => {
+    expect(pixelRatio(0, 3, 582)).toBe(3);
+    expect(pixelRatio(0, 3, 380)).toBe(3);
+    expect(pixelRatio(2, 3, 582) * 582).toBeCloseTo(1000);
+  });
+
+  it('leaves a desktop as it was', () => {
+    expect(pixelRatio(0, 1, 1250)).toBe(1);
+    expect(pixelRatio(0, 2, 1250)).toBe(2);
+    expect(pixelRatio(1, 3, 1250)).toBe(2);
+    expect(pixelRatio(2, 2, 1250)).toBe(1);
   });
 });
