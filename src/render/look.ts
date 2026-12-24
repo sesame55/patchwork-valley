@@ -276,8 +276,6 @@ export class LookView {
   private readonly lamps: { sprite: THREE.Sprite; light?: THREE.PointLight; opacity: number; power: number; lit: boolean; fire: boolean; fades: boolean }[] = [];
   private readonly streaks: { sprite: THREE.Sprite; opacity: number; width: number }[] = [];
   private readonly uniforms: Record<string, { value: unknown }>;
-  /** Lamp halos add up stronger when the picture is mixed before tone mapping (render/fx.ts). */
-  halo = 1;
   private detail = true;
   private haze?: Haze;
   private frame = 0;
@@ -333,7 +331,7 @@ export class LookView {
     this.lamps.forEach((l, i) => {
       const flicker = l.fire ? 0.12 * Math.sin(time * 9.1) + 0.09 * Math.sin(time * 14.3 + 1) : 0.06 * Math.sin(time * 2.3 + i * 1.7);
       const on = o.front || (l.lit && !lampOn) ? 0 : (1 + flicker) * (l.fades ? 1 - o.inside : 1);
-      l.sprite.material.opacity = l.opacity * on * this.halo;
+      l.sprite.material.opacity = l.opacity * on;
       if (l.light) l.light.intensity = l.power * on;
     });
     this.streaks.forEach((k, i) => {

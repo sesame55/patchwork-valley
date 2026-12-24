@@ -9,7 +9,6 @@ import { WAIST, lineLength, linePoints, lineSnag, toggleReady } from '../game/re
 import type { LevelData } from '../level/types';
 import { type LoadedAssets, fitToHeight, propsCritter, setShadows } from './assets';
 import { LetterBasket, LetterChange } from './letters';
-import type { FxView } from './fx';
 import { LookView, type Look } from './look';
 import { ResidentsView } from './residents';
 import { BackLayerView } from './backLayer';
@@ -221,9 +220,6 @@ export class GameView {
   private readonly letterChange: LetterChange;
   /** Cloth weave and evening light, on the levels that have a look (H01 §18.47). */
   private readonly look?: LookView;
-  /** ?fx: looks being tried out (H01 §18.54), and where the current goal is for them. */
-  private fx?: FxView;
-  fxTarget: { x: number; y: number } | null = null;
   /** Selection ring (showFocus). */
   private readonly focusRing = new THREE.Mesh(
     new THREE.RingGeometry(0.3, 0.345, 48),
@@ -493,11 +489,6 @@ export class GameView {
       const m = (o as THREE.Mesh).material;
       if (m) for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true;
     });
-  }
-
-  setFx(fx: FxView): void {
-    this.fx = fx;
-    this.scene.add(fx.root);
   }
 
   /** Raised threads on or off (quality fallback). */
@@ -776,17 +767,13 @@ export class GameView {
     }
     // Fade what stands in front of the back room while the actor is in there.
     // An alley's own people stand behind the walk, so they stay anyway; the front ones fade with the front.
-    const keep = [this.actor.root, this.focusRing, ...(BL?.kind === 'alley' || BL?.kind === 'hall' ? [] : [this.residents.root]), ...(this.fx ? [this.fx.root] : [])];
+    const keep = [this.actor.root, this.focusRing, ...(BL?.kind === 'alley' || BL?.kind === 'hall' ? [] : [this.residents.root])];
     this.back?.fade(this.scene, keep, depth);
     if (this.look) {
       const lamp = L.toggles?.find((t) => t.visual === 'lamp');
-      this.look.halo = this.fx?.on ? 0.45 : 1;
       this.look.update(this.scene, { lampOn: !lamp || !!s.toggles[lamp.id], time: s.uiTime, inside: depth, front: !!this.scenery.flipEnding?.front.visible });
     }
-    if (this.fx) {
-      this.fx.update({ time: s.uiTime, dt, player: p, z: this.actor.root.position.z, target: s.won ? null : this.fxTarget, inside: depth, front: !!this.scenery.flipEnding?.front.visible });
-      this.fx.render(this.renderer, this.scene, this.camera, s.uiTime);
-    } else this.renderer.render(this.scene, this.camera);
+    this.renderer.render(this.scene, this.camera);
   }
 
   /**
