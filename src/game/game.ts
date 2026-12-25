@@ -1,6 +1,7 @@
 import type { Climb, LevelData, Portal, ReelDef, RegionTag, Resident, Solid, Spot, Toggle, Vec2 } from '../level/types';
 import type { QuestState } from './progress';
 import { type StrayState, asleep, freshStray, onShift, strayInteractions, strayStep, strayTalk } from './stray';
+import { type FestivalState, festivalInteractions, festivalStep, festivalTalk } from './festival';
 import { type RiverState, finaleOn, freshRiver, riverInteractions, riverStep, riverTalk } from './river';
 import { CARRIER, HANDOUT, LETTERS, basketFull, carrierLine, delivered, heldLetters } from './letters';
 import { residentStage, talkLabel, talkTo } from './residents';
@@ -139,6 +140,8 @@ export interface GameState {
   /** 沒有地址的信 (H01 §18.62): the sacks and the wrong tries of this visit. */
   stray: StrayState;
   river: RiverState;
+  /** Level 4's great quilt, once it hangs there (festival.ts fills it in from the save). */
+  festival: FestivalState | null;
   /** A resident's last line, shown over them for a while (uiTime it was said). */
   talk: { id: string; line: string; at: number; /** Called out: heard from any distance. */ far?: boolean } | null;
   /** 2.5D layer (H01 §18.13): 0 the play plane, 1 the level's back layer. */
@@ -247,6 +250,8 @@ export class Game {
   onQuest?: (id: string, state: QuestState) => void;
   /** This level counts as finished: in the save already (main.ts), or won this run. */
   finishedBefore = false;
+  /** Every station finished in the save (H01 §18.65); this one counts once it is won, on the next visit. */
+  mended: ReadonlySet<string> = new Set();
   /** E/Q pressed while a reel tooth was still moving: pulled once that tooth lands (reel.ts). */
   reelQueued = 0;
   get finished(): boolean {
@@ -275,7 +280,7 @@ export class Game {
       this.onQuest?.(r.id, t.quest);
       if (t.quest === 'done' && r.quest) this.say('委託完成，城市地圖亮起一扇窗。');
     }
-    this.state.talk = { id: r.id, line: strayTalk(this, r) ?? riverTalk(this, r, met) ?? carrierLine(this, r) ?? t.line, at: this.state.uiTime };
+    this.state.talk = { id: r.id, line: strayTalk(this, r) ?? riverTalk(this, r, met) ?? festivalTalk(this, r) ?? carrierLine(this, r) ?? t.line, at: this.state.uiTime };
     return true;
   }
 
@@ -374,6 +379,7 @@ export class Game {
       talk: null,
       stray: freshStray(),
       river: freshRiver(),
+      festival: null,
       layer: 0,
       layerMove: null,
     };
@@ -833,7 +839,7 @@ export class Game {
           label: C.label, ready: true, reason: '', distance: Math.abs(p.x - c.x),
         });
     }
-    out.push(...reelInteractions(this), ...strayInteractions(this), ...riverInteractions(this));
+    out.push(...reelInteractions(this), ...strayInteractions(this), ...riverInteractions(this), ...festivalInteractions(this));
     const SO = L.sorter;
     if (SO && this.practiceOffered && near(p, SO.tray)) {
       // Practice mail bag: only the upper loop, so it can never be delivered a second time.
@@ -1273,6 +1279,7 @@ export class Game {
     // Level 5: teeth and raft move first, carrying whoever stands on the raft.
     reelStep(this, dt);
     riverStep(this, dt);
+    festivalStep(this, dt);
     this.sorterStep(dt);
 
     // Horizontal motion.

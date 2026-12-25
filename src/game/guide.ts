@@ -2,6 +2,7 @@ import { STIFF } from './cloth';
 import type { LevelData } from '../level/types';
 import type { Game, Interaction } from './game';
 import { letterNote } from './letters';
+import { atQuilt, cellHere, festivalGoal } from './festival';
 import { riverGoal } from './river';
 import { strayGoal, strayNote } from './stray';
 import { collectibles } from './progress';
@@ -59,8 +60,10 @@ function finds(game: Game, how: Record<string, string> = {}, skip = ''): string 
 
 export function guidance(game: Game): Guidance {
   const g = levelGuidance(game);
-  const stray = strayGoal(game) ?? riverGoal(game);
-  if (stray) return { ...g, title: stray.title, text: stray.text, hint: interactionHint(game) };
+  const stray = strayGoal(game) ?? riverGoal(game) ?? festivalGoal(game);
+  // At the quilt the tag by the feet says it; a bubble over the head would cover the very cell (H01 §18.65).
+  const covers = atQuilt(game) && !!cellHere(game);
+  if (stray) return { ...g, title: stray.title, text: stray.text, hint: covers ? '' : interactionHint(game) };
   // The back layer (H01 §18.13): optional only; the main goal waits in front.
   const BL = game.level.backLayer;
   if (BL && (game.state.layer || game.state.layerMove)) {

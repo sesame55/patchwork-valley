@@ -1,3 +1,4 @@
+import { atQuilt } from '../game/festival';
 import { forTouch } from './touch';
 import { STIFF } from '../game/cloth';
 import type { Game } from '../game/game';
@@ -392,7 +393,7 @@ export class Hud {
     }
     const at = this.view.patcherPosition();
     const near = !!P && !!at && Math.abs(p.x - at.x) < 1.6 && Math.abs(p.y - at.y) < 0.6;
-    const ending = !!P && g.state.won && P.after?.when === 'won' && this.view.endingDone;
+    const ending = !!P && g.state.won && P.after?.when === 'won' && this.view.endingDone && !atQuilt(g);
     if (!P || !at || !(near || ending)) {
       el.hidden = true;
       return;

@@ -8,6 +8,7 @@ import { loadProgress, yarnPieces } from '../game/progress';
 import { WAIST, lineLength, linePoints, lineSnag, toggleReady } from '../game/reel';
 import type { LevelData } from '../level/types';
 import { type LoadedAssets, fitToHeight, propsCritter, setShadows } from './assets';
+import { FestivalView } from './festival';
 import { RiverView } from './river';
 import { StrayView } from './stray';
 import { CATCH, LastBasket, PAST_DOOR, along, caught, sorterRoute } from './basketTrail';
@@ -119,6 +120,7 @@ export class GameView {
   private readonly lastBasket: LastBasket;
   private readonly stray: StrayView;
   private readonly river: RiverView;
+  private readonly festival: FestivalView;
   /** Level 5: seconds since the basket was handed over in this visit; < 0 not (or long ago: it moved on to 06). */
   private handT = -1;
   private basketWas = '';
@@ -293,6 +295,7 @@ export class GameView {
     this.lastBasket = new LastBasket(this.scene, level.id);
     this.stray = new StrayView(level, this.scene);
     this.river = new RiverView(level, this.scene);
+    this.festival = new FestivalView(level, this.scene);
     this.scenery = buildScenery(level);
     this.scene.add(this.scenery.root);
 
@@ -629,7 +632,7 @@ export class GameView {
       target = new THREE.Vector3(lerp(target.x, p.x * 0.5, depth), lerp(target.y, p.y + 0.55, depth), BL.z * depth);
       zoom = lerp(zoom, BL.zoom, depth);
     }
-    if (!this.closeup) zoom = this.river.frame(game, target, zoom, dt);
+    if (!this.closeup) zoom = this.festival.frame(game, target, this.river.frame(game, target, zoom, dt), dt);
     this.lookAt.lerp(target, dt ? k(this.endT >= 0 && !this.endingDone ? 3 : 8) : 1);
     this.zoom = lerp(this.zoom, zoom, dt ? k(4) : 1);
     this.placeCamera();
@@ -739,6 +742,7 @@ export class GameView {
     this.animateFlipEnding(game);
     this.stray.update(game, this.back ? this.back.depth(game) : 0);
     this.river.update(game, dt);
+    this.festival.update(game);
     if (L.ferry) Object.assign(this.ending, { caption: this.river.caption, veil: this.river.veil });
     if (this.basketComes) this.comeT += dt;
     const over = this.scenery.flipEnding?.front.visible ? this.endT : -1;

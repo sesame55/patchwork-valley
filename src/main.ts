@@ -72,6 +72,7 @@ async function start() {
   // Residents' errands carry across levels by resident id (H01 §18.11); talking stores them at once.
   game.quests = { ...saved.quests };
   game.finishedBefore = saved.levels.includes(level.id);
+  game.mended = new Set(saved.levels);
   game.onQuest = (id, state) => setQuest(id, state);
   // H01 §18.2: a finished level opens mended (revisit; R keeps it mended); an unfinished one picks up
   // its last stable checkpoint (R starts over); ?retry always starts from scratch.
