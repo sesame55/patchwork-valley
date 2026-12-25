@@ -383,7 +383,8 @@ export class Hud {
     const talk = g.state.talk;
     const talkAt = talk && this.view.residentPosition(talk.id);
     const who = talk && g.level.residents?.find((r) => r.id === talk.id);
-    if (talk && talkAt && g.state.uiTime - talk.at < talkSeconds(talk.line) && Math.abs(p.x - (who?.from ?? talkAt).x) < 2.2) {
+    const since = talk ? g.state.uiTime - talk.at : -1;
+    if (talk && talkAt && since >= 0 && since < talkSeconds(talk.line) && (talk.far || Math.abs(p.x - (who?.from ?? talkAt).x) < 2.2)) {
       el.dataset.who = who?.name ?? '';
       const b = who?.bubble;
       this.showSpeech(el, talk.line, b ? { x: b.x, y: b.y - 1.15, z: 0 } : talkAt, actor, hint);

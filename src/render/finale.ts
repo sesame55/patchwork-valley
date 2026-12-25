@@ -28,7 +28,7 @@ export function attachFinale(props: Object3D, id: string): Frame | undefined {
         const { basket, practice } = s.sorter;
         const moving = basket === 'loop' || basket === 'down' || practice >= 0;
         carrier.rotation.z = Math.PI + 0.055 * Math.sin(2.4 * s.uiTime) - 0.16 * s.reel.anim;
-        hand.rotation.z = moving ? 0.84 + 0.23 * Math.sin(7 * s.uiTime) : 0.08;
+        hand.rotation.z = moving || props.userData.catching ? 0.84 + 0.23 * Math.sin(7 * s.uiTime) : 0.08;
         stamp.visible = basket === 'delivered';
       };
       return;

@@ -297,6 +297,8 @@ export interface LevelData {
     loopSeconds: number;
     dropSeconds: number;
     collect: string;
+    /** Who has the basket: what they say as it reaches them, and as they send it on. */
+    carrier: { id: string; hello: string; bye: string };
     texts: {
       place: string;
       loopBack: string;

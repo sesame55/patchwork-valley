@@ -1,5 +1,6 @@
 import type { LevelData } from '../level/types';
 import { backLayerFile } from './backLayer';
+import { basketFile } from './basketTrail';
 import { districtFile } from './district';
 import { finaleFile } from './finale';
 import { foldFile } from './fold16';
@@ -15,6 +16,7 @@ export function extraModels(level: LevelData): string[] {
   const files = [
     districtFile(level.id),
     finaleFile(level.id),
+    basketFile(level.id),
     foldFile(level.id),
     jobFile(level.id),
     backLayerFile(level),

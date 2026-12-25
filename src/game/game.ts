@@ -135,7 +135,7 @@ export interface GameState {
   noticeAt: number;
   player: Player;
   /** A resident's last line, shown over them for a while (uiTime it was said). */
-  talk: { id: string; line: string; at: number } | null;
+  talk: { id: string; line: string; at: number; /** Called out: heard from any distance. */ far?: boolean } | null;
   /** 2.5D layer (H01 §18.13): 0 the play plane, 1 the level's back layer. */
   layer: 0 | 1;
   /** Stepping between layers: 0 → 1 over LAYER_SECONDS (no input or collision meanwhile). */
@@ -1052,6 +1052,7 @@ export class Game {
       so.basket = 'delivered';
       this.state.unlocked = true;
       this.say(SO.texts.delivered);
+      this.callOut(SO.carrier.id, SO.carrier.bye);
     }
   }
 
@@ -1077,6 +1078,11 @@ export class Game {
     }
   }
 
+  /** A resident says something of their own accord, heard from anywhere in the level. */
+  callOut(id: string, line: string, after = 0): void {
+    this.state.talk = { id, line, at: this.state.uiTime + after, far: true };
+  }
+
   private doToggle(id: string): boolean {
     const s = this.state;
     const t = this.toggle(id)!;
@@ -1088,6 +1094,7 @@ export class Game {
     let text = t.doneText;
     const D = this.level.delivery;
     if (t.wins) {
+      if (t.receiver) this.callOut(t.receiver.id, t.receiver.line);
       s.won = true;
       s.player.vx = 0;
       this.say(this.level.lines?.winLine ?? t.doneText);
@@ -1095,7 +1102,7 @@ export class Game {
     }
     if (t.handover) {
       s.ferry.basket = 'handed';
-      if (t.receiver) s.talk = { ...t.receiver, at: s.uiTime };
+      if (t.receiver) this.callOut(t.receiver.id, t.receiver.line);
       s.won = true;
       s.player.vx = 0;
       this.say(this.level.lines?.winLine ?? t.doneText);

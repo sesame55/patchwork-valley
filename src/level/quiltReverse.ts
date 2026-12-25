@@ -131,9 +131,9 @@ export const quiltReverse: LevelData = {
   // Not reached by walking: the level ends when the last red line is wound back (finale).
   exit: { x: 5.3, y: TOP, region: 'right', halfWidth: 0.35 },
   lines: {
-    opening: '郵局的歪窗小門通到谷底。頭上就是你第一次走過的那座布橋。',
+    opening: '郵局的歪窗小門通到谷底，頭上就是你第一次走過的那座布橋。接好這條路，布籃就能交給歪窗那戶的孩子。',
     winTitle: '路接好了',
-    winLine: '孩子把補好的窗角扣上橋欄。上層小車送出下一籃，下層空筏帶回一卷新線。',
+    winLine: '孩子接到布籃，把補好的窗角扣上橋欄。上層小車送出下一籃，下層空筏帶回一卷新線。',
     anchors: ['右岸上扣眼（布橋）', '谷底低扣眼（坡道）', '只縫左岸（垂下）'],
     threadLower: '布接到谷底的低扣眼，從左岸斜斜搭下來。沿著坡可以走上左岸。',
     win: '紅線收回腰側，白線自己撐住了。孩子把補好的窗角扣上橋欄；上層小車送出下一籃，下層的空筏帶回一卷新線，在你頭上和腳下錯身而過。',
@@ -164,8 +164,8 @@ export const quiltReverse: LevelData = {
     yarn: { from: { x: -4.6, y: TOP }, to: { x: -1.75, y: TOP + 0.48 } },
     captions: {
       under: '上層小車送出下一籃，下層的空筏帶回一卷新線，在你頭上和腳下錯身而過。',
-      front: '翻到正面：你第一次走過的那座布橋底下，多了一道白線。',
-      clip: '孩子把補好的窗角扣上橋欄。線團鼠也跳了上來，背上的紅線接上了白線。',
+      front: '翻到正面：布橋底下多了一道白線。孩子跑過橋來，接你的布籃。',
+      clip: '孩子取下籃邊補好的窗角，扣上橋欄。線團鼠也跳了上來，背上的紅線接上了白線。',
     },
   },
   // 線團鼠 (H01 §15.5, piece 8): it runs ahead of you all the way to the far end of the right bank,

@@ -2,12 +2,13 @@ import { startJob } from './work17';
 import { makeQuiltFold } from './quiltFold';
 import { attachFinale } from './finale';
 import * as THREE from 'three';
-import { lerp, pointAt } from '../game/cloth';
+import { heightAtX, lerp, pointAt } from '../game/cloth';
 import type { Game } from '../game/game';
 import { loadProgress, yarnPieces } from '../game/progress';
 import { WAIST, lineLength, linePoints, lineSnag, toggleReady } from '../game/reel';
 import type { LevelData } from '../level/types';
 import { type LoadedAssets, fitToHeight, propsCritter, setShadows } from './assets';
+import { CATCH, LastBasket, PAST_DOOR, caught } from './basketTrail';
 import { LetterBasket, LetterChange } from './letters';
 import { LookView, type Look } from './look';
 import { ResidentsView } from './residents';
@@ -106,8 +107,14 @@ export class GameView {
   private exitWalk = 0;
   /** Walk-in at the start of a level reached through "前往下一關" (enterT counts up; < 0 off). */
   private enterT = -1;
-  /** Level 5, reached by the river steps for the first time: the basket slides in ahead of the worker. */
+  /** Reached from the station before, for the first time: the basket comes in ahead of the worker (05, 07, 08). */
   basketComes = false;
+  /** Seconds since it came in (while basketComes). */
+  private comeT = 0;
+  /** Level 6: the basket was sent down in this visit; on a revisit it has moved on to 07. */
+  private sendSeen = false;
+  private sendT = 0;
+  private readonly lastBasket: LastBasket;
   /** Level 5: seconds since the basket was handed over in this visit; < 0 not (or long ago: it moved on to 06). */
   private handT = -1;
   private basketWas = '';
@@ -279,6 +286,7 @@ export class GameView {
     }
 
     this.job17 = startJob(this.scene, level.id);
+    this.lastBasket = new LastBasket(this.scene, level.id);
     this.scenery = buildScenery(level);
     this.scene.add(this.scenery.root);
 
@@ -563,6 +571,11 @@ export class GameView {
         const E = L.exit;
         target = new THREE.Vector3(lerp(LOOK_AT.x, E.x * 0.55, e), lerp(LOOK_AT.y, E.y + 0.7, e), 0);
         zoom = lerp(1, 1.45, e);
+        // Level 6: the basket at the ramp's foot and the dyer above it, both in the picture.
+        if (L.dye) {
+          target.set(lerp(LOOK_AT.x, 3.3, e), lerp(LOOK_AT.y, 2.15, e), 0);
+          zoom = lerp(1, 1.2, e);
+        }
         this.yaw = lerp(this.yaw, (this.oblique ? OBLIQUE_YAW : 0) - 0.22 * Math.sign(E.x || 1), k(3));
       }
       // Not while looking around: a revisit (H01 §18.2) opens already won and must not replay it.
@@ -642,7 +655,7 @@ export class GameView {
       door.scale.y = L.doorBar ? Math.max(0.06, 1 - open) : lerp(door.scale.y, open ? 0.06 : 1, k(3));
       sc.doorRoll.visible = door.scale.y < 0.95;
     }
-    this.animateToggles(game);
+    this.animateToggles(game, dt);
     this.animateDelivery(game);
     this.animateReel(game, k, dt);
     this.animateCritter(game, dt);
@@ -716,6 +729,9 @@ export class GameView {
       this.mixer.update(dt);
     }
     this.animateFlipEnding(game);
+    if (this.basketComes) this.comeT += dt;
+    const over = this.scenery.flipEnding?.front.visible ? this.endT : -1;
+    this.lastBasket.update(game, this.basketComes ? this.comeT : -1, over, FLIP.CLIP, FLIP.CHILD);
     if (L.flipEnding && s.won && !s.roaming && this.endT >= 3.82 && this.endT < 5.98 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.fold ??= makeQuiltFold(this.scene);
       this.fold(this.camera, this.endT);
@@ -1509,7 +1525,11 @@ export class GameView {
           so.basket === 'loop' || practice
             ? [tray, inlet, hub, new THREE.Vector3(d.x - 1.5, d.y + 1.2, d.z), new THREE.Vector3(d.x, d.y + 2.4, d.z), tray]
             : [tray, inlet, hub, new THREE.Vector3(SO.door.x - 0.4, SO.door.y + 0.35, d.z + 0.3), new THREE.Vector3(SO.door.x, SO.door.y + 0.2, -0.3)];
-        b.visible = so.basket !== 'delivered' || practice || game.practiceOffered;
+        const sent = so.basket === 'delivered' && !practice && !game.practiceOffered;
+        // Sent on: it waits past the door, then goes out ahead of the worker. Gone on a revisit.
+        b.visible = !sent || !s.won || !s.roaming;
+        const coming = this.basketComes && so.basket === 'tray' && this.comeT < CATCH.SWING[1];
+        if (this.propsRoot) this.propsRoot.userData.catching = coming && this.comeT < CATCH.SWING[0] + 0.3;
         if (so.basket === 'loop' || so.basket === 'down' || practice) {
           const routeT = practice ? so.practice : so.t;
           // Even speed along the polyline.
@@ -1518,7 +1538,11 @@ export class GameView {
           let i = 0;
           while (i < lens.length - 1 && left > lens[i]) left -= lens[i++];
           b.position.lerpVectors(route[i], route[i + 1], Math.min(1, left / (lens[i] || 1)));
-        } else b.position.copy(tray);
+        } else if (sent) {
+          const out = s.won ? PAST_DOOR.ahead * smooth(0, 0.9, this.endT) : 0;
+          b.position.set(lerp(b.position.x, PAST_DOOR.x + out, k(5)), lerp(b.position.y, PAST_DOOR.y, k(9)), lerp(b.position.z, PAST_DOOR.z, k(5)));
+        } else if (coming) caught(this.comeT, tray, b.position);
+        else b.position.copy(tray);
       }
     }
 
@@ -1578,7 +1602,7 @@ export class GameView {
   }
 
   private get endHold(): number {
-    return this.level.ferry ? HAND_HOLD : 0;
+    return this.level.toggles?.some((t) => t.receiver) ? HAND_HOLD : 0;
   }
 
   /** The ending has finished (always true in levels without one). */
@@ -1762,7 +1786,7 @@ export class GameView {
   }
 
   /** Level 3 on: sheet rolls up, guardrail and pad fold down, template is taken, the seat's cloth pulls flat. */
-  private animateToggles(game: Game): void {
+  private animateToggles(game: Game, dt: number): void {
     const s = game.state;
     for (const t of this.level.toggles ?? []) {
       const parts = this.scenery.toggles[t.id];
@@ -1826,10 +1850,15 @@ export class GameView {
           main.rotation.z = 0.35 - 0.7 * a;
           break;
         case 'sendBasket': {
-          // Slides from the ramp head down the cloth to the low eyelet.
-          const lo = this.level.eyelets.lower;
-          main.position.x = lerp(t.spot.x, lo.x - 0.3, a);
-          main.position.y = lerp(t.spot.y, lo.y, a);
+          // Slides down the cloth, then hops off its front edge onto the vat floor, clear of the ramp.
+          const down = s.toggles[t.id];
+          this.sendSeen ||= !down;
+          this.sendT = down ? this.sendT + dt : 0;
+          const x = lerp(t.spot.x, 1, smooth(0, 1.1, this.sendT));
+          const hop = smooth(1.1, 1.55, this.sendT);
+          const on = heightAtX(game.shape, x) ?? t.spot.y;
+          main.position.set(x, lerp(on, this.level.eyelets.lower.y - 0.08, hop) + 0.12 * Math.sin(Math.PI * hop), lerp(-0.15, 0.62, hop));
+          main.visible = this.sendSeen;
           break;
         }
         case 'rubbing': {

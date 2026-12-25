@@ -1,3 +1,4 @@
+import { CATCH } from './render/basketTrail';
 import { warmRiver, riverTrip } from './render/riverFold';
 import { mountGate } from './render/gates';
 import { Game } from './game/game';
@@ -192,9 +193,11 @@ async function start() {
   });
   const perf = new PerfPanel(game, view, assets, quality, new URLSearchParams(location.search).has('debug'));
   if (arrival) view.walkIn(arrival.arrive, arrival.dir === 1 ? -1 : 1, true, loading.slides);
-  else if (entering) view.walkIn();
-  // First time down the river steps: the basket comes along (H01 §18.60).
-  view.basketComes = !revisit && !checkpoint && (entering || arrival?.id === 'ferry-west');
+  else if (entering || retry) view.walkIn();
+  // Coming on from the station before, for the first time or again from scratch: the basket comes along (H01 §18.60).
+  view.basketComes = !revisit && !checkpoint && (entering || retry || !!arrival?.id.endsWith('-west'));
+  const carrier = level.sorter?.carrier;
+  if (view.basketComes && carrier) game.callOut(carrier.id, carrier.hello, CATCH.DROP[1]);
   const hud = new Hud(game, view);
   hud.played = () => played;
   /** Book, map and story cards are modal: the game does not step while one is open. */

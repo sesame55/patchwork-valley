@@ -94,12 +94,12 @@ export const invertedPost: LevelData = {
     gate: { minX: 4.2, maxX: 4.8, top: PLATFORM_BOTTOM, bottom: FLOOR, style: 'wall' },
   },
   lines: {
-    opening: '順著染坊的布坡往下走。郵局倒吊在補丁工坊的地板底下。',
+    opening: '順著染坊的布坡往下走。郵局倒吊在補丁工坊的地板底下，布籃由倒掛郵差接著。',
     winTitle: '布籃送往歪窗',
     winLine: '分揀盤轉向下層，布籃鑽進畫著歪窗的小門。下一站是被單的另一面。',
     anchors: ['右平台上扣眼（布橋）', '下層低扣眼（坡道）', '只縫左岸（垂下）'],
     threadLower: '布接到下層的低扣眼，從左岸斜斜搭成一道坡，可以走下去。',
-    win: '穿過歪窗小門。布籃已經先一步往谷底支線去了。',
+    win: '布籃在前面帶路，你跟著穿過歪窗小門，往谷底支線去。',
   },
   ladders: [
     // 郵袋堆: mailbags piled against the left wall, climbed back up to the left bank.
@@ -151,6 +151,11 @@ export const invertedPost: LevelData = {
     loopSeconds: 3.2,
     dropSeconds: 2.4,
     collect: 'postmark-loop',
+    carrier: {
+      id: 'post-carrier',
+      hello: '籃子先到了！我接住啦，幫你放在對岸的托盤上。',
+      bye: '蓋好章了！這籃寄給歪窗那戶的孩子，跟著它走。',
+    },
     texts: {
       place: '把布籃推上接籃架。布籃沿滑槽滑進分揀盤……',
       loopBack:

@@ -70,7 +70,7 @@ export const bellowsDyehouse: LevelData = {
     opening: '渡口收件員把布籃搬進了染坊，放在坡頂。頭上垂著曬布巷床單的背面。',
     threadLower: '布接到內襯背後的低扣眼，成了一條通往缸底的坡道。回缸沿台把布籃送下來。',
     winTitle: '布籃送進了染坊',
-    winLine: '風箱撐開兩層布，布坡把布籃送進缸底的染坊下層。下一站是倒掛郵局。',
+    winLine: '風箱撐開兩層布，布坡把布籃送進缸底，染匠讓它往下走。下一站是倒掛郵局。',
     anchors: ['右高台上扣眼（布橋）', '內襯低扣眼（坡道）', '只縫缸沿（垂下）'],
   },
   ladders: [
@@ -180,6 +180,7 @@ export const bellowsDyehouse: LevelData = {
       spot: { x: -2.3, y: TOP, radius: 0.2 },
       needsAnchor: 'lower',
       wins: true,
+      receiver: { id: 'dye-artisan', line: '接好了！順著缸底下去，倒掛郵差會在下面接著。' },
       missing: '布還沒接成坡道。翻開右高台的內襯，按 2 接到低扣眼。',
       doneText: '布籃沿坡道滑進染坊下層。',
       visual: 'sendBasket',
