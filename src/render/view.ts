@@ -1,5 +1,4 @@
 import { startJob } from './work17';
-import { makeQuiltFold } from './quiltFold';
 import { attachFinale } from './finale';
 import * as THREE from 'three';
 import { heightAtX, lerp } from '../game/cloth';
@@ -11,7 +10,9 @@ import { FestivalView } from './festival';
 import { RiverView } from './river';
 import { CritterView } from './critter';
 import { smooth } from './ease';
+import { ENTER, Passage } from './passage';
 import { PatcherView } from './patcher';
+import { FLIP, QuiltEnding } from './quiltEnding';
 import { PadMark } from './padMark';
 import { StrayView } from './stray';
 import { ThreadLines } from './threadLines';
@@ -21,59 +22,17 @@ import { LetterBasket, LetterChange } from './letters';
 import { LookView, type Look } from './look';
 import { ResidentsView } from './residents';
 import { BackLayerView } from './backLayer';
+import { CameraRig } from './cameraRig';
 import { ClothMesh } from './clothMesh';
 import { ModelBinding, hidePlaceholders } from './modelBinding';
 import { type SceneryHandles, buildScenery } from './placeholders';
 
-const HALF_WIDTH = 6.7;
-// Play camera centre. 2.3 (was 1.75): less empty cloth under the floors (lowest play height is the
-// river at 0 / level 8's half-window at −0.2), more room for roofs and the HUD on top.
-const LOOK_AT = new THREE.Vector3(0, 2.3, 0);
-const TILT = 0.24;
-const OBLIQUE_YAW = -0.42;
-const CLOSEUP_ZOOM = 5.5;
-/** Level 4 ending: the camera sweeps along the finished route before the win card (any key skips). */
-const ENDING_SECONDS = 3.2;
-/**
- * H01 §15.7 exit: the camera turns to the exit, the actor walks out (when the win was at the exit) and
- * a cloth veil closes before the win card. Levels with their own ending (4, 8) keep theirs.
- */
-const EXIT = { SECONDS: 1.9, WALK: [0, 1.3] as const, VEIL_IN: [1.0, 1.55] as const, VEIL_OUT: [1.6, 1.9] as const };
-/** A hand-over first shows the basket being taken in, then the exit's veil. */
-const HAND_HOLD = 1.6;
-/** Next level's opening after "前往下一關": the veil lifts while the actor walks in from the left. */
-const ENTER = { SECONDS: 1.1, FROM: 1.3, VEIL: 0.5 };
-/**
- * H01 §18.2 door to a neighbouring level (revisits): a short walk into the door under a quick veil,
- * no map or win card; arriving through a door eases the camera in from that side.
- */
-const DOOR = { WALK: 0.45, VEIL: [0.1, 0.42] as const, DONE: 0.48, SLID: 0.62, ZOOM: 1.3 };
-/**
- * Level 8 ending timeline (seconds from the win): under the quilt until RISE, the camera rises into
- * the bridge, a cloth veil covers the view VEIL_IN…VEIL_OUT and the front shows from FRONT_AT.
- */
-const FLIP = {
-  RISE: 3.5,
-  VEIL_IN: [3.9, 4.6] as const,
-  FRONT_AT: 4.9,
-  VEIL_OUT: [5.2, 5.9] as const,
-  CHILD: [5.9, 8.0] as const,
-  CLIP: 8.3,
-  YARN: [8.6, 9.8] as const,
-};
-const ENDING_ZOOM = 1.45;
 
 export class GameView {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60);
   private readonly scenery: SceneryHandles;
   private readonly cloth: ClothMesh;
-  /** Exit walk-out: direction (−1/1, 0 = stays) and the actor's extra X this frame. */
-  private exitDir = 0;
-  private exitWalk = 0;
-  /** Walk-in at the start of a level reached through "前往下一關" (enterT counts up; < 0 off). */
-  private enterT = -1;
   /** Reached from the station before, for the first time: the basket comes in ahead of the worker (05, 07, 08). */
   basketComes = false;
   /** Seconds since it came in (while basketComes). */
@@ -81,6 +40,10 @@ export class GameView {
   /** Level 6: the basket was sent down in this visit; on a revisit it has moved on to 07. */
   private sendSeen = false;
   private sendT = 0;
+  private readonly rig: CameraRig;
+  readonly camera: THREE.OrthographicCamera;
+  private readonly passage: Passage;
+  private readonly quilt?: QuiltEnding;
   private readonly worker: WorkerView;
   private readonly lines: ThreadLines;
   private readonly critter: CritterView;
@@ -93,19 +56,6 @@ export class GameView {
   /** Level 5: seconds since the basket was handed over in this visit; < 0 not (or long ago: it moved on to 06). */
   private handT = -1;
   private basketWas = '';
-  private enterX = 0;
-  /** Where the walk-in ends and which way it walks (a door on the right walks in leftward). */
-  private enterAt?: { x: number; y: number };
-  private enterDir: 1 | -1 = 1;
-  /** Arrived through a door: the camera starts framing that side. */
-  private enterCam = false;
-  /** Leaving through a door: progress (< 0 off), direction, what to do once the veil is shut. */
-  private doorT = -1;
-  private doorDir: 1 | -1 = 1;
-  private doorDone?: () => void;
-  /** The page's own cloth slides over the view (ui/seam.ts): no veil here, leaving or arriving. */
-  private slid = false;
-  private readonly raycaster = new THREE.Raycaster();
   private readonly hitUpper: THREE.Mesh;
   private readonly hitLower: THREE.Mesh;
   /** Levels 2–4: Codex's mechanism models following the placeholder parts. */
@@ -113,24 +63,9 @@ export class GameView {
   private readonly job17?: ReturnType<typeof startJob>;
   private lowRim?: THREE.MeshStandardMaterial;
   private binding: ModelBinding | null = null;
-  private yaw = 0;
-  oblique = false;
-  /** Art-check mode: camera follows the actor at high zoom (URL ?closeup). */
-  closeup = false;
-  private readonly lookAt = LOOK_AT.clone();
-  private zoom = 1;
-  /** Seconds since the level-4 ending began (−1: not running). */
-  private fold?: ReturnType<typeof makeQuiltFold>;
   private finale: ReturnType<typeof attachFinale>;
-  private endT = -1;
-  /** The ending was skipped (level 8: no map loop afterwards). */
-  endingSkipped = false;
-  /** Level 8 ending: toggle parts hidden while the front side shows (restored afterwards). */
-  private flipHidden: (THREE.Object3D | null)[] = [];
   /** Level 8 ending overlay for the HUD: cloth veil opacity and the caption line. */
   ending = { veil: 0, caption: '' };
-  private width = 1;
-  private height = 1;
   /** 2.5D back layer (H01 §18.13), when the level has one. */
   readonly back?: BackLayerView;
   /** Residents (H01 §18.11): greybox people and what their errands change. */
@@ -151,6 +86,9 @@ export class GameView {
     assets: LoadedAssets,
     look?: Look,
   ) {
+    this.rig = new CameraRig(level);
+    this.camera = this.rig.camera;
+    this.passage = new Passage(level);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = true;
@@ -276,6 +214,8 @@ export class GameView {
     this.patcher = new PatcherView(level, this.scenery, this.propsRoot, assets.props?.animations);
 
 
+    if (level.flipEnding)
+      this.quilt = new QuiltEnding(this.scene, this.camera, level, this.scenery, this.critter, this.cloth, this.worker, this.ending, this.propsRoot);
     if (level.backLayer) {
       this.back = new BackLayerView(level, room => {
         // Back-layer finds take the model's curio_<id> node when it has one (02 workroom, 04 lane).
@@ -345,33 +285,78 @@ export class GameView {
   setPixelRatio(r: number): void {
     if (this.renderer.getPixelRatio() === r) return;
     this.renderer.setPixelRatio(r);
-    this.renderer.setSize(this.width, this.height, false);
+    this.renderer.setSize(this.rig.width, this.rig.height, false);
   }
 
   resize(width: number, height: number): void {
-    this.width = Math.max(1, width);
-    this.height = Math.max(1, height);
-    this.renderer.setSize(this.width, this.height, false);
-    const halfH = (HALF_WIDTH * this.height) / this.width;
-    Object.assign(this.camera, { left: -HALF_WIDTH, right: HALF_WIDTH, top: halfH, bottom: -halfH });
-    this.camera.updateProjectionMatrix();
+    this.rig.resize(width, height);
+    this.renderer.setSize(this.rig.width, this.rig.height, false);
   }
 
-  private placeCamera(): void {
-    const tilt = TILT + 0.17 * this.river.lift;
-    const d = 20;
-    const at = this.lookAt;
-    this.camera.position.set(
-      at.x + Math.sin(this.yaw) * Math.cos(tilt) * d,
-      at.y + Math.sin(tilt) * d,
-      at.z + Math.cos(this.yaw) * Math.cos(tilt) * d,
-    );
-    this.camera.lookAt(at);
-    if (this.camera.zoom !== this.zoom) {
-      this.camera.zoom = this.zoom;
-      this.camera.updateProjectionMatrix();
-    }
-    this.camera.updateMatrixWorld();
+  /** Seen from the side at an angle (V). */
+  get oblique(): boolean {
+    return this.rig.oblique;
+  }
+
+  set oblique(on: boolean) {
+    this.rig.oblique = on;
+  }
+
+  /** Art-check mode: camera follows the actor at high zoom (URL ?closeup). */
+  get closeup(): boolean {
+    return this.rig.closeup;
+  }
+
+  set closeup(on: boolean) {
+    this.rig.closeup = on;
+  }
+
+  /** World point → CSS pixel position inside the canvas. */
+  project(x: number, y: number, z = 0): { x: number; y: number } {
+    return this.rig.project(x, y, z);
+  }
+
+  /** Where a CSS pixel position meets the play plane (Z = 0), in world units. */
+  worldAt(px: number, py: number, z = 0): { x: number; y: number } | null {
+    return this.rig.worldAt(px, py, z);
+  }
+
+  /**
+   * Start the level's walk-in (main.ts): after "前往下一關" from the left to the spawn; through a
+   * door (H01 §18.2) to that door's arrival point, from the door's side, with the camera easing in.
+   */
+  walkIn(at?: { x: number; y: number }, dir: 1 | -1 = 1, door = false, slid = false): void {
+    this.passage.walkIn(at, dir, door, slid);
+  }
+
+  /** Walk out through a door (H01 §18.2): a quick veil, then `then` once (never twice). */
+  doorOut(dir: 1 | -1, then: () => void, slid = false): void {
+    this.passage.doorOut(dir, then, slid);
+  }
+
+  /** The first steps of a walk-in (F and Tab wait until the actor stands at the arrival point). */
+  get entering(): boolean {
+    return this.passage.entering;
+  }
+
+  /** A door walk-out is running (input is ignored meanwhile). */
+  get leaving(): boolean {
+    return this.passage.leaving;
+  }
+
+  /** The ending has finished (always true in levels without one). */
+  get endingDone(): boolean {
+    return this.passage.endingDone;
+  }
+
+  /** The ending was skipped (level 8: no map loop afterwards). */
+  get endingSkipped(): boolean {
+    return this.passage.endingSkipped;
+  }
+
+  /** Skip the ending sweep (any key or click). */
+  skipEnding(): void {
+    this.passage.skipEnding();
   }
 
   render(game: Game, dt: number): void {
@@ -380,84 +365,9 @@ export class GameView {
     const p = s.player;
     const k = (rate: number) => Math.min(1, dt * rate);
 
-    this.yaw = lerp(this.yaw, this.oblique ? OBLIQUE_YAW : 0, k(6));
-    // Close-up art check (?closeup): follow the actor at high zoom.
-    let target = this.closeup ? new THREE.Vector3(p.x, p.y + 0.45, 0) : LOOK_AT;
-    const up = L.rise;
-    if (up && !this.closeup) target = LOOK_AT.clone().setY(LOOK_AT.y + up.lift * smooth(up.from, up.to, p.y));
-    let zoom = this.closeup ? CLOSEUP_ZOOM : 1;
-    // Level 4 ending: sweep from the station along the track to the dock, then settle back.
-    const D = L.delivery;
-    const FE = L.flipEnding;
-    if (s.won) {
-      if (this.endT < 0) {
-        this.endT = 0;
-        // Walk out only when the win happened at the exit itself (not a hand-over or a basket sent).
-        const E = L.exit;
-        this.exitDir = !D && !FE && Math.abs(p.x - E.x) < 1.2 && Math.abs(p.y - E.y) < 0.3 ? (E.x >= 0 ? 1 : -1) : 0;
-      }
-      this.endT += dt;
-      if (!D && !FE && !this.endingDone && !s.roaming && !this.closeup) {
-        // Turn toward the exit and close in on it while the actor walks out.
-        const e = smooth(0, EXIT.VEIL_IN[1], this.endT);
-        const E = L.exit;
-        target = new THREE.Vector3(lerp(LOOK_AT.x, E.x * 0.55, e), lerp(LOOK_AT.y, E.y + 0.7, e), 0);
-        zoom = lerp(1, 1.45, e);
-        // Level 6: the basket at the ramp's foot and the dyer above it, both in the picture.
-        if (L.dye) {
-          target.set(lerp(LOOK_AT.x, 3.3, e), lerp(LOOK_AT.y, 2.15, e), 0);
-          zoom = lerp(1, 1.2, e);
-        }
-        this.yaw = lerp(this.yaw, (this.oblique ? OBLIQUE_YAW : 0) - 0.22 * Math.sign(E.x || 1), k(3));
-      }
-      // Not while looking around: a revisit (H01 §18.2) opens already won and must not replay it.
-      if (D && !this.endingDone && !s.roaming) {
-        const u = Math.min(1, this.endT / ENDING_SECONDS);
-        const e = u * u * (3 - 2 * u);
-        target = new THREE.Vector3(lerp(D.track.fromX, D.track.toX, e), lerp(1.2, 2.4, e), 0);
-        zoom = ENDING_ZOOM;
-      }
-      if (FE && !s.roaming && !this.closeup) {
-        // Under: pull back to see both lanes; rise into the bridge; front: frame the bridge and banks.
-        const t = this.endT;
-        if (t < FLIP.FRONT_AT) {
-          const r = smooth(FLIP.RISE, FLIP.FRONT_AT, t);
-          target = new THREE.Vector3(0, lerp(1.9, 2.55, r), 0);
-          zoom = lerp(0.9, 1.9, r);
-        } else {
-          target = new THREE.Vector3(-0.3, 2.75, 0);
-          zoom = 1.3;
-        }
-      }
-    } else {
-      this.endT = -1;
-      this.endingSkipped = false;
-    }
-    // Doors (H01 §18.2): leaving closes in on the door; arriving starts on that side and eases out.
-    if (!this.closeup && this.doorT >= 0) {
-      const e = smooth(0, DOOR.WALK, this.doorT);
-      target = new THREE.Vector3(lerp(target.x, p.x * 0.55, e), lerp(target.y, p.y + 0.7, e), 0);
-      zoom = lerp(zoom, DOOR.ZOOM, e);
-    } else if (!this.closeup && this.enterCam && this.enterT >= 0 && this.enterAt) {
-      const e = 1 - smooth(0, ENTER.SECONDS + ENTER.VEIL, this.enterT);
-      target = new THREE.Vector3(lerp(target.x, this.enterAt.x * 0.55, e), lerp(target.y, this.enterAt.y + 0.7, e), 0);
-      zoom = lerp(zoom, DOOR.ZOOM, e);
-      if (this.enterT === 0) {
-        this.lookAt.copy(target);
-        this.zoom = zoom;
-      }
-    }
-    // Back layer (H01 §18.13): the camera follows the actor in and closes in a little.
-    const BL = L.backLayer;
     const depth = this.back ? this.back.depth(game) : 0;
-    if (BL && depth > 0 && !this.closeup) {
-      target = new THREE.Vector3(lerp(target.x, p.x * 0.5, depth), lerp(target.y, p.y + 0.55, depth), BL.z * depth);
-      zoom = lerp(zoom, BL.zoom, depth);
-    }
-    if (!this.closeup) zoom = this.festival.frame(game, target, this.river.frame(game, target, zoom, dt), dt);
-    this.lookAt.lerp(target, dt ? k(this.endT >= 0 && !this.endingDone ? 3 : 8) : 1);
-    this.zoom = lerp(this.zoom, zoom, dt ? k(4) : 1);
-    this.placeCamera();
+    this.passage.tick(game, dt);
+    this.rig.frame(game, dt, this.passage, depth, this.river, this.festival);
 
     this.cloth.update(game.shape, game.passable);
 
@@ -486,7 +396,7 @@ export class GameView {
     this.animateDelivery(game);
     this.animateReel(game, k, dt);
     this.critter.update(game, dt);
-    this.patcher.update(game, dt, this.endT);
+    this.patcher.update(game, dt, this.passage.endT);
     this.residents.update(game, dt);
     this.letterBasket.update(game, dt);
     this.letterChange.update(game, dt);
@@ -526,18 +436,21 @@ export class GameView {
     // Actor.
     const a = this.worker;
     this.lines.updateTug(game, dt);
-    this.updatePassage(game, dt);
-    const passing = this.exitWalk !== 0 || this.enterX !== 0;
+    const way = this.passage;
+    way.update(game, dt);
+    const passing = way.exitWalk !== 0 || way.enterX !== 0;
     // On a two-way ladder they face it, back to the camera, like stepping into the depth.
     const stepping = s.layerMove ?? (s.climb?.straight ? { to: 1 } : null);
     const moving = passing || stepping ? 1 : Math.min(1, Math.abs(p.vx) / 2) * (p.grounded ? 1 : 0.2);
-    a.root.position.set(p.x + this.lines.back + this.exitWalk + this.enterX, p.y, this.back ? this.back.z(game) : 0);
-    const facing = this.exitWalk ? this.exitDir : this.enterX ? this.enterDir : p.facing;
+    a.root.position.set(p.x + this.lines.back + way.exitWalk + way.enterX, p.y, this.back ? this.back.z(game) : 0);
+    const facing = way.exitWalk ? way.exitDir : way.enterX ? way.enterDir : p.facing;
     // Stepping in: turn to walk into the depth (back to the camera); stepping out: face the camera.
     const yaw = stepping ? (stepping.to === 1 ? Math.PI * Math.sign(facing || 1) : 0) : facing * 0.6;
     a.root.rotation.y = lerp(a.root.rotation.y, yaw, k(10));
     this.worker.update(game, dt, moving, this.scenery.critter?.position.x, this.lines.pull);
-    this.animateFlipEnding(game);
+    this.ending.veil = 0;
+    this.ending.caption = '';
+    this.quilt?.update(game, way.endT, way.endingDone);
     this.padMark?.update(game);
     this.stray.update(game, this.back ? this.back.depth(game) : 0);
     this.river.update(game, dt);
@@ -545,54 +458,13 @@ export class GameView {
     if (L.delivery) this.ending.caption = this.festival.caption;
     if (L.ferry) Object.assign(this.ending, { caption: this.river.caption, veil: this.river.veil });
     if (this.basketComes) this.comeT += dt;
-    const over = this.scenery.flipEnding?.front.visible ? this.endT : -1;
+    const over = this.scenery.flipEnding?.front.visible ? this.passage.endT : -1;
     this.lastBasket.update(game, this.basketComes ? this.comeT : -1, over, FLIP.CLIP, FLIP.CHILD);
-    if (L.flipEnding && s.won && !s.roaming && this.endT >= 3.82 && this.endT < 5.98 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      this.fold ??= makeQuiltFold(this.scene);
-      this.fold(this.camera, this.endT);
-      this.ending.veil = 0;
-    } else this.fold?.(this.camera, -1);
-    this.passageVeil(game);
-    if (L.flipEnding && this.propsRoot) {
-      this.binding?.update();
-      const reverse = this.propsRoot.getObjectByName('reverse_set');
-      if (reverse) reverse.visible = !this.scenery.flipEnding?.front.visible;
-      const front = this.propsRoot.getObjectByName('ending_front');
-      if (front?.visible) {
-        const t = this.endT;
-        const stride = Math.sin(16 * (t - 5.9)) * (t > 5.9 && t < 8 ? 1 : 0);
-        const clip = smooth(8, 8.3, t) * (1 - smooth(8.38, 8.85, t));
-        for (const side of ['L', 'R']) {
-          const direction = side === 'L' ? -1 : 1;
-          const foot = front.getObjectByName('ending_child_foot_' + side);
-          const hand = front.getObjectByName('ending_child_arm_' + side);
-          if (foot) foot.rotation.x = direction * stride * 0.52;
-          if (hand) {
-            hand.rotation.x = -direction * stride * 0.42 - clip * 1.15;
-            hand.rotation.z = -direction * clip * 0.52;
-          }
-        }
-        for (const name of ['neighbour_0_arm_R', 'neighbour_2_arm_L']) {
-          const arm = front.getObjectByName(name);
-          if (arm) arm.rotation.z = (name.endsWith('R') ? 1 : -1) * (1.65 + 0.4 * Math.sin(8 * t));
-        }
-        const link = front.getObjectByName('mouse_join');
-        if (link) {
-          link.visible = t >= 9.8;
-          link.scale.setScalar(Math.max(0.001, smooth(9.8, 10.23, t)));
-        }
-        const mouse = front.getObjectByName('critter');
-        if (mouse) mouse.position.y = t > 8.6 && t < 9.4 ? 0.068 * Math.abs(Math.sin((t - 8.6) * Math.PI * 5)) : 0;
-      }
-      const crew = this.propsRoot.getObjectByName('sewers');
-      if (crew) {
-        crew.visible = s.stage >= 1 || s.won;
-        crew.children.forEach((o, i) => {
-          o.rotation.z = (i < 2 ? 1 : -1) * (0.08 + 0.06 * Math.sin(s.time * 6 + i)) * (s.won ? 0 : 1);
-        });
-      }
-    }
-    this.finale?.(game, this.endT);
+    this.quilt?.turn(game, way.endT);
+    way.veil(game, this.ending);
+    if (L.flipEnding) this.binding?.update();
+    this.quilt?.act(game, way.endT);
+    this.finale?.(game, this.passage.endT);
     this.job17?.(game, dt);
     this.lines.draw(game, dt);
 
@@ -603,6 +475,7 @@ export class GameView {
     }
     // Fade what stands in front of the back room while the actor is in there.
     // An alley's own people stand behind the walk, so they stay anyway; the front ones fade with the front.
+    const BL = L.backLayer;
     const keep = [this.worker.root, this.focusRing, ...(BL?.kind === 'alley' || BL?.kind === 'hall' ? [] : [this.residents.root])];
     this.back?.fade(this.scene, keep, depth);
     if (this.look) {
@@ -610,32 +483,6 @@ export class GameView {
       this.look.update(this.scene, { lampOn: !lamp || !!s.toggles[lamp.id], time: s.uiTime, inside: depth, front: !!this.scenery.flipEnding?.front.visible });
     }
     this.renderer.render(this.scene, this.camera);
-  }
-
-  /**
-   * Start the level's walk-in (main.ts): after "前往下一關" from the left to the spawn; through a
-   * door (H01 §18.2) to that door's arrival point, from the door's side, with the camera easing in.
-   */
-  walkIn(at?: { x: number; y: number }, dir: 1 | -1 = 1, door = false, slid = false): void {
-    this.slid = slid;
-    this.enterT = 0;
-    this.enterAt = at;
-    this.enterDir = dir;
-    this.enterCam = door;
-  }
-
-  /** Walk out through a door (H01 §18.2): a quick veil, then `then` once (never twice). */
-  doorOut(dir: 1 | -1, then: () => void, slid = false): void {
-    if (this.doorT >= 0) return;
-    this.slid = slid;
-    this.doorT = 0;
-    this.doorDir = dir;
-    this.doorDone = then;
-  }
-
-  /** The first steps of a walk-in (F and Tab wait until the actor stands at the arrival point). */
-  get entering(): boolean {
-    return this.enterT >= 0 && this.enterT < ENTER.SECONDS;
   }
 
   /**
@@ -648,52 +495,6 @@ export class GameView {
     if (!at) return;
     r.position.set(at.x, at.y + 0.02, at.z ?? 0);
     (r.material as THREE.MeshBasicMaterial).color.set(ready ? '#ffe3a0' : '#aab3c8');
-  }
-
-  /** A door walk-out is running (input is ignored meanwhile). */
-  get leaving(): boolean {
-    return this.doorT >= 0;
-  }
-
-  /** Exit walk-out after the win, and the walk-in at a level's start: the actor's extra X. */
-  private updatePassage(game: Game, dt: number): void {
-    const s = game.state;
-    const p = s.player;
-    const exiting = s.won && !s.roaming && !this.level.delivery && !this.level.flipEnding && this.exitDir !== 0;
-    this.exitWalk = exiting && !this.endingDone ? this.exitDir * 0.9 * smooth(EXIT.WALK[0], EXIT.WALK[1], this.endT) : 0;
-    if (this.doorT >= 0) {
-      this.doorT += dt;
-      this.exitWalk = this.doorDir * 0.6 * smooth(0, DOOR.WALK, this.doorT);
-      this.exitDir = this.doorDir;
-      if (this.doorT >= (this.slid ? DOOR.SLID : DOOR.DONE) && this.doorDone) {
-        const go = this.doorDone;
-        this.doorDone = undefined;
-        go();
-      }
-    }
-    if (this.enterT < 0) {
-      this.enterX = 0;
-      return;
-    }
-    // Any move of the player's own ends it at once (the veil still lifts).
-    const S = this.enterAt ?? this.level.spawn;
-    if (Math.abs(p.x - S.x) > 0.02 || !p.grounded) this.enterT = Math.max(this.enterT, ENTER.SECONDS);
-    this.enterT += dt;
-    // Through a door at an even pace, so a direction still held carries straight on.
-    const u = this.enterCam ? Math.min(1, this.enterT / ENTER.SECONDS) : smooth(0, ENTER.SECONDS, this.enterT);
-    this.enterX = this.enterT < ENTER.SECONDS ? -this.enterDir * ENTER.FROM * (1 - u) : 0;
-    if (this.enterT > ENTER.SECONDS + ENTER.VEIL) this.enterT = -1;
-  }
-
-  /** The cloth veil for the exit (closing before the win card) and the walk-in (lifting). */
-  private passageVeil(game: Game): void {
-    const s = game.state;
-    const L = this.level;
-    if (s.won && !s.roaming && !L.delivery && !L.flipEnding && this.endT >= 0 && !this.endingDone) {
-      const t = this.endT - this.endHold;
-      this.ending.veil = smooth(EXIT.VEIL_IN[0], EXIT.VEIL_IN[1], t) * (1 - smooth(EXIT.VEIL_OUT[0], EXIT.VEIL_OUT[1], t));
-    } else if (this.enterT >= 0 && !this.slid) this.ending.veil = 1 - smooth(0, ENTER.VEIL, this.enterT);
-    if (this.doorT >= 0 && !this.slid) this.ending.veil = smooth(DOOR.VEIL[0], DOOR.VEIL[1], this.doorT);
   }
 
   /** Level 5: body line, check wheel and pawl, raft, rails, gate, basket, bell, drive rope. */
@@ -785,7 +586,7 @@ export class GameView {
         if (so.basket === 'loop' || so.basket === 'down' || practice) {
           along(route, practice ? so.practice : so.t, b.position);
         } else if (sent) {
-          const out = s.won ? PAST_DOOR.ahead * smooth(0, 0.9, this.endT) : 0;
+          const out = s.won ? PAST_DOOR.ahead * smooth(0, 0.9, this.passage.endT) : 0;
           b.position.set(lerp(b.position.x, PAST_DOOR.x + out, k(5)), lerp(b.position.y, PAST_DOOR.y, k(9)), lerp(b.position.z, PAST_DOOR.z, k(5)));
         } else if (coming) caught(this.comeT, tray, b.position);
         else b.position.copy(tray);
@@ -819,8 +620,8 @@ export class GameView {
         b.position.y = F.basketAt.y;
         b.position.z = target.z;
         // In ahead of the worker, in two small hops, to where it waits for the raft.
-        if (this.basketComes && f.basket === 'bank' && this.enterT >= 0) {
-          const u = Math.min(1, this.enterT / (ENTER.SECONDS + ENTER.VEIL - 0.1));
+        if (this.basketComes && f.basket === 'bank' && this.passage.enterT >= 0) {
+          const u = Math.min(1, this.passage.enterT / (ENTER.SECONDS + ENTER.VEIL - 0.1));
           b.position.x = lerp(F.basketAt.x - 1.25, F.basketAt.x, smooth(0, 1, u));
           b.position.y += 0.07 * Math.abs(Math.sin(2 * Math.PI * u));
         }
@@ -842,84 +643,6 @@ export class GameView {
     }
   }
 
-  /** Length of this level's ending (level 4 sweep, level 8 flip), 0 without one. */
-  private get endingSeconds(): number {
-    return this.level.delivery ? ENDING_SECONDS : (this.level.flipEnding?.seconds ?? EXIT.SECONDS + this.endHold);
-  }
-
-  private get endHold(): number {
-    return this.level.toggles?.some((t) => t.receiver) ? HAND_HOLD : 0;
-  }
-
-  /** The ending has finished (always true in levels without one). */
-  get endingDone(): boolean {
-    return this.endT >= this.endingSeconds || !this.endingSeconds;
-  }
-
-  /**
-   * Level 8 ending (H01 §11 08, option B): under the quilt the cart and the raft pass; under the veil
-   * the level-8 set gives way to the front (level 1's bridge, the actor on the left bank, the child
-   * walking out to clip the window corner, the yarn-ball mouse). The front stays behind the win card
-   * until the player stays to look around (roaming) or restarts.
-   */
-  private animateFlipEnding(game: Game): void {
-    const FE = this.level.flipEnding;
-    const h = this.scenery.flipEnding;
-    this.ending.veil = 0;
-    this.ending.caption = '';
-    if (!FE || !h) return;
-    const s = game.state;
-    const t = this.endT;
-    const on = s.won && !s.roaming && t >= 0;
-    const front = on && t >= FLIP.FRONT_AT;
-
-    // Under: cart along the upper lane, raft along the floor, crossing over the actor.
-    const u = on ? smooth(0, FLIP.RISE + 0.8, t) : 0;
-    h.cart.visible = h.raft.visible = on && !front;
-    h.cart.position.x = lerp(FE.cart.fromX, FE.cart.toX, u);
-    h.raft.position.x = lerp(FE.raft.fromX, FE.raft.toX, u);
-
-    // Front: swap the set while the veil covers the view.
-    h.front.visible = front;
-    const under = !front;
-    const sc = this.scenery;
-    if (sc.halfWindows) sc.halfWindows.left.visible = sc.halfWindows.right.visible = under;
-    for (const r of sc.reelStages) r.handle.visible = r.handle.visible && under;
-    for (const l of sc.ladders) l.visible = l.visible && under;
-    // Toggle parts are not all reset every frame: hide the visible ones once, give them back after.
-    if (front && !this.flipHidden.length) {
-      this.critter.sizeEndingYarn(game);
-      for (const part of Object.values(sc.toggles))
-        for (const o of [part.main, part.extra]) if (o?.visible) this.flipHidden.push(o);
-      this.flipHidden.push(null); // marks "stashed" even if none were visible
-    }
-    if (front) for (const o of this.flipHidden) if (o) o.visible = false;
-    if (!front && this.flipHidden.length) {
-      for (const o of this.flipHidden) if (o) o.visible = true;
-      this.flipHidden = [];
-    }
-    this.cloth.mesh.visible = this.cloth.seam.visible = under;
-    if (front) {
-      const a = this.worker;
-      a.root.position.set(FE.actorAt.x, FE.actorAt.y, 0);
-      a.root.rotation.y = 0.6;
-      const c = smooth(FLIP.CHILD[0], FLIP.CHILD[1], t);
-      h.child.position.x = lerp(FE.child.fromX, FE.child.toX, c) + 0.34 * smooth(8.31, 8.94, t);
-      h.child.rotation.y = -Math.PI / 2 * (1 - smooth(7.68, 8.08, t));
-      h.patch.visible = t >= FLIP.CLIP;
-      const y = smooth(FLIP.YARN[0], FLIP.YARN[1], t);
-      h.yarn.position.x = lerp(FE.yarn.from.x, FE.yarn.to.x, y);
-      // A hop onto the rail in the last third.
-      const hop = Math.max(0, (y - 0.66) / 0.34);
-      h.yarn.position.y = lerp(FE.yarn.from.y, FE.yarn.to.y, hop) + Math.sin(Math.PI * hop) * 0.25;
-    }
-
-    if (!on || this.endingDone) return;
-    this.ending.veil = smooth(FLIP.VEIL_IN[0], FLIP.VEIL_IN[1], t) * (1 - smooth(FLIP.VEIL_OUT[0], FLIP.VEIL_OUT[1], t));
-    this.ending.caption =
-      t > 0.3 && t < FLIP.VEIL_IN[0] ? FE.captions.under : t > FLIP.CHILD[0] && t < FLIP.CLIP ? FE.captions.front : t >= FLIP.CLIP ? FE.captions.clip : '';
-  }
-
   /** Where a resident's speech goes: their own body, or the patcher model they follow. */
   residentPosition(id: string): { x: number; y: number; z: number } | null {
     const r = this.level.residents?.find((x) => x.id === id);
@@ -931,14 +654,6 @@ export class GameView {
   /** 補丁匠's current world position (they walk), or null. */
   patcherPosition(): { x: number; y: number; z: number } | null {
     return this.patcher.position;
-  }
-
-  /** Skip the ending sweep (any key or click). */
-  skipEnding(): void {
-    if (this.endT >= 0) {
-      this.endT = this.endingSeconds;
-      this.endingSkipped = true;
-    }
   }
 
 
@@ -1064,33 +779,15 @@ export class GameView {
     }
   }
 
-  /** World point → CSS pixel position inside the canvas. */
-  project(x: number, y: number, z = 0): { x: number; y: number } {
-    const v = new THREE.Vector3(x, y, z).project(this.camera);
-    return { x: ((v.x + 1) / 2) * this.width, y: ((1 - v.y) / 2) * this.height };
-  }
-
   eyeletScreen(which: 'upper' | 'lower') {
     const o = which === 'upper' ? this.scenery.upperEyelet : this.scenery.lowerEyelet;
     return this.project(o.position.x, o.position.y, o.position.z);
   }
 
-  /** Where a CSS pixel position meets the play plane (Z = 0), in world units. */
-  worldAt(px: number, py: number, z = 0): { x: number; y: number } | null {
-    const ndc = new THREE.Vector2((px / this.width) * 2 - 1, -(py / this.height) * 2 + 1);
-    this.raycaster.setFromCamera(ndc, this.camera);
-    const hit = new THREE.Vector3();
-    return this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -z), hit)
-      ? { x: hit.x, y: hit.y }
-      : null;
-  }
-
   /** Which eyelet (if any) is under a CSS pixel position. */
   pick(px: number, py: number): 'upper' | 'lower' | null {
     if (this.level.noBridge) return null;
-    const ndc = new THREE.Vector2((px / this.width) * 2 - 1, -(py / this.height) * 2 + 1);
-    this.raycaster.setFromCamera(ndc, this.camera);
-    const hits = this.raycaster.intersectObjects([this.hitUpper, this.hitLower]);
+    const hits = this.rig.ray(px, py).intersectObjects([this.hitUpper, this.hitLower]);
     if (!hits.length) return null;
     return hits[0].object === this.hitUpper ? 'upper' : 'lower';
   }
