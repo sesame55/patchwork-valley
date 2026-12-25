@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CHAIR_X, COLUMNS, LAMPS, PATCH, YARD_Y, beatNow, guestsHere, lampKey, quilt } from '../game/festival';
+import { CHAIR_X, COLUMNS, LAMPS, PATCH, YARD_Y, beatNow, guestsHere, lampLit, quilt } from '../game/festival';
 import type { Game } from '../game/game';
 import { PALETTE, plain } from './fabric';
 import { loadModel } from './models';
@@ -129,7 +129,7 @@ export class FeastView {
     if (q.guests) this.call();
     LAMPS.forEach((l, i) => {
       const lamp = this.lit[i];
-      const goal = game.quests[lampKey(l.id)] === 'done' ? 1 : 0;
+      const goal = lampLit(game, l.id) ? 1 : 0;
       lamp.on = lamp.on < 0 ? goal : lamp.on + Math.sign(goal - lamp.on) * Math.min(Math.abs(goal - lamp.on), dt * 1.6);
       const flicker = this.calm.matches ? 1 : 1 + 0.07 * Math.sin(t * 6.3 + i * 2.1);
       lamp.glass.emissiveIntensity = 1.15 * lamp.on * flicker;
@@ -143,7 +143,7 @@ export class FeastView {
     const here = guestsHere(game);
     for (const [id, g] of this.guests) {
       const lamp = LAMPS.find((l) => l.guest === id);
-      const invited = here && (!lamp || game.quests[lampKey(lamp.id)] === 'done');
+      const invited = here && (!lamp || lampLit(game, lamp.id));
       if (!invited) g.come = 0;
       else g.come = this.calm.matches || q.feast < 0 ? 1 : Math.min(1, g.come + dt / 1.1);
       g.root.visible = invited;

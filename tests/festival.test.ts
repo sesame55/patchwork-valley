@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BASKET, COLUMNS, FEAST_WORDS, FESTIVAL, LAMPS, LINE, PATCHES, TAILOR, TAILOR_AT, after, feastBeats, feastOn, guestsHere, lampKey, cellHere, cellOf, festivalOpen, festivalWaiting, inBasket, joined, quilt, solved,
+  BASKET, COLUMNS, FEAST_WORDS, FESTIVAL, LAMPS, LINE, PATCHES, TAILOR, TAILOR_AT, after, feastBeats, feastOn, guestsHere, lampKey, lampLit, replayFeast, cellHere, cellOf, festivalOpen, festivalWaiting, inBasket, joined, quilt, solved,
 } from '../src/game/festival';
 import { Game, type Input } from '../src/game/game';
 import { guidance } from '../src/game/guide';
@@ -8,6 +8,8 @@ import { LETTERS } from '../src/game/letters';
 import type { QuestState } from '../src/game/progress';
 import { applyRepaired } from '../src/game/save';
 import { LEVEL_ORDER } from '../src/level';
+import { bellowsDyehouse } from '../src/level/bellowsDyehouse';
+import { invertedPost } from '../src/level/invertedPost';
 import { patchworkPlaza as L } from '../src/level/patchworkPlaza';
 
 /* 廣場縫補節, part 1: the great quilt (H01 §18.46, §18.65). */
@@ -287,5 +289,83 @@ describe('the feast', () => {
     g.cut();
     tick(g, 1);
     expect(quilt(g).up).toBe(true);
+  });
+});
+
+describe('afterwards', () => {
+  const after8 = (more: Quests = {}): Quests => ({
+    ...asked(), [FESTIVAL]: 'done', ...Object.fromEntries(PATCHES.map((n) => [`${FESTIVAL}-${n}`, 'done' as const])),
+    ...Object.fromEntries(LAMPS.slice(2, 4).map((l) => [lampKey(l.id), 'done' as const])), ...more,
+  });
+  const at = (level: typeof L, quests: Quests, finished = true) => {
+    const g = new Game(level);
+    g.quests = { ...quests };
+    g.mended = every;
+    g.finishedBefore = finished;
+    g.afterReset = applyRepaired;
+    g.reset();
+    return g;
+  };
+  const says = (g: Game, id: string) => {
+    g.talk(g.level.residents!.find((r) => r.id === id)!);
+    return g.state.talk!.line;
+  };
+
+  it('every resident has a line for it, once a visit, then their usual one', () => {
+    for (const level of LEVEL_ORDER)
+      for (const r of level.residents ?? []) {
+        const quests = after8({ ...Object.fromEntries(LAMPS.map((l) => [l.quest, 'done' as const])), [r.id]: r.quest ? 'done' : 'met', stray: 'done' });
+        const usual = says(at(level, { ...quests, [FESTIVAL]: 'met' }), r.id);
+        const g = at(level, quests);
+        // The ferry's receiver first tells of the boats, when there were any.
+        const line = says(g, r.id);
+        expect(line, r.id).not.toBe(usual);
+        if (r.id !== TAILOR) expect(says(g, r.id), r.id).toBe(usual);
+        else expect(says(g, r.id)).toBe(r.lines.after);
+        g.reset();
+        expect(says(g, r.id), r.id).toBe(line);
+      }
+  });
+
+  it('what is still open comes first; a dark lantern is spoken of', () => {
+    const post = after8({ 'letter-home': 'met', 'post-carrier': 'met', stray: 'done' });
+    expect(says(at(invertedPost, post), 'post-carrier')).not.toContain('大被');
+    const dye = after8({ 'dye-artisan': 'met' });
+    expect(says(at(bellowsDyehouse, dye), 'dye-artisan')).toContain('沒有褪色');
+    dye['letter-blue'] = 'met';
+    expect(says(at(bellowsDyehouse, dye), 'dye-artisan')).toContain('還暗著');
+    // Not met yet: they introduce themselves first.
+    delete dye['dye-artisan'];
+    expect(says(at(bellowsDyehouse, dye), 'dye-artisan')).toBe(bellowsDyehouse.residents![0].lines.first);
+  });
+
+  it('seen again from the book: lanterns come on one by one, and everything is put back', () => {
+    const g = visit(after8());
+    put(g, 5.3, 3.2);
+    const { x, y } = g.state.player;
+    expect(replayFeast(g)).toBe(true);
+    expect(replayFeast(g)).toBe(false);
+    expect(lampLit(g, 'blue')).toBe(false);
+    tick(g, 4.5);
+    expect(lampLit(g, 'blue')).toBe(true);
+    expect(lampLit(g, 'three')).toBe(false);
+    tick(g, 30);
+    expect(feastOn(g)).toBe(false);
+    expect(guestsHere(g)).toBe(false);
+    expect([g.state.player.x, g.state.player.y]).toEqual([x, y]);
+    // Skipped: the same.
+    replayFeast(g);
+    tick(g, 1);
+    g.skipShow();
+    expect(g.state.player.x).toBe(x);
+    expect(lampLit(g, 'three')).toBe(true);
+  });
+
+  it('nothing to see again before it was seen; a lantern to light marks the map again', () => {
+    expect(replayFeast(visit(asked()))).toBe(false);
+    const p = (quests: Quests) => festivalWaiting({ finished: every, quests });
+    expect(p(after8())).toBe(false);
+    expect(p(after8({ 'valley-kid': 'done' }))).toBe(true);
+    expect(guidance(visit(after8({ 'valley-kid': 'done' }))).text).toContain('燈籠');
   });
 });

@@ -287,6 +287,20 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 .book-cell.found b::before { content: '✓ '; color: var(--jade); }
 .book-where { font-size: 11px; opacity: 0.8; }
 .book-line { color: var(--paper); line-height: 1.45; }
+/* 廣場縫補節 (H01 §18.67): the quilt with its red line round the eight badges, under five lanterns. */
+.quilt-card { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; padding: 10px 12px; border-radius: 10px; background: #1d2440; }
+.quilt-card p { margin: 4px 0; }
+.quilt-card button { margin-top: 4px; }
+.quilt-picture { flex: 0 0 min(264px, 46%); }
+.quilt-lamps { display: flex; justify-content: space-between; margin: 0 -5px 3px; }
+.quilt-lamps i { width: 12px; height: 14px; border-radius: 50%; background: #6b5648; }
+.quilt-lamps i.lit { background: #ffd58a; box-shadow: 0 0 9px 3px #ffb64899; }
+.quilt-cloth { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 3px; border-radius: 4px; background: #54262c; }
+.quilt-cloth span { aspect-ratio: 1; display: grid; place-items: center; outline: 1px dashed #f3e6c899; outline-offset: -4px; }
+.quilt-cloth img { position: relative; z-index: 1; width: 66%; }
+/* From the middle of 01 round to 08 and back. */
+.quilt-cloth::after { content: ''; position: absolute; inset: 25% 12.5%; border: 3px solid #ff5038; border-radius: 3px; }
+@media (max-width: 480px) { .quilt-card { gap: 10px; } }
 
 /* 拼布城市地圖 (M): same modal frame as the book; the map keeps 3:2 and the stations sit over it. */
 .city { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: #0d1226c4; }

@@ -1,7 +1,7 @@
 import type { Climb, LevelData, Portal, ReelDef, RegionTag, Resident, Solid, Spot, Toggle, Vec2 } from '../level/types';
 import type { QuestState } from './progress';
 import { type StrayState, asleep, freshStray, onShift, strayInteractions, strayStep, strayTalk } from './stray';
-import { type FestivalState, PLAYER_X, TAILOR, TAILOR_AT, feastOn, festivalInteractions, festivalStep, festivalTalk, guestsHere, skipFeast } from './festival';
+import { type FestivalState, PLAYER_X, TAILOR, TAILOR_AT, feastOn, festivalInteractions, festivalRecall, festivalStep, festivalTalk, guestsHere, skipFeast } from './festival';
 import { type RiverState, finaleOn, freshRiver, riverInteractions, riverStep, riverTalk, skipFinale } from './river';
 import { CARRIER, HANDOUT, LETTERS, basketFull, carrierLine, delivered, heldLetters } from './letters';
 import { residentStage, talkLabel, talkTo } from './residents';
@@ -142,6 +142,8 @@ export interface GameState {
   river: RiverState;
   /** Level 4's great quilt, once it hangs there (festival.ts fills it in from the save). */
   festival: FestivalState | null;
+  /** Residents who have spoken of the 縫補節 this visit. */
+  recalled: string[];
   /** A resident's last line, shown over them for a while (uiTime it was said). */
   talk: { id: string; line: string; at: number; /** Called out: heard from any distance. */ far?: boolean } | null;
   /** 2.5D layer (H01 §18.13): 0 the play plane, 1 the level's back layer. */
@@ -289,13 +291,14 @@ export class Game {
   /** Talk to a resident: their line over their head, and the errand moved on if it should. */
   talk(r: Resident): boolean {
     const met = !!this.quests[r.id];
+    const usual = this.residentStage(r) === 'after' && !asleep(this);
     const t = talkTo(r, this.quests[r.id], (id) => this.hasFound(id), this.finished);
     if (t.quest && this.quests[r.id] !== 'done') {
       this.quests = { ...this.quests, [r.id]: t.quest };
       this.onQuest?.(r.id, t.quest);
       if (t.quest === 'done' && r.quest) this.say('委託完成，城市地圖亮起一扇窗。');
     }
-    this.state.talk = { id: r.id, line: strayTalk(this, r) ?? riverTalk(this, r, met) ?? festivalTalk(this, r) ?? carrierLine(this, r) ?? t.line, at: this.state.uiTime };
+    this.state.talk = { id: r.id, line: riverTalk(this, r, met) ?? festivalRecall(this, r, usual) ?? strayTalk(this, r) ?? festivalTalk(this, r) ?? carrierLine(this, r) ?? t.line, at: this.state.uiTime };
     return true;
   }
 
@@ -395,6 +398,7 @@ export class Game {
       stray: freshStray(),
       river: freshRiver(),
       festival: null,
+      recalled: [],
       layer: 0,
       layerMove: null,
     };

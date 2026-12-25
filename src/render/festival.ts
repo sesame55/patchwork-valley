@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  BASKET, COLUMNS, EDGE, LINE, PATCH, PATCHES, RUN, after, atQuilt, beatNow, cellHere, cellOf, feastOn, festivalOn, guestsHere, inBasket, joined, quilt, solved, type Side,
+  BASKET, CLOTH, COLUMNS, EDGE, LINE, PATCH, PATCHES, RUN, after, atQuilt, beatNow, cellHere, cellOf, feastOn, festivalOn, guestsHere, inBasket, joined, quilt, solved, type Side,
 } from '../game/festival';
 import type { Game } from '../game/game';
 import type { LevelData } from '../level/types';
@@ -20,11 +20,6 @@ const HIGH = PATCH * 2;
 const MID = (COLUMNS[0] + COLUMNS[3]) / 2;
 /** Underside of the deck above: the ropes go up behind it. */
 const DECK = 2.92;
-/** Fronts along the top, the lining along the bottom. */
-const CLOTH: Record<number, [base: string, accent: string]> = {
-  1: ['#c9a45c', '#e8d3a0'], 2: ['#b5653f', '#e2a878'], 3: ['#c26a62', '#efb7a4'], 4: ['#a8823a', '#e6c883'],
-  5: ['#2f7f86', '#7fc4c0'], 6: ['#34549a', '#8fb0e6'], 7: ['#3a4577', '#a3a9dd'], 8: ['#5a4d8c', '#c3b2e6'],
-};
 const EDGE_AT: Record<Side, [number, number]> = { left: [-1, 0], right: [1, 0], up: [0, 1], down: [0, -1] };
 const DULL = '#a03c34';
 const BRIGHT = '#ff5038';

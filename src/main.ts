@@ -5,6 +5,7 @@ import { Game } from './game/game';
 import { TENSION_STEP } from './game/game';
 import { exploreItems, loadProgress, record, saveCheckpoint, setLastLevel, setLastViewed, setQuest, storageAvailable } from './game/progress';
 import { applyRepaired, capture, restore } from './game/save';
+import { replayFeast, seenFeast } from './game/festival';
 import { replayFinale, seenFinale } from './game/river';
 import { DOORS, DoorSense, arrivalDoor, doorAhead, doorsOf, placeAtDoor, type DoorDef } from './game/doors';
 import { interactionKey } from './game/game';
@@ -51,10 +52,12 @@ async function start() {
   const retry = url.searchParams.has('retry');
   // ?from=<door id>: walked in through a door of the neighbouring level (H01 §18.2), used once.
   const fromDoor = url.searchParams.get('from');
-  // ?lanterns: 重看放河燈 chosen in another level's book (H01 §18.64).
+  // ?lanterns, ?feast: 重看放河燈 or 重看縫補節 chosen in another level's book (H01 §18.64, §18.67).
   const lanterns = url.searchParams.has('lanterns');
-  if (url.searchParams.has('fresh') || entering || retry || fromDoor !== null || lanterns) {
+  const feast = url.searchParams.has('feast');
+  if (url.searchParams.has('fresh') || entering || retry || fromDoor !== null || lanterns || feast) {
     url.searchParams.delete('lanterns');
+    url.searchParams.delete('feast');
     url.searchParams.delete('fresh');
     url.searchParams.delete('enter');
     url.searchParams.delete('retry');
@@ -317,21 +320,25 @@ async function start() {
   const riverChip = riverDoor && riverButton(document.querySelector('.view')!, 'river-replay');
   if (river) nextButton.before(riverButton(nextButton.parentElement!, ''));
   if (riverDoor || finishedBase.has('patchwork-plaza')) book.onReplayRiver = replayRiver;
-  book.lanterns = () => {
-    if (!seenFinale(game)) return undefined;
-    if (!level.ferry) {
-      const to = levelUrl(LEVELS['return-ferry'], location.search);
-      return () => location.assign(to + (to.includes('?') ? '&' : '?') + 'lanterns');
+  // A side story's ending again: here, or by going to its level with `mark` in the address.
+  const again = (home: string, mark: string, seen: (g: Game) => boolean, play: (g: Game) => boolean) => () => {
+    if (!seen(game)) return undefined;
+    if (level.id !== home) {
+      const to = levelUrl(LEVELS[home], location.search);
+      return () => location.assign(to + (to.includes('?') ? '&' : '?') + mark);
     }
     if (!game.state.won || !game.state.roaming) return undefined;
     return () => {
       act('book');
       held.clear();
       walkTarget = null;
-      replayFinale(game);
+      play(game);
     };
   };
+  book.lanterns = again('return-ferry', 'lanterns', seenFinale, replayFinale);
+  book.feast = again('patchwork-plaza', 'feast', seenFeast, replayFeast);
   if (lanterns) replayFinale(game);
+  if (feast) replayFeast(game);
   const focusTag = document.getElementById('focus-tag') as HTMLButtonElement;
   // Clicking the tag does what F does; its 「1/3」 end does what Tab does (the only way on a phone).
   focusTag.addEventListener('click', (e) => {

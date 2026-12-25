@@ -3,6 +3,7 @@ import { BOOK_BACK, PATCH_BOARD, YARN_FULL_LINE, YARN_PARTS, exploreItems, loadP
 import { LEVEL_ORDER, levelUrl } from '../level';
 import type { LevelData, Resident } from '../level/types';
 import { forTouch } from './touch';
+import { CLOTH, FEAST_WORDS, LAMPS, PATCHES, cellOf, seenFeast } from '../game/festival';
 import { LETTERS, delivered, holding } from '../game/letters';
 import { BLANK, SLOTS, STRAY, STRAYS } from '../game/stray';
 import type { QuestState } from '../game/progress';
@@ -48,8 +49,9 @@ export class Book {
   onReplayStory?: () => void;
   /** Play the river film between 04 and 05 again (set once 04 is mended). */
   onReplayRiver?: () => void;
-  /** Asked each time the book opens: how to see the paper boats again (H01 §18.64), once they are all set down. */
+  /** Asked each time the book opens: how to see a side story's ending again, once it has been seen (H01 §18.64, §18.67). */
   lanterns?: () => (() => void) | undefined;
+  feast?: () => (() => void) | undefined;
 
   constructor(private readonly current: LevelData) {
     this.root = document.createElement('div');
@@ -267,8 +269,60 @@ export class Book {
       cell.classList.toggle('done', q === (r.quest ? 'done' : 'met'));
       grid.append(cell);
     }
+    if (seenFeast({ quests })) sec.append(this.quiltCard(quests));
     sec.append(t, note, grid);
     return sec;
+  }
+
+  /** 廣場縫補節 (H01 §18.67): the finished quilt as it hangs in the plaza, its five lanterns, and the feast again. */
+  private quiltCard(quests: Record<string, QuestState>): HTMLElement {
+    const box = document.createElement('div');
+    box.className = 'quilt-card';
+    const picture = document.createElement('div');
+    picture.className = 'quilt-picture';
+    picture.setAttribute('role', 'img');
+    const lit = LAMPS.filter((l) => quests[l.quest] === 'done');
+    picture.setAttribute('aria-label', `八塊布縫成的大被，五盞燈籠亮了 ${lit.length} 盞`);
+    const lamps = document.createElement('div');
+    lamps.className = 'quilt-lamps';
+    for (const l of LAMPS) {
+      const i = document.createElement('i');
+      i.className = lit.includes(l) ? 'lit' : '';
+      i.title = lit.includes(l) ? l.name : '還沒亮';
+      lamps.append(i);
+    }
+    const cloth = document.createElement('div');
+    cloth.className = 'quilt-cloth';
+    for (const n of PATCHES) {
+      const img = document.createElement('img');
+      img.alt = '';
+      img.src = import.meta.env.BASE_URL + 'assets/stations/' + ICONS[n - 1];
+      const { col, row } = cellOf(n);
+      const patch = document.createElement('span');
+      patch.style.gridArea = `${2 - row} / ${col + 1}`;
+      patch.style.background = CLOTH[n][0];
+      patch.append(img);
+      cloth.append(patch);
+    }
+    picture.append(lamps, cloth);
+    const side = document.createElement('div');
+    const t = document.createElement('h3');
+    t.textContent = '廣場縫補節';
+    const words = document.createElement('p');
+    words.textContent = FEAST_WORDS;
+    const note = document.createElement('p');
+    note.className = 'book-note';
+    note.textContent = lit.length === LAMPS.length ? '五盞燈籠都亮了。' : `燈籠亮了 ${lit.length} / ${LAMPS.length} 盞。做完委託、送到信，再回大被前就會亮。`;
+    side.append(t, words, note);
+    const play = this.feast?.();
+    if (play) {
+      const b = document.createElement('button');
+      b.textContent = '重看縫補節';
+      b.addEventListener('click', play);
+      side.append(b);
+    }
+    box.append(picture, side);
+    return box;
   }
 
   /** 郵差的三封信 (H01 §18.41): the envelope as it looks; what it said, and to whom, once delivered. */

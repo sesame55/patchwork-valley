@@ -122,6 +122,7 @@ main{height:auto;padding:6px;gap:8px}
 .book-head{top:-18px;z-index:3;padding:8px 0 12px}
 .book-filters{display:flex;gap:8px;padding-bottom:14px;border-bottom:1px dashed #e6c78780}
 .book-filters button{flex:1;min-height:38px;font-variant-numeric:tabular-nums}
+.book .book-filters button[aria-pressed=true]{background:#f8d994;color:#47271f;border-color:#ffde9b}
 .book-card section{margin-top:18px}
 .book-card h3{font-size:17px}
 .book-note{font-size:14px;margin-bottom:14px}

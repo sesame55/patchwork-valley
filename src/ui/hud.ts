@@ -148,6 +148,8 @@ export class Hud {
     $('note').classList.toggle('fade', g.noticeFaded);
     // Mended: the parts list has nothing left to say, only what can still be worked stays.
     this.badges.classList.toggle('mended', s.won);
+    // Nothing to read off while an ending plays; upright on a phone its caption lies here.
+    this.badges.style.visibility = g.showing ? 'hidden' : '';
 
     // Screen-space layout: eyelet labels step aside from the actor, the hint steps above labels.
     const lo = this.view.project(p.x - 0.26, p.y - 0.02, 0);
