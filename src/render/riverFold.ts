@@ -195,7 +195,8 @@ export function riverScene(model: GLTF, hero: GLTF, canvas: HTMLCanvasElement) {
 /**
  * The way from 04 to 05. `full` the first time, `short` (the cloth only) on a revisit, both ending under
  * the cloth while the page changes. `replay` is asked for by hand: always the whole film, also with
- * reduced motion, and it closes again over the same page (H01 §18.57).
+ * reduced motion, and it closes again over the same page (H01 §18.57). It can be paused and moved through
+ * by hand, with the time on screen, so a picture of a fault says when it is (H01 §18.58).
  */
 export function riverTrip(hero: GLTF|null, mode: 'full'|'short'|'replay', go:()=>void) {
   const replay=mode==='replay', short=mode==='short';
@@ -215,6 +216,32 @@ export function riverTrip(hero: GLTF|null, mode: 'full'|'short'|'replay', go:()=
   skip.textContent=replay?'關閉  Esc':'略過  Esc';
   label.textContent=short?'沿著布邊，往回線渡口':'正在鋪河階…';
   root.append(canvas,cloth,label,skip);
+  let t=0, paused=false, moved=true;
+  const bar=document.createElement('div'), hold=document.createElement('button');
+  const slide=document.createElement('input'), clock=document.createElement('output');
+  const pause=(on:boolean)=>{
+    paused=on;
+    hold.textContent=on?'▶ 繼續':'❚❚ 暫停';
+    root.classList.toggle('paused',on);
+  };
+  const seek=(to:number)=>{
+    t=T.MathUtils.clamp(to,0,COVER);
+    moved=true;
+    pause(true);
+  };
+  if(replay){
+    root.classList.add('replay');
+    bar.className='river-bar';
+    bar.hidden=true;
+    hold.type='button';
+    Object.assign(slide,{type:'range',min:'0',max:String(COVER),step:'0.02',value:'0'});
+    slide.setAttribute('aria-label','動畫時間');
+    hold.addEventListener('click',()=>pause(!paused));
+    slide.addEventListener('input',()=>seek(Number(slide.value)));
+    bar.append(hold,slide,clock);
+    root.append(bar);
+    pause(false);
+  }
   document.body.append(root);
   function finish(){
     if(done)return;
@@ -231,14 +258,30 @@ export function riverTrip(hero: GLTF|null, mode: 'full'|'short'|'replay', go:()=
     go();
   }
   function key(e:KeyboardEvent){
-    e.preventDefault();e.stopImmediatePropagation();
+    e.stopImmediatePropagation();
+    if(replay){
+      // Tab and Enter work the buttons as usual.
+      if(e.key==='Tab'||e.key==='Enter')return;
+      e.preventDefault();
+      if(e.key==='Escape')finish();
+      else if(bar.hidden)return;
+      else if(e.key===' '&&!e.repeat)pause(!paused);
+      else if(e.key==='ArrowLeft'||e.key==='ArrowRight')seek(t+(e.key==='ArrowLeft'?-.04:.04));
+      return;
+    }
+    e.preventDefault();
     if(!e.repeat && ['Escape','Enter',' '].includes(e.key))finish();
   }
   window.addEventListener('keydown',key,true);
   // A double click on 「跟著布籃走」 lands its second click here: clicks count as a skip only after
   // 0.4 s, so the film is never skipped by the click that started it (H01 §18.28). Keys skip at once.
   const opened=performance.now();
-  root.addEventListener('click',()=>{if(performance.now()-opened>400)finish()});
+  root.addEventListener('click',e=>{
+    if(performance.now()-opened<400||bar.contains(e.target as Node))return;
+    // Played again, only its own button closes it; a tap on the picture holds it still.
+    if(replay&&e.target!==skip){if(!bar.hidden)pause(!paused)}
+    else finish();
+  });
   skip.focus();
   if(short)root.classList.add('short');
   timer=window.setTimeout(finish,short?800:replay?WAIT_REPLAY:WAIT);
@@ -254,15 +297,21 @@ export function riverTrip(hero: GLTF|null, mode: 'full'|'short'|'replay', go:()=
     const shown=film=riverScene(model,hero,canvas);
     shown.render(0);
     const start=performance.now();
-    let frames=0;
+    let last=start, frames=0, width=0, height=0;
+    bar.hidden=false;
     const tick=(now:number)=>{
       if(done)return;
-      const t=(now-start)/1000;
+      if(!paused)t+=Math.max(0,now-last)/1000;
+      last=now;
       if(t>=FILM){finish();return}
       try{
-        shown.render(t);
+        // Held still, it is drawn again only when moved or when the phone is turned.
+        if(!paused||moved||width!==canvas.clientWidth||height!==canvas.clientHeight)shown.render(t);
+        width=canvas.clientWidth;height=canvas.clientHeight;moved=false;
+        slide.value=String(t);
+        clock.textContent=`${t.toFixed(2)} 秒`;
         // Under 25 frames a second over the first beat: fewer pixels for the rest.
-        if(++frames===12&&t>.48)shown.soften();
+        if(++frames===12&&now-start>480)shown.soften();
         canvas.style.opacity=String(smooth(0,.35,t));
         cloth.style.opacity=String(smooth(COVER,FILM-.1,t));
         label.textContent=t<1.7?'百衲布廣場　·　收件台':t<4.4?'翻過布邊，走到被單的另一面':'襯裡　·　回線渡口';

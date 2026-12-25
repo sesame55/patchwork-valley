@@ -6,3 +6,11 @@
 .river-cloth {position:absolute;inset:0;opacity:0}
 .river-trip.covered .river-cloth,.river-trip.short .river-cloth {opacity:1!important}
 .river-trip.covered :is(p,button) {visibility:hidden}
+/* Played again: hold it still and move through it (H01 §18.58). The caption steps aside while it is held. */
+.river-trip .river-bar {position:absolute;left:3%;right:3%;bottom:max(3%,env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px;max-width:760px;margin:auto;cursor:default}
+.river-trip .river-bar[hidden] {display:none}
+.river-trip .river-bar button {position:static;flex:none;min-width:104px;min-height:44px;padding:8px 16px}
+.river-bar input {flex:1;min-width:0;height:44px;accent-color:#f3b95f;cursor:pointer}
+.river-bar output {flex:none;min-width:66px;padding:5px 8px;border-radius:10px;background:#132834ed;text-align:center;font-size:14px;font-variant-numeric:tabular-nums}
+.river-trip.replay p {bottom:calc(5% + 58px)}
+.river-trip.paused p {visibility:hidden}
