@@ -69,7 +69,7 @@ describe('the whole road, by input alone', () => {
   const FIRST: Record<string, string> = {
     'old-sheet-valley': '1 e e d:2.2 f . x a:0 a 2 d a:-4 1 d',
     'patch-shop': '1 e e d~止回 f d~覆布 f x a:1.5 2 d~門栓 f e e . . d',
-    'laundry-lane': 'd:-3 1 e e d~夾 f a:-3 2 d~墊 f . d',
+    'laundry-lane': 'd:-3 d~樣板 f a:-3 1 e e d~床單 f a:-3 2 d~墊 f . d',
     'patchwork-plaza': '1 e e d~止回扣 f d~掛布 f d~收件 f 2 a:0.45 d a~承托 f . . . a:-4 1 d~領收 . . . . . . f',
     'return-ferry': 'd~拉柄 f a:-3.8 e e a~止回 f x . d:-2.4 . d:-0.5 f . . . . d~交 f',
     'bellows-dyehouse': '1 e e d~拉桿 f a:-4 a~拉柄 f d~導柱 f d:-2.8 e e a~止回 f x d~內襯 f 2 a:1 d a:-2.3 f . .',
@@ -118,6 +118,13 @@ describe('what the playthrough put right', () => {
     play(g, '1 1');
     expect(padSide(g)).toBe(1);
     expect(dropPad(g)).toBeNull();
+    // The right half: only once the line is round the post.
+    play(g, 'e e a~止回 f x a:-3 1 e e e d~掛上 f');
+    expect(dropPad(g)).toBeNull();
+    play(g, 'a~導柱 f a:0.85');
+    expect(dropPad(g)!.x).toBeCloseTo(0.85);
+    expect(dropPad(g)!.over).toBe(true);
+    expect(guidance(g).hint).toBe('白墊在正下方：按 2 再按 1');
   });
 
   it('07: the ramp hangs over the handle; the goal says to take it down', () => {

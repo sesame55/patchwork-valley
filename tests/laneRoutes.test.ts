@@ -193,7 +193,9 @@ describe('lane loop: saves and revisits', () => {
 
   it('solves the lane as one loop: ramp, alley, bridge, roof, ladder, alley, exit', () => {
     const g = new Game(L);
-    expect(go(g, 1, () => g.region() === 'rack')).toBe(true);
+    expect(go(g, 1, () => p(g).x > spot('template').x - 0.1)).toBe(true);
+    expect(g.interact()).toBe(true);
+    expect(go(g, -1, () => g.region() === 'rack')).toBe(true);
     g.thread('lower');
     tick(g, 1.5);
     expect(go(g, 1, () => p(g).x > spot('pad').x - 0.1)).toBe(true);

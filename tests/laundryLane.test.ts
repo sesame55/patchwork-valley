@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Game, type Input } from '../src/game/game';
+import { applyRepaired } from '../src/game/save';
 import { guidance } from '../src/game/guide';
 import { laundryLane as L } from '../src/level/laundryLane';
 
@@ -28,6 +29,12 @@ function bridgeUp(g: Game) {
   g.adjustTension(0.2);
   tick(g, 1);
   expect(g.passable).toBe(true);
+}
+/** From the rack, cloth untied: down the stairs for the clip template and back (H01 §18.69). */
+function fetchTemplate(g: Game) {
+  expect(goTo(g, spot('template').x, 'pit')).toBe(true);
+  expect(g.interact()).toBe(true);
+  expect(walkUntil(g, -1, () => g.region() === 'rack')).toBe(true);
 }
 function rampDown(g: Game) {
   g.thread('lower');
@@ -86,7 +93,9 @@ describe('雙層曬布巷 · two orders', () => {
   it('high first: clip the sheet, back over the bridge, re-thread low, lay the pad, exit', () => {
     const g = new Game(L);
     toRack(g);
-    expect(guidance(g).step).toBe(2);
+    expect(guidance(g)).toMatchObject({ step: 2, title: '撿起布夾樣板' });
+    fetchTemplate(g);
+    expect(guidance(g).step).toBe(3);
     bridgeUp(g);
     expect(walkUntil(g, 1, () => g.region() === 'high' && p(g).x > 1.5)).toBe(true);
     expect(goTo(g, spot('sheet').x, 'high')).toBe(true);
@@ -111,8 +120,12 @@ describe('雙層曬布巷 · two orders', () => {
     walkUntil(g, 1, () => p(g).x > 5.0, 4);
     expect(p(g).x).toBeLessThan(4.6);
     expect(guidance(g).title).toContain('床單');
-    // Back up the ramp, switch to the bridge.
-    expect(walkUntil(g, -1, () => g.region() === 'rack')).toBe(true);
+    // As the goal says: untie, walk off the low floor's left edge to the template, up the stairs.
+    expect(guidance(g).text).toContain('按 X');
+    g.cut();
+    tick(g, 0.5);
+    fetchTemplate(g);
+    expect(guidance(g).title).toBe('改接高處上扣眼');
     bridgeUp(g);
     expect(g.state.toggles.pad).toBe(true);
     expect(walkUntil(g, 1, () => g.region() === 'high' && p(g).x > 1.5)).toBe(true);
@@ -122,6 +135,40 @@ describe('雙層曬布巷 · two orders', () => {
     expect(walkUntil(g, -1, () => g.region() === 'rack')).toBe(true);
     rampDown(g);
     expect(walkUntil(g, 1, () => g.state.won)).toBe(true);
+  });
+});
+
+describe('雙層曬布巷 · the clip template (H01 §18.69)', () => {
+  it('the clip refuses without it, and every way across leads down to it with X', () => {
+    const g = new Game(L);
+    toRack(g);
+    bridgeUp(g);
+    walkUntil(g, 1, () => p(g).x > 0);
+    expect(guidance(g).title).toBe('撿起布夾樣板');
+    expect(walkUntil(g, 1, () => g.region() === 'high' && p(g).x > 1.5)).toBe(true);
+    expect(goTo(g, spot('sheet').x, 'high')).toBe(true);
+    expect(guidance(g).hint).toBe('還缺布夾樣板');
+    expect(g.interact()).toBe(false);
+    expect(g.state.notice).toContain('下方調整區');
+    expect(g.state.toggles.sheet).toBe(false);
+    expect(guidance(g).text).toContain('左緣往下跳');
+    g.cut();
+    walkUntil(g, -1, () => g.region() === 'pit' || g.region() === 'stairs', 8);
+    fetchTemplate(g);
+
+    const h = new Game(L);
+    toRack(h);
+    bridgeUp(h);
+    walkUntil(h, 1, () => p(h).x > 0);
+    h.cut();
+    tick(h, 1);
+    expect(h.region()).toBe('pit');
+  });
+
+  it('a mended lane has it in the bag already: the empty seat can be done at once', () => {
+    const g = new Game(L);
+    applyRepaired(g);
+    expect(g.state.toggles).toMatchObject({ sheet: true, template: true, seat: false });
   });
 });
 

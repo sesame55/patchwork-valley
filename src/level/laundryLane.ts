@@ -10,7 +10,8 @@ import type { LevelData, Solid } from './types';
  *   lower (key 2) at the 右下送布口 (low) for a ramp. No cover: both are visible from the start.
  *
  * The low path is blocked twice: a guardrail (cleared by laying the 布橋墊 from the low side)
- * and a long sheet hanging from the high rack (cleared by clipping it up from the high side).
+ * and a long sheet hanging from the high rack (cleared by clipping it up from the high side, with the
+ * clip template from the pit).
  * The exit opens when both are done, in either order. Both stay done until R.
  *
  * Heights are picked so the pit wall (0.68) and the guardrail can't be jumped (jump ≈ 0.62),
@@ -185,7 +186,9 @@ export const laundryLane: LevelData = {
       spot: { x: 4.2, y: HIGH_TOP, radius: 0.4 },
       // The long sheet hangs from the high deck to the low floor, closing the low path.
       gate: { minX: 4.6, maxX: 4.75, top: 3.1, bottom: LOW_TOP, style: 'wall' },
-      doneText: '木夾扣喀一聲咬住，長床單收到曬布架上方。',
+      needs: 'template',
+      missing: '木夾少了一片夾面，咬不住床單。掉下去的那片布夾樣板，應該在下方調整區。',
+      doneText: '照樣板補好夾面，木夾扣喀一聲咬住，長床單收到曬布架上方。',
       badge: true,
       visual: 'sheet',
       art: { minX: 4.4, maxX: 4.95, top: 3.1, bottom: LOW_TOP + 0.05, z: 0.05 },
@@ -207,8 +210,8 @@ export const laundryLane: LevelData = {
       name: '布夾樣板',
       label: '撿起布夾樣板',
       spot: { x: 0.55, y: PIT_TOP, radius: 0.35 },
-      doneText: '撿起布夾樣板，收進布袋。上面的空夾座也許用得到。',
-      optional: true,
+      // The way to the sheet's clip runs through here (H01 §18.69); the empty seat uses the same pattern.
+      doneText: '撿起布夾樣板，收進布袋。曬布架上的木夾，正好缺這一片。',
       visual: 'pickup',
     },
     {
