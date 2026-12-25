@@ -3,7 +3,7 @@ import type { Game, Interaction } from './game';
 import { raftStop } from './river';
 
 /**
- * 身線 and the level-5 ferry (H01 §10–11). Pure game logic: view.ts only reads the state.
+ * 身線 and the level-5 ferry (H01 §10–11). Pure game logic: the render folder only reads the state.
  *
  * State lives in `game.state.reel` / `game.state.ferry`:
  *  - reel.teeth is the target tooth (int), reel.anim follows it at toothSeconds per tooth;

@@ -1,33 +1,38 @@
-import { startJob } from './work17';
-import { attachFinale } from './finale';
 import * as THREE from 'three';
-import { heightAtX, lerp } from '../game/cloth';
+import { lerp } from '../game/cloth';
 import type { Game } from '../game/game';
-import { toggleReady } from '../game/reel';
 import type { LevelData } from '../level/types';
 import { type LoadedAssets, propsCritter, setShadows } from './assets';
-import { FestivalView } from './festival';
-import { RiverView } from './river';
-import { CritterView } from './critter';
-import { smooth } from './ease';
-import { ENTER, Passage } from './passage';
-import { PatcherView } from './patcher';
-import { FLIP, QuiltEnding } from './quiltEnding';
-import { PadMark } from './padMark';
-import { StrayView } from './stray';
-import { ThreadLines } from './threadLines';
-import { WorkerView } from './worker';
-import { CATCH, LastBasket, PAST_DOOR, along, caught, sorterRoute } from './basketTrail';
-import { LetterBasket, LetterChange } from './letters';
-import { LookView, type Look } from './look';
-import { ResidentsView } from './residents';
 import { BackLayerView } from './backLayer';
+import { LastBasket } from './basketTrail';
 import { CameraRig } from './cameraRig';
 import { ClothMesh } from './clothMesh';
+import { CritterView } from './critter';
+import { FestivalView } from './festival';
+import { attachFinale } from './finale';
+import { mountLabels } from './labels';
+import { LetterBasket, LetterChange } from './letters';
+import { addLights } from './lights';
+import { LookView, type Look } from './look';
+import { MechanismsView } from './mechanisms';
 import { ModelBinding, hidePlaceholders } from './modelBinding';
+import { PadMark } from './padMark';
+import { Passage } from './passage';
+import { PatcherView } from './patcher';
 import { type SceneryHandles, buildScenery } from './placeholders';
+import { FLIP, QuiltEnding } from './quiltEnding';
+import { ReelView } from './reelView';
+import { ResidentsView } from './residents';
+import { RiverView } from './river';
+import { StrayView } from './stray';
+import { ThreadLines } from './threadLines';
+import { startJob } from './work17';
+import { WorkerView } from './worker';
 
-
+/**
+ * The picture: builds the scene and, each frame, asks every part to follow the game's state (H01 §18.70
+ * lists the parts). What moves how is in the parts; here only the order and what they share.
+ */
 export class GameView {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -37,31 +42,26 @@ export class GameView {
   basketComes = false;
   /** Seconds since it came in (while basketComes). */
   private comeT = 0;
-  /** Level 6: the basket was sent down in this visit; on a revisit it has moved on to 07. */
-  private sendSeen = false;
-  private sendT = 0;
   private readonly rig: CameraRig;
-  readonly camera: THREE.OrthographicCamera;
+  private readonly camera: THREE.OrthographicCamera;
   private readonly passage: Passage;
   private readonly quilt?: QuiltEnding;
+  private readonly mechanisms: MechanismsView;
+  private readonly reel: ReelView;
   private readonly worker: WorkerView;
   private readonly lines: ThreadLines;
   private readonly critter: CritterView;
   private readonly patcher: PatcherView;
   private readonly lastBasket: LastBasket;
-  private padMark?: PadMark;
+  private readonly padMark?: PadMark;
   private readonly stray: StrayView;
   private readonly river: RiverView;
   private readonly festival: FestivalView;
-  /** Level 5: seconds since the basket was handed over in this visit; < 0 not (or long ago: it moved on to 06). */
-  private handT = -1;
-  private basketWas = '';
   private readonly hitUpper: THREE.Mesh;
   private readonly hitLower: THREE.Mesh;
-  /** Levels 2–4: Codex's mechanism models following the placeholder parts. */
+  /** Codex's mechanism models following the placeholder parts. */
   private propsRoot?: THREE.Object3D;
   private readonly job17?: ReturnType<typeof startJob>;
-  private lowRim?: THREE.MeshStandardMaterial;
   private binding: ModelBinding | null = null;
   private finale: ReturnType<typeof attachFinale>;
   /** Level 8 ending overlay for the HUD: cloth veil opacity and the caption line. */
@@ -99,29 +99,7 @@ export class GameView {
     this.renderer.toneMappingExposure = look?.exposure ?? 1.25;
     this.scene.background = new THREE.Color(look?.background ?? '#1a2240');
 
-    // Warm key light from the upper left, cool fill: soft handmade-diorama lighting.
-    // Ground bounce warm beige (was a dusky purple #937182) so the shadows read warm, not mauve.
-    this.scene.add(new THREE.HemisphereLight(...(look?.sky ?? (['#c9d4ff', '#b89a7e', 1.55] as const))));
-    const key = new THREE.DirectionalLight(look?.key.color ?? '#ffe6bf', look?.key.power ?? 2.4);
-    key.position.set(...(look?.key.at ?? ([-5, 9, 7] as const)));
-    key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
-    const sc = key.shadow.camera;
-    sc.left = -8;
-    sc.right = 8;
-    sc.top = 6;
-    sc.bottom = -3;
-    sc.near = 1;
-    sc.far = 30;
-    key.shadow.bias = -0.0008;
-    key.shadow.normalBias = 0.02;
-    this.scene.add(key);
-    const rim = new THREE.DirectionalLight(...(look?.rim ?? (['#8fb0ff', 0.6] as const)));
-    rim.position.set(6, 4, -5);
-    this.scene.add(rim);
-    const fill = new THREE.DirectionalLight(...(look?.fill ?? (['#ffecd8', 0.85] as const)));
-    fill.position.set(2, 1, 7);
-    this.scene.add(fill);
+    addLights(this.scene, look);
     if (look) {
       const B = level.backLayer;
       this.look = new LookView(look, B && { z: B.z, minX: B.kind === 'hall' ? -Infinity : B.room.minX, maxX: B.kind === 'hall' ? Infinity : B.room.maxX });
@@ -142,14 +120,6 @@ export class GameView {
       const props = assets.props.scene;
       this.propsRoot = props;
       this.finale = attachFinale(props, level.id);
-      const patcher = props.getObjectByName('patcher');
-
-      const rim = props.getObjectByName('eyelet_lower')?.children[0];
-      if (rim instanceof THREE.Mesh && rim.material instanceof THREE.MeshStandardMaterial) {
-        this.lowRim = rim.material.clone();
-        this.lowRim!.emissive.setHex(0x238576);
-        rim.material = this.lowRim;
-      }
       const keep = this.scenery.extras.filter(part => {
         // Exploration critter / curio markers: kept until the props GLB has a node of that name.
         if (part.userData.glbName)
@@ -157,39 +127,11 @@ export class GameView {
         if (part === this.scenery.doorRoll) return !props.getObjectByName('back_door_roll');
         if (part === this.scenery.trialCart) return !props.getObjectByName('trial_cart');
         if (part === this.scenery.patcherSpool) return !props.getObjectByName('rack_spool');
-        if (part === this.scenery.patcher) return !patcher;
+        if (part === this.scenery.patcher) return !props.getObjectByName('patcher');
         return !props.getObjectByName('station_sign');
       });
       hidePlaceholders(this.scenery, keep);
-      // Lettering for ✦ finds whose model has none (level 4's old sign): ride on the model's node,
-      // above its middle and just in front of its face, so it follows the tilt and hides with it.
-      for (const [id, label] of Object.entries(this.scenery.curioLabels)) {
-        const toggle = level.toggles?.find((t) => t.id === id);
-        // Level 7's route sign (H01 §15.11 J): lettering on the sign's own node, not a curio_ one.
-        const node = props.getObjectByName(`curio_${id}`) ?? (toggle?.lettering && props.getObjectByName(toggle.lettering.node));
-        if (!node) continue;
-        props.updateWorldMatrix(true, true);
-        // Level 6's tag: a given spot on a given face (H01 §15.11 I), in that face's own frame.
-        const on = toggle?.look?.labelOn ?? toggle?.lettering;
-        const face = on && node.getObjectByName(on.node);
-        if (on && face) {
-          const fs = face.getWorldScale(new THREE.Vector3());
-          face.add(label);
-          label.position.set(...on.at);
-          label.rotation.set(0, 'back' in on && on.back ? Math.PI : 0, 0);
-          label.scale.set(1 / (fs.x || 1), 1 / (fs.y || 1), 1 / (fs.z || 1));
-          label.layers.set(0);
-          continue;
-        }
-        const box = new THREE.Box3().setFromObject(node);
-        const size = box.getSize(new THREE.Vector3());
-        const at = new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y + size.y * 0.7, box.max.z + 0.01);
-        const scale = node.getWorldScale(new THREE.Vector3());
-        node.add(label);
-        label.position.copy(node.worldToLocal(at));
-        label.scale.set(1 / (scale.x || 1), 1 / (scale.y || 1), 1 / (scale.z || 1));
-        label.layers.set(0);
-      }
+      mountLabels(props, this.scenery, level);
       // Text plates are see-through: no square shadow.
       for (const gltf of [assets.scene, assets.props]) setShadows(gltf.scene, (o) => !!o.userData.curioLabel);
       this.scene.add(assets.scene.scene, assets.props.scene);
@@ -213,7 +155,6 @@ export class GameView {
     this.critter = new CritterView(this.scene, level, this.scenery, assets, this.propsRoot);
     this.patcher = new PatcherView(level, this.scenery, this.propsRoot, assets.props?.animations);
 
-
     if (level.flipEnding)
       this.quilt = new QuiltEnding(this.scene, this.camera, level, this.scenery, this.critter, this.cloth, this.worker, this.ending, this.propsRoot);
     if (level.backLayer) {
@@ -232,6 +173,8 @@ export class GameView {
       setShadows(this.back.root);
       this.scene.add(this.back.root);
     }
+    this.mechanisms = new MechanismsView(level, this.scenery, this.propsRoot, this.back);
+    this.reel = new ReelView(level, this.scenery, this.propsRoot);
     this.residents = new ResidentsView(level);
     this.letterBasket = new LetterBasket(level, this.residents.root);
     this.letterChange = new LetterChange(level, this.residents.root);
@@ -369,102 +312,54 @@ export class GameView {
     this.passage.tick(game, dt);
     this.rig.frame(game, dt, this.passage, depth, this.river, this.festival);
 
+    // The scene, on the placeholder parts; then the models take their pose from those.
     this.cloth.update(game.shape, game.passable);
-
     this.lines.cast(game);
-
-    // Cover, latch, door, workshop props.
-    const sc = this.scenery;
-    if (L.cover) {
-      // Flip up and slide back: open, the cloth stands behind the actor, not through them.
-      sc.flapPivot.rotation.x = L.cover.openAngle * s.flap;
-      sc.flapPivot.position.z = lerp(L.cover.z, L.cover.openZ ?? -0.3, smooth(0, 0.6, s.flap));
-    }
-    for (const c of sc.coverCords) c.visible = !s.flipped;
-    if (sc.latchRing) {
-      sc.latchRing.position.y = lerp(sc.latchRing.position.y, s.unlocked ? 0.75 : 0.42, k(5));
-      sc.latchRing.rotation.z = s.unlocked ? 0.6 : Math.sin(s.time * 2) * 0.08;
-    }
-    // Level 2 drives the door from its opening progress; level 1 opens it when unlocked.
-    const open = L.doorBar ? s.door : s.unlocked ? 1 : 0;
-    const door = sc.doorPanel;
-    if (door && sc.doorRoll) {
-      door.scale.y = L.doorBar ? Math.max(0.06, 1 - open) : lerp(door.scale.y, open ? 0.06 : 1, k(3));
-      sc.doorRoll.visible = door.scale.y < 0.95;
-    }
-    this.animateToggles(game, dt);
-    this.animateDelivery(game);
-    this.animateReel(game, k, dt);
+    this.mechanisms.update(game, dt);
+    this.reel.update(game, dt, this.passage, this.basketComes ? this.comeT : -1);
     this.critter.update(game, dt);
     this.patcher.update(game, dt, this.passage.endT);
     this.residents.update(game, dt);
     this.letterBasket.update(game, dt);
     this.letterChange.update(game, dt);
     this.lines.updateHandleTug(game, dt);
-
-    const R = L.rack;
-    if (R && sc.rack && sc.pulley && sc.rackRope) {
-      const y = R.restY + R.lift * s.rack;
-      sc.rack.position.y = y;
-      sc.pulley.rotation.z = -s.rack * 4;
-      const e = L.eyelets.upper;
-      const P = R.pulley;
-      const rx = (R.minX + R.maxX) / 2;
-      const pts = sc.rackRope.geometry.attributes.position as THREE.BufferAttribute;
-      pts.setXYZ(0, e.x + 0.06, e.y + 0.12, 0);
-      // Rope wraps the pulley from the eyelet's side to the rack's side.
-      const side = e.x >= P.x ? 0.22 : -0.22;
-      pts.setXYZ(1, P.x + side, P.y, P.z + 0.05);
-      pts.setXYZ(2, P.x - side, P.y, P.z + 0.05);
-      pts.setXYZ(3, rx, y + 0.9, R.z);
-      pts.needsUpdate = true;
-    }
-    if (sc.checkPawl) sc.checkPawl.rotation.z = lerp(sc.checkPawl.rotation.z, s.latched ? -0.15 : 0.7, k(12));
-    if (sc.doorBar) {
-      sc.doorBar.userData.baseX ??= sc.doorBar.position.x;
-      sc.doorBar.position.x = lerp(sc.doorBar.position.x, sc.doorBar.userData.baseX - (s.doorOpening ? 0.6 : 0), k(6));
-    }
-    if (sc.sample) sc.sample.visible = !s.sample;
-    const eye = this.scenery.lowerEyelet as THREE.Mesh;
-    (eye.material as THREE.MeshStandardMaterial).emissiveIntensity = game.lowerOpen
-      ? 1 + Math.sin(s.time * 4) * 0.6
-      : 0.3;
-
+    // Level 8's wait for the ending below.
     if (!L.flipEnding) this.binding?.update();
-    if (this.lowRim) this.lowRim.emissiveIntensity = game.lowerOpen ? 0.65 + 0.25 * Math.sin(s.time * 4) : 0;
 
-    // Actor.
-    const a = this.worker;
-    this.lines.updateTug(game, dt);
+    // The worker: where they stand and which way they face.
+    const { root } = this.worker;
     const way = this.passage;
+    this.lines.updateTug(game, dt);
     way.update(game, dt);
     const passing = way.exitWalk !== 0 || way.enterX !== 0;
     // On a two-way ladder they face it, back to the camera, like stepping into the depth.
     const stepping = s.layerMove ?? (s.climb?.straight ? { to: 1 } : null);
     const moving = passing || stepping ? 1 : Math.min(1, Math.abs(p.vx) / 2) * (p.grounded ? 1 : 0.2);
-    a.root.position.set(p.x + this.lines.back + way.exitWalk + way.enterX, p.y, this.back ? this.back.z(game) : 0);
+    root.position.set(p.x + this.lines.back + way.exitWalk + way.enterX, p.y, this.back ? this.back.z(game) : 0);
     const facing = way.exitWalk ? way.exitDir : way.enterX ? way.enterDir : p.facing;
     // Stepping in: turn to walk into the depth (back to the camera); stepping out: face the camera.
     const yaw = stepping ? (stepping.to === 1 ? Math.PI * Math.sign(facing || 1) : 0) : facing * 0.6;
-    a.root.rotation.y = lerp(a.root.rotation.y, yaw, k(10));
+    root.rotation.y = lerp(root.rotation.y, yaw, k(10));
     this.worker.update(game, dt, moving, this.scenery.critter?.position.x, this.lines.pull);
+
+    // Endings and side stories; the last one to set the veil and caption wins.
     this.ending.veil = 0;
     this.ending.caption = '';
     this.quilt?.update(game, way.endT, way.endingDone);
     this.padMark?.update(game);
-    this.stray.update(game, this.back ? this.back.depth(game) : 0);
+    this.stray.update(game, depth);
     this.river.update(game, dt);
     this.festival.update(game, dt);
     if (L.delivery) this.ending.caption = this.festival.caption;
     if (L.ferry) Object.assign(this.ending, { caption: this.river.caption, veil: this.river.veil });
     if (this.basketComes) this.comeT += dt;
-    const over = this.scenery.flipEnding?.front.visible ? this.passage.endT : -1;
+    const over = this.scenery.flipEnding?.front.visible ? way.endT : -1;
     this.lastBasket.update(game, this.basketComes ? this.comeT : -1, over, FLIP.CLIP, FLIP.CHILD);
     this.quilt?.turn(game, way.endT);
     way.veil(game, this.ending);
     if (L.flipEnding) this.binding?.update();
     this.quilt?.act(game, way.endT);
-    this.finale?.(game, this.passage.endT);
+    this.finale?.(game, way.endT);
     this.job17?.(game, dt);
     this.lines.draw(game, dt);
 
@@ -497,152 +392,6 @@ export class GameView {
     (r.material as THREE.MeshBasicMaterial).color.set(ready ? '#ffe3a0' : '#aab3c8');
   }
 
-  /** Level 5: body line, check wheel and pawl, raft, rails, gate, basket, bell, drive rope. */
-  private animateReel(game: Game, k: (rate: number) => number, dt: number): void {
-    const L = this.level;
-    const R = game.reelDef;
-    if (!R) return;
-    const s = game.state;
-    const sc = this.scenery;
-
-    if (!L.reelStages) {
-      // Level 8 turns each stage's own wheel below.
-      if (sc.reelWheel) sc.reelWheel.rotation.z = -s.reel.anim * (Math.PI / 4);
-      if (sc.reelPawl) sc.reelPawl.rotation.z = lerp(sc.reelPawl.rotation.z, s.reel.latched ? 0.25 : -0.5, k(12));
-    }
-
-    // Level 6: bellows squeeze per tooth; tooth 1 billows the outer cloth, tooth 2 opens the gap.
-    const pull = R.teeth ? s.reel.anim / R.teeth : 0;
-    if (sc.dyePleats) sc.dyePleats.scale.y = 1 - 0.3 * pull;
-    // Outer cloth swings up towards the camera so the return stamp shows (H01 §15.11 B).
-    if (sc.dyeOuter) sc.dyeOuter.rotation.x = -1.62 * Math.min(1, s.reel.anim);
-    if (sc.dyeGap) sc.dyeGap.visible = s.reel.anim > 1.5 || s.flipped;
-    // Baffle lies back into the depth (not sideways over the player); visual only, no collision.
-    if (sc.dyeBaffle) sc.dyeBaffle.rotation.x = (-Math.PI / 2) * (s.toggleAnim.baffle ?? 0);
-
-    // Level 8: each stage's wheel and pawl, the half-windows (done stages stay put), the white line.
-    const stages = L.reelStages;
-    if (stages) {
-      const toothOf = (i: number) =>
-        i < s.stage ? (s.stageTeeth[i] ?? stages[i].teeth) : i === s.stage ? s.reel.anim : 0;
-      stages.forEach((st, i) => {
-        const part = sc.reelStages[i];
-        if (!part) return;
-        part.wheel.rotation.z = -toothOf(i) * (Math.PI / 4);
-        const check = this.propsRoot?.getObjectByName('check_' + i);
-        if (check) check.rotation.z = -part.wheel.rotation.z;
-        const held = i < s.stage || (i === s.stage && s.reel.latched);
-        part.pawl.rotation.z = lerp(part.pawl.rotation.z, held ? 0.25 : -0.5, k(12));
-        // A stage's handle shows once whatever hides it is turned over (st.needs).
-        part.handle.visible = !st.needs || !!s.toggles[st.needs];
-      });
-      (L.ladders ?? []).forEach((l, i) => {
-        if (sc.ladders[i]) sc.ladders[i].visible = l.afterStage === undefined || s.stage >= l.afterStage;
-      });
-      const HW = L.halfWindows;
-      const hw = sc.halfWindows;
-      if (HW && hw) {
-        const p0 = Math.min(1, toothOf(0) / stages[0].teeth);
-        const p1 = stages[1] ? Math.min(1, toothOf(1) / stages[1].teeth) : 0;
-        const cord = this.propsRoot?.getObjectByName('window_lift');
-        if (cord) cord.scale.y = 1 + 1.8 * p1 / 0.9;
-        hw.left.position.y = lerp(HW.left.fromY, HW.left.toY, p0);
-        hw.right.position.y = lerp(HW.right.fromY, HW.right.toY, p1);
-        // First stretch after the left half (stage 0), more after the right, the rest while sewing.
-        const white = s.won ? 1 : s.stage >= 2 ? 0.5 + 0.5 * s.sew : s.stage >= 1 ? 0.25 : 0;
-        hw.white.scale.x = Math.max(0.001, white);
-      }
-    }
-
-    // Level 7: the pointer swings up-left (upper outlet) or down-right (lower); the window shows where.
-    const SO = L.sorter;
-    if (SO) {
-      const a = s.reel.anim;
-      if (sc.sorterPointer) sc.sorterPointer.rotation.z = a < 0 ? (-a * Math.PI) / 4 : (-a * 3 * Math.PI) / 4;
-      if (sc.sorterIcons) {
-        sc.sorterIcons.bag.visible = a < -0.5;
-        sc.sorterIcons.window.visible = a > 0.5;
-      }
-      const b = sc.sorterBasket;
-      if (b) {
-        const so = s.sorter;
-        const stamp = this.propsRoot?.getObjectByName('basket_postmark');
-        if (stamp) stamp.visible = !!so.postmark;
-        const basket = this.propsRoot?.getObjectByName('sort_basket');
-        if (basket) {
-          const t = so.practice >= 0 ? so.practice : so.t;
-          const moving = so.basket === 'loop' || so.basket === 'down' || so.practice >= 0;
-          basket.rotation.z = moving ? 0.16 * Math.sin(t * Math.PI * 4) * Math.sin(t * Math.PI) : 0;
-        }
-        // After the win the practice mail bag (H01 §17.5 #1) rides the same upper loop in its place.
-        const practice = so.practice >= 0;
-        const route = sorterRoute(SO, R.pad.maxX, so.basket === 'loop' || practice);
-        const tray = route[0];
-        const sent = so.basket === 'delivered' && !practice && !game.practiceOffered;
-        // Sent on: it waits past the door, then goes out ahead of the worker. Gone on a revisit.
-        b.visible = !sent || !s.won || !s.roaming;
-        const coming = this.basketComes && so.basket === 'tray' && this.comeT < CATCH.SWING[1];
-        if (this.propsRoot) this.propsRoot.userData.catching = coming && this.comeT < CATCH.SWING[0] + 0.3;
-        if (so.basket === 'loop' || so.basket === 'down' || practice) {
-          along(route, practice ? so.practice : so.t, b.position);
-        } else if (sent) {
-          const out = s.won ? PAST_DOOR.ahead * smooth(0, 0.9, this.passage.endT) : 0;
-          b.position.set(lerp(b.position.x, PAST_DOOR.x + out, k(5)), lerp(b.position.y, PAST_DOOR.y, k(9)), lerp(b.position.z, PAST_DOOR.z, k(5)));
-        } else if (coming) caught(this.comeT, tray, b.position);
-        else b.position.copy(tray);
-      }
-    }
-
-    const F = L.ferry;
-    if (!F) return;
-    const f = s.ferry;
-    if (sc.raft) sc.raft.position.x = f.raftX;
-    if (sc.raftWinder && f.riding && s.river.stop !== 'wait') sc.raftWinder.rotation.z -= 0.2 * f.riding;
-    if (sc.raftRails) sc.raftRails.visible = f.riding !== 0;
-    if (sc.ferryGate) sc.ferryGate.position.y = F.gate.bottom - f.gate * (F.gate.top - F.gate.bottom - 0.05);
-    if (sc.ferryBasket) {
-      const b = sc.ferryBasket;
-      // Handed over in front of the player it goes up onto the receiving table and stays; on a revisit it has moved on.
-      if (f.basket !== 'handed') this.handT = -1;
-      else if (this.basketWas === 'raft') this.handT = 0;
-      else if (this.handT >= 0) this.handT += dt;
-      const back = this.basketWas === 'handed' && f.basket === 'bank';
-      this.basketWas = f.basket;
-      b.visible = f.basket !== 'handed' || this.handT >= 0;
-      if (f.basket === 'handed') {
-        const from = f.raftX + 0.35;
-        const u = smooth(0, 0.8, this.handT);
-        b.position.set(lerp(from, F.tableAt.x, u), lerp(F.basketAt.y, F.tableAt.y, smooth(0, 0.55, this.handT)) + 0.25 * Math.sin(Math.PI * u), lerp(-0.2, F.tableAt.z, u));
-      } else {
-        const target = f.basket === 'bank' ? { x: F.basketAt.x, z: -0.1 } : { x: f.raftX + 0.35, z: -0.2 };
-        // Slides onto the raft when it boards, then rides with it.
-        b.position.x = back || (f.basket === 'raft' && Math.abs(b.position.x - target.x) < 0.02) ? target.x : lerp(b.position.x, target.x, k(4));
-        b.position.y = F.basketAt.y;
-        b.position.z = target.z;
-        // In ahead of the worker, in two small hops, to where it waits for the raft.
-        if (this.basketComes && f.basket === 'bank' && this.passage.enterT >= 0) {
-          const u = Math.min(1, this.passage.enterT / (ENTER.SECONDS + ENTER.VEIL - 0.1));
-          b.position.x = lerp(F.basketAt.x - 1.25, F.basketAt.x, smooth(0, 1, u));
-          b.position.y += 0.07 * Math.abs(Math.sin(2 * Math.PI * u));
-        }
-      }
-    }
-    if (sc.ferryBell) {
-      const t = s.time - f.bellRung;
-      const swing = t >= 0 && t < 1.2 ? Math.sin(t * 18) * 0.5 * (1 - t / 1.2) : 0;
-      sc.ferryBell.rotation.z = f.bellFar ? 0 : swing;
-      if (sc.ferryBellFar) sc.ferryBellFar.rotation.z = f.bellFar ? swing : 0;
-    }
-    if (sc.driveRope && sc.raft) {
-      const pts = sc.driveRope.geometry.attributes.position as THREE.BufferAttribute;
-      const left = f.raftX - F.width / 2;
-      pts.setXYZ(0, R.handleAt.x, R.handleAt.y - 0.05, 0.15);
-      pts.setXYZ(1, (R.handleAt.x + left) / 2, F.top - 0.05, 0.3);
-      pts.setXYZ(2, left, F.top - 0.05, 0.3);
-      pts.needsUpdate = true;
-    }
-  }
-
   /** Where a resident's speech goes: their own body, or the patcher model they follow. */
   residentPosition(id: string): { x: number; y: number; z: number } | null {
     const r = this.level.residents?.find((x) => x.id === id);
@@ -654,129 +403,6 @@ export class GameView {
   /** 補丁匠's current world position (they walk), or null. */
   patcherPosition(): { x: number; y: number; z: number } | null {
     return this.patcher.position;
-  }
-
-
-  /** Level 4: the cart rolls along the rear lane once; then the basket rises to the dock. */
-  private animateDelivery(game: Game): void {
-    const D = this.level.delivery;
-    const { cart, basket } = this.scenery;
-    if (!D || !cart || !basket) return;
-    const s = game.state;
-    const T = D.track;
-    // Ease in and out so the run reads as a wind-up toy setting off and stopping.
-    const e = s.cart * s.cart * (3 - 2 * s.cart);
-    const x = lerp(T.fromX, T.toX, e);
-    // Before setting off: a small idle rock once the station lamp is lit (it is waiting).
-    const lamp = this.level.toggles?.find((t) => t.visual === 'lamp');
-    const waiting = !s.cartStarted && !!lamp && s.toggles[lamp.id];
-    cart.position.x = x;
-    cart.rotation.z = waiting ? Math.sin(s.time * 6) * 0.03 : 0;
-    basket.position.x = x;
-    basket.position.y = lerp(D.basket.fromY, D.basket.toY, s.basket * s.basket * (3 - 2 * s.basket));
-    basket.visible = !s.won;
-  }
-
-  /** Level 3 on: sheet rolls up, guardrail and pad fold down, template is taken, the seat's cloth pulls flat. */
-  private animateToggles(game: Game, dt: number): void {
-    const s = game.state;
-    for (const t of this.level.toggles ?? []) {
-      const parts = this.scenery.toggles[t.id];
-      if (!parts) continue;
-      const a = s.toggleAnim[t.id] ?? 0;
-      const { main, extra } = parts;
-      switch (t.visual) {
-        case 'sheet':
-          main.scale.y = Math.max(0.05, 1 - a);
-          main.visible = main.scale.y > 0.06;
-          if (extra) extra.visible = a > 0.3;
-          break;
-        case 'pad':
-          // Swing to the right until flat on the floor.
-          main.rotation.z = (-Math.PI / 2) * a;
-          break;
-        case 'ladder':
-          main.scale.y = lerp(0.13, 1, a);
-          break;
-        case 'door':
-          // Swings into the alley; the bar behind it turns up first.
-          main.rotation.y = 1.75 * a;
-          if (extra) extra.rotation.z = -1.35 * a;
-          break;
-        case 'pickup':
-          main.visible = !s.toggles[t.id];
-          main.position.y = t.spot.y + 0.12 + Math.sin(s.time * 3) * 0.03;
-          main.rotation.y = s.time * 1.2;
-          break;
-        case 'board':
-          main.rotation.x = lerp(-0.08, Math.PI / 2, a);
-          if (extra) extra.visible = !s.toggles[t.id];
-          break;
-        case 'lamp': {
-          const m = (extra as THREE.Mesh).material as THREE.MeshStandardMaterial;
-          m.emissiveIntensity = s.toggles[t.id] ? 1.2 + Math.sin(s.time * 3) * 0.2 : 0.05;
-          break;
-        }
-        case 'ticket':
-          main.rotation.y = Math.PI * a;
-          break;
-        case 'pocket':
-          // Rides on the cloth's free end; only there to see while the cloth hangs down.
-          main.visible = s.anchor === 'hang' && game.settled && !s.toggles[t.id];
-          main.position.set(s.end.x, s.end.y, 0);
-          if (extra) extra.rotation.y = s.time * 3;
-          break;
-        case 'curio': {
-          // 探索 find: gone once taken; the glint shows only while it can be taken.
-          const ready = (!t.needs || !!s.toggles[t.needs]) && toggleReady(game, t);
-          main.visible = !s.toggles[t.id] && (ready || !t.look?.appears);
-          if (t.layer && this.back?.hidden) main.visible &&= this.back.depth(game) > 0;
-          if (extra) {
-            extra.visible = ready;
-            extra.rotation.y = s.time * 3;
-            extra.position.y = (t.look?.glintY ?? 0.28) + Math.sin(s.time * 3) * 0.03;
-          }
-          break;
-        }
-        case 'lever':
-          main.rotation.z = 0.35 - 0.7 * a;
-          break;
-        case 'sendBasket': {
-          // Slides down the cloth, then hops off its front edge onto the vat floor, clear of the ramp.
-          const down = s.toggles[t.id];
-          this.sendSeen ||= !down;
-          this.sendT = down ? this.sendT + dt : 0;
-          const x = lerp(t.spot.x, 1, smooth(0, 1.1, this.sendT));
-          const hop = smooth(1.1, 1.55, this.sendT);
-          const on = heightAtX(game.shape, x) ?? t.spot.y;
-          main.position.set(x, lerp(on, this.level.eyelets.lower.y - 0.08, hop) + 0.12 * Math.sin(Math.PI * hop), lerp(-0.15, 0.62, hop));
-          main.visible = this.sendSeen;
-          break;
-        }
-        case 'rubbing': {
-          // Out while the raft waits mid-river (or once rubbed), back in otherwise. Level 8: out once
-          // enough body-line stages are done (the joined window).
-          const out =
-            s.toggles[t.id] ||
-            (t.needsStage !== undefined
-              ? s.stage >= t.needsStage
-              : s.reel.teeth === t.readyAtTooth && Math.abs(s.reel.anim - s.reel.teeth) < 1e-3);
-          main.scale.y = lerp(main.scale.y, out ? 1 : 0.05, 0.15);
-          if (extra) extra.visible = !!s.toggles[t.id];
-          break;
-        }
-        case 'seat': {
-          // Drooping over the neighbour's window → pulled flat and slid along the line.
-          const art = t.art!;
-          const cx = (art.minX + art.maxX) / 2;
-          main.position.x = cx + a * 1.0;
-          main.rotation.z = 0.22 * (1 - a);
-          main.scale.y = 1 - 0.25 * a;
-          if (extra) extra.visible = !!s.toggles[t.id];
-          break;
-        }
-      }
-    }
   }
 
   eyeletScreen(which: 'upper' | 'lower') {

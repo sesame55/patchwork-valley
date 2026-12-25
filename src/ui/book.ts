@@ -185,7 +185,7 @@ export class Book {
     side.className = 'yarn-side';
     const ball = document.createElement('div');
     ball.className = 'yarn-ball';
-    // Same growth as the mouse's yarn (view.ts yarnScale: 0.8 + 0.1 per piece), as a size.
+    // Same growth as the mouse's yarn (critter.ts yarnScale: 0.8 + 0.1 per piece), as a size.
     ball.style.setProperty('--size', `${Math.round(64 * (0.8 + 0.1 * pieces.length))}px`);
     const count = document.createElement('b');
     count.textContent = `${pieces.length} / ${YARN_PARTS}`;

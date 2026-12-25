@@ -11,7 +11,7 @@ import type { SceneryHandles } from './placeholders';
  *   p = position offset, r = rotation offset, s = scale ratio, v = visibility,
  *   S = absolute scale (model rest × placeholder scale): for placeholders that start squashed
  *       (the rubbing board rests at scale.y 0.05 while the model rests at full size).
- * So animation stays in view.ts / placeholders.ts, and the placeholder meshes are simply hidden.
+ * So animation stays in the view parts / placeholders.ts, and the placeholder meshes are simply hidden.
  */
 
 type Modes = string; // any of 'p', 'r', 's', 'S', 'v'

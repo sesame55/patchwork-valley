@@ -289,7 +289,7 @@ export function buildHallWay({ x, y }: Portal): THREE.Group {
   return g;
 }
 
-/** The ladder let down from the roof: hangs from its top edge, rolled up until then (view.ts scales it). */
+/** The ladder let down from the roof: hangs from its top edge, rolled up until then (mechanisms.ts scales it). */
 export function buildDropLadder(x: number, top: number, bottom: number, z: number): THREE.Group {
   const g = ladderParts(bottom - top);
   g.position.set(x, top, z);

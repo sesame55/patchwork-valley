@@ -271,7 +271,7 @@ export interface LevelData {
    * Level 8 ending (H01 §11 08, option B 鏡頭翻到正面): under the quilt the upper cart and the lower
    * raft pass each other; the camera rises into the bridge and a cloth veil turns the view to the
    * front (level 1): the bridge with the new white line, a child clipping the mended window corner on
-   * its rail, the yarn-ball mouse joining. Then the map stitches 08 back to 01. Skippable (view.ts).
+   * its rail, the yarn-ball mouse joining. Then the map stitches 08 back to 01. Skippable (render/quiltEnding.ts).
    */
   flipEnding?: {
     seconds: number;

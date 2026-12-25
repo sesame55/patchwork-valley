@@ -111,7 +111,7 @@ export interface SceneryHandles {
   dyeBaffle?: THREE.Object3D;
   dyeOuter?: THREE.Object3D;
   dyeGap?: THREE.Object3D;
-  /** Return ladders, in level order (level 8 shows one only after a stage: view.ts). */
+  /** Return ladders, in level order (level 8 shows one only after a stage: reelView.ts). */
   ladders: THREE.Object3D[];
   /** Body-line handle, check wheel and pawl of each stage (level 8 has three; others one). */
   reelStages: { handle: THREE.Object3D; wheel: THREE.Object3D; pawl: THREE.Object3D }[];
@@ -130,11 +130,11 @@ export interface SceneryHandles {
   sorterPointer?: THREE.Object3D;
   sorterIcons?: { bag: THREE.Object3D; window: THREE.Object3D };
   sorterBasket?: THREE.Object3D;
-  /** Exploration critter (moved by view.ts along its spots). */
+  /** Exploration critter (moved by critter.ts along its spots). */
   critter?: THREE.Object3D;
   /** Placeholder parts no model replaces yet (patcher, sign, trial cart, rolled door): kept when models load. */
   extras: THREE.Object3D[];
-  /** Level 3 on: per toggle, the moving part and an optional second part (see view.ts). */
+  /** Level 3 on: per toggle, the moving part and an optional second part (see mechanisms.ts). */
   toggles: Record<string, { main: THREE.Object3D; extra?: THREE.Object3D }>;
   /** Text labels drawn on ✦ finds (look.label), by toggle id. */
   curioLabels: Record<string, THREE.Mesh>;
@@ -454,7 +454,7 @@ export function buildScenery(L: LevelData): SceneryHandles {
   buildToggles(L, handles, prop, honey, wood);
   if (L.critter) {
     // 線團鼠 critter: a felt body, two round ears, a red thread tail, the yarn ball on its back
-    // (view.ts scales the ball with the pieces found, like the model's yarn_pack).
+    // (critter.ts scales the ball with the pieces found, like the model's yarn_pack).
     const c = new THREE.Group();
     const felt = clothMaterial({ base: '#b9a58a', accent: '#7d6a52', cell: 3 });
     const body = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 10), felt);
@@ -1027,7 +1027,7 @@ function buildDelivery(
   root.add(box(0.8, 0.12, 0.5, wood, T.toX, T.y + 0.06, T.z));
 }
 
-/** Level 3 on: the parts each toggle moves. view.ts animates them from state.toggleAnim. */
+/** Level 3 on: the parts each toggle moves. mechanisms.ts animates them from state.toggleAnim. */
 function buildToggles(
   L: LevelData,
   handles: SceneryHandles,
@@ -1146,7 +1146,7 @@ function buildToggles(
       backFace.position.z = -0.01;
       main.add(front, backFace);
       if (t.lettering) {
-        // Front-only (single-sided) lettering: it turns away with the sign (view.ts moves it onto the model).
+        // Front-only (single-sided) lettering: it turns away with the sign (labels.ts moves it onto the model).
         const label = textLabel(t.lettering.text, t.lettering.width);
         label.position.z = t.lettering.back ? -0.016 : 0.006;
         if (t.lettering.back) label.rotation.y = Math.PI;
@@ -1180,7 +1180,7 @@ function buildToggles(
       prop(base);
       handles.toggles[t.id] = { main: arm };
     } else if (t.visual === 'sendBasket') {
-      // The basket waiting at the ramp head; slides down the cloth once sent (view.ts).
+      // The basket waiting at the ramp head; slides down the cloth once sent (mechanisms.ts).
       const main = new THREE.Group();
       main.position.set(t.spot.x, t.spot.y, -0.15);
       main.add(box(0.4, 0.24, 0.32, clothMaterial({ base: '#c9a46a', accent: '#7a4a1c', cell: 3 }), 0, 0.12, 0));
@@ -1193,7 +1193,7 @@ function buildToggles(
       main.add(corner);
       handles.toggles[t.id] = { main: prop(main) };
     } else if (t.visual === 'pocket') {
-      // A stitched pocket on the cloth's free end, with a small glint; view.ts keeps it on the end.
+      // A stitched pocket on the cloth's free end, with a small glint; mechanisms.ts keeps it on the end.
       const main = new THREE.Group();
       main.add(box(0.2, 0.16, 0.02, clothMaterial({ base: '#c35b3c', accent: '#efe6d2', cell: 3 }), 0, -0.1, 0.06));
       const glint = new THREE.Mesh(
@@ -1207,7 +1207,7 @@ function buildToggles(
       handles.toggles[t.id] = { main: prop(main), extra: glint };
       handles.extras.push(main);
     } else if (t.visual === 'curio') {
-      // 探索 find: a small object at its spot; the glint shows once it can be taken (view.ts).
+      // 探索 find: a small object at its spot; the glint shows once it can be taken (mechanisms.ts).
       const look = t.look ?? { shape: 'bead', color: '#c9a04a', z: -0.2 };
       const main = new THREE.Group();
       main.position.set(t.spot.x, t.spot.y, look.z);
@@ -1256,7 +1256,7 @@ function buildToggles(
       glint.visible = false;
       main.add(glint);
       if (look.label) {
-        // Lettering the model leaves out (view.ts moves it onto the model's node when there is one).
+        // Lettering the model leaves out (labels.ts moves it onto the model's node when there is one).
         const label = textLabel(look.label, look.labelOn?.width ?? 0.24);
         label.position.set(0, 0.15, 0.012);
         label.userData.curioLabel = t.id;
