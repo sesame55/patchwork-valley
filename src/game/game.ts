@@ -1,6 +1,7 @@
 import type { Climb, LevelData, Portal, ReelDef, RegionTag, Resident, Solid, Spot, Toggle, Vec2 } from '../level/types';
 import type { QuestState } from './progress';
 import { type StrayState, asleep, freshStray, onShift, strayInteractions, strayStep, strayTalk } from './stray';
+import { type RiverState, finaleOn, freshRiver, riverInteractions, riverStep } from './river';
 import { CARRIER, HANDOUT, LETTERS, basketFull, carrierLine, delivered, heldLetters } from './letters';
 import { residentStage, talkLabel, talkTo } from './residents';
 import { type Anchor, type ClothShape, STIFF, clamp, heightAtX, lerp, slopeAtX, targetSag } from './cloth';
@@ -137,6 +138,7 @@ export interface GameState {
   player: Player;
   /** 沒有地址的信 (H01 §18.62): the sacks and the wrong tries of this visit. */
   stray: StrayState;
+  river: RiverState;
   /** A resident's last line, shown over them for a while (uiTime it was said). */
   talk: { id: string; line: string; at: number; /** Called out: heard from any distance. */ far?: boolean } | null;
   /** 2.5D layer (H01 §18.13): 0 the play plane, 1 the level's back layer. */
@@ -370,6 +372,7 @@ export class Game {
       player: { x: L.spawn.x, y: L.spawn.y, vx: 0, vy: 0, grounded: true, facing: 1, walk: 0, lean: 0, onCloth: false },
       talk: null,
       stray: freshStray(),
+      river: freshRiver(),
       layer: 0,
       layerMove: null,
     };
@@ -829,7 +832,7 @@ export class Game {
           label: C.label, ready: true, reason: '', distance: Math.abs(p.x - c.x),
         });
     }
-    out.push(...reelInteractions(this), ...strayInteractions(this));
+    out.push(...reelInteractions(this), ...strayInteractions(this), ...riverInteractions(this));
     const SO = L.sorter;
     if (SO && this.practiceOffered && near(p, SO.tray)) {
       // Practice mail bag: only the upper loop, so it can never be delivered a second time.
@@ -1268,10 +1271,12 @@ export class Game {
 
     // Level 5: teeth and raft move first, carrying whoever stands on the raft.
     reelStep(this, dt);
+    riverStep(this, dt);
     this.sorterStep(dt);
 
     // Horizontal motion.
-    const move = this.frozen ? 0 : Math.sign(input.move);
+    const still = this.frozen || finaleOn(this);
+    const move = still ? 0 : Math.sign(input.move);
     if (move) p.facing = move > 0 ? 1 : -1;
     if (p.onCloth && p.grounded && this.slack) {
       // Slack cloth: weak footing, slide toward the dip, can't climb the steep sides.
@@ -1283,7 +1288,7 @@ export class Game {
     } else {
       p.vx = lerp(p.vx, move * WALK_SPEED, Math.min(1, dt * 15));
     }
-    if (input.jump && p.grounded && !this.frozen) {
+    if (input.jump && p.grounded && !still) {
       p.vy = JUMP_SPEED;
       p.grounded = false;
     }

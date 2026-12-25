@@ -1,5 +1,6 @@
 import type { Solid, Vec2 } from '../level/types';
 import type { Game, Interaction } from './game';
+import { raftStop } from './river';
 
 /**
  * 身線 and the level-5 ferry (H01 §10–11). Pure game logic: view.ts only reads the state.
@@ -520,7 +521,7 @@ export function reelStep(g: Game, dt: number): void {
   if (f.riding) {
     const speed = Math.abs(F.xs[0] - F.xs[F.xs.length - 1]) / F.rideSeconds;
     const d = f.target - f.raftX;
-    f.raftX += Math.sign(d) * Math.min(Math.abs(d), speed * dt);
+    f.raftX = raftStop(g, f.raftX, f.raftX + Math.sign(d) * Math.min(Math.abs(d), speed * dt));
     if (Math.abs(f.target - f.raftX) < 1e-6) {
       const far = f.riding > 0;
       f.riding = 0;

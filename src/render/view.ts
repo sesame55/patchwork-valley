@@ -8,6 +8,7 @@ import { loadProgress, yarnPieces } from '../game/progress';
 import { WAIST, lineLength, linePoints, lineSnag, toggleReady } from '../game/reel';
 import type { LevelData } from '../level/types';
 import { type LoadedAssets, fitToHeight, propsCritter, setShadows } from './assets';
+import { RiverView } from './river';
 import { StrayView } from './stray';
 import { CATCH, LastBasket, PAST_DOOR, along, caught, sorterRoute } from './basketTrail';
 import { LetterBasket, LetterChange } from './letters';
@@ -117,6 +118,7 @@ export class GameView {
   private sendT = 0;
   private readonly lastBasket: LastBasket;
   private readonly stray: StrayView;
+  private readonly river: RiverView;
   /** Level 5: seconds since the basket was handed over in this visit; < 0 not (or long ago: it moved on to 06). */
   private handT = -1;
   private basketWas = '';
@@ -290,6 +292,7 @@ export class GameView {
     this.job17 = startJob(this.scene, level.id);
     this.lastBasket = new LastBasket(this.scene, level.id);
     this.stray = new StrayView(level, this.scene);
+    this.river = new RiverView(level, this.scene);
     this.scenery = buildScenery(level);
     this.scene.add(this.scenery.root);
 
@@ -530,12 +533,13 @@ export class GameView {
   }
 
   private placeCamera(): void {
+    const tilt = TILT + 0.17 * this.river.lift;
     const d = 20;
     const at = this.lookAt;
     this.camera.position.set(
-      at.x + Math.sin(this.yaw) * Math.cos(TILT) * d,
-      at.y + Math.sin(TILT) * d,
-      at.z + Math.cos(this.yaw) * Math.cos(TILT) * d,
+      at.x + Math.sin(this.yaw) * Math.cos(tilt) * d,
+      at.y + Math.sin(tilt) * d,
+      at.z + Math.cos(this.yaw) * Math.cos(tilt) * d,
     );
     this.camera.lookAt(at);
     if (this.camera.zoom !== this.zoom) {
@@ -625,6 +629,7 @@ export class GameView {
       target = new THREE.Vector3(lerp(target.x, p.x * 0.5, depth), lerp(target.y, p.y + 0.55, depth), BL.z * depth);
       zoom = lerp(zoom, BL.zoom, depth);
     }
+    if (!this.closeup) zoom = this.river.frame(game, target, zoom, dt);
     this.lookAt.lerp(target, dt ? k(this.endT >= 0 && !this.endingDone ? 3 : 8) : 1);
     this.zoom = lerp(this.zoom, zoom, dt ? k(4) : 1);
     this.placeCamera();
@@ -733,6 +738,8 @@ export class GameView {
     }
     this.animateFlipEnding(game);
     this.stray.update(game, this.back ? this.back.depth(game) : 0);
+    this.river.update(game);
+    if (!L.flipEnding) this.ending.caption = this.river.caption;
     if (this.basketComes) this.comeT += dt;
     const over = this.scenery.flipEnding?.front.visible ? this.endT : -1;
     this.lastBasket.update(game, this.basketComes ? this.comeT : -1, over, FLIP.CLIP, FLIP.CHILD);
@@ -1542,7 +1549,7 @@ export class GameView {
     if (!F) return;
     const f = s.ferry;
     if (sc.raft) sc.raft.position.x = f.raftX;
-    if (sc.raftWinder && f.riding) sc.raftWinder.rotation.z -= 0.2 * f.riding;
+    if (sc.raftWinder && f.riding && s.river.stop !== 'wait') sc.raftWinder.rotation.z -= 0.2 * f.riding;
     if (sc.raftRails) sc.raftRails.visible = f.riding !== 0;
     if (sc.ferryGate) sc.ferryGate.position.y = F.gate.bottom - f.gate * (F.gate.top - F.gate.bottom - 0.05);
     if (sc.ferryBasket) {

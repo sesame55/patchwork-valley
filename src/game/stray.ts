@@ -5,7 +5,7 @@ import type { QuestState } from './progress';
 
 /**
  * 沒有地址的信 (H01 §18.52, §18.62): sorting for the sleeping postman, then the letters nobody can
- * place go to the river. Data and rules only. Progress lives in the save's `quests`: `stray` is
+ * place go to the river (river.ts). Data and rules only. Progress lives in the save's `quests`: `stray` is
  * 'met' once taken on and 'done' once the postman is awake; each letter is 'met' in your bag and
  * 'done' in its pigeonhole (or, later, on the river). Nothing here counts towards the city's lights.
  */
@@ -25,6 +25,8 @@ export interface StrayLetter {
   clues?: [string, string];
   /** As it goes into the right one. */
   fits?: string;
+  /** Read out as its boat is set down on the river. */
+  river?: string;
 }
 
 export const STRAYS: StrayLetter[] = [
@@ -40,7 +42,7 @@ export const STRAYS: StrayLetter[] = [
     clues: ['要倒過來才讀得懂。不是這一格。', '誰看出去，這些字剛好是正的？'],
     fits: '這格從來沒放過信，連灰塵都整整齊齊。原來也有人寫信給他。',
   },
-  { id: 'stray-indigo', sack: 'down', name: '浸過靛藍的信', look: '浸過靛藍，字只剩一半，看不出要給誰。' },
+  { id: 'stray-indigo', sack: 'down', name: '浸過靛藍的信', look: '浸過靛藍，字只剩一半，看不出要給誰。', river: '「你染壞的那塊布，我一直掛著。現在看，其實很好看。」' },
   {
     id: 'stray-oil', sack: 'up', name: '「給頂針老是不見的人」', slot: 'slot-02',
     look: '沾著機油，寫著「給頂針老是不見的人」。',
@@ -53,8 +55,8 @@ export const STRAYS: StrayLetter[] = [
     clues: ['信封還是溫的。不是這一格。', '前面負責曬，後面負責熨。是哪條巷子？'],
     fits: '平平整整，一推就到底。',
   },
-  { id: 'stray-bridge', sack: 'up', name: '畫著橋的信', look: '蠟筆畫著一座橋，橋頭有兩個小人。沒寫要給誰。' },
-  { id: 'stray-button', sack: 'up', name: '縫著扣子的信', look: '裡面硬硬的，縫著一顆大扣子。沒寫要給誰。' },
+  { id: 'stray-bridge', sack: 'up', name: '畫著橋的信', look: '蠟筆畫著一座橋，橋頭有兩個小人。沒寫要給誰。', river: '「橋修好了喔。我長高了一點，你回來可能認不出我。」' },
+  { id: 'stray-button', sack: 'up', name: '縫著扣子的信', look: '裡面硬硬的，縫著一顆大扣子。沒寫要給誰。', river: '「你的扣子我縫好了。忘了問，衣服要送去哪裡。」' },
 ];
 
 /** The pigeonholes up the hall's stairs: the lining's people below, the front's above, as on the city map. */
@@ -228,9 +230,9 @@ export function strayStep(g: Game, dt: number): void {
   }
 }
 
-/** One line for the goal panel once the postman is awake: the boats wait for the river (H01 §18.52 part 2). */
+/** One line for the goal panel once the postman is awake: the boats are for the river (river.ts). */
 export const strayNote = (g: Game): string =>
-  g.quests[STRAY] === 'done' && g.quests[BLANK] === 'met' ? '三艘小船和一張白紙先收在布袋裡。' : '';
+  g.quests[STRAY] === 'done' && g.quests[BLANK] === 'met' ? '布袋裡還有沒放下的小船：帶到第 5 關回線渡口，放進河裡。' : '';
 
 /** The goal panel while this is open. */
 export function strayGoal(g: Game): { title: string; text: string } | undefined {

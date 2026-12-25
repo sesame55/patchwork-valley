@@ -196,7 +196,7 @@ export class Hud {
       s.latched, g.rackAtTop, s.doorOpening, s.sample, g.interactions().map((i) => i.id + i.ready).join(','),
       Object.values(s.toggles).join(','), s.critter.found, s.critter.at, s.cartStarted, s.cart >= 1, s.delivered,
       guide.title, guide.hint, nudge, s.noticeId, this.view.oblique, this.view.endingDone,
-      s.reel.hooked, s.reel.teeth, s.reel.latched, s.reel.wrapped, s.ferry.riding, s.ferry.basket,
+      s.reel.hooked, s.reel.teeth, s.reel.latched, s.reel.wrapped, s.ferry.riding, s.ferry.basket, s.river.stop,
       g.reelDef?.blocks && s.reel.hooked ? !!lineSnag(g) : false,
       s.stage, Math.round(s.sew * 10),
       g.level.reel && s.reel.hooked ? Math.round(lineLength(g) * 10) : 0,
@@ -466,7 +466,9 @@ export class Hud {
     }
     const f = s.ferry;
     raft.textContent = f.riding
-      ? '行駛中'
+      ? s.river.stop === 'wait'
+        ? '停在河中央'
+        : '行駛中'
       : s.reel.latched && raftDocked(g, 'near')
         ? '已扣住'
         : raftDocked(g, 'near')

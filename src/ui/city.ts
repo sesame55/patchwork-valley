@@ -1,5 +1,6 @@
 import { cityFaces } from './cityFaces';
 import { allStationsDone, exploreItems, loadProgress } from '../game/progress';
+import { riverWaiting } from '../game/river';
 import { STRAY, held, strayWaiting } from '../game/stray';
 import { ICONS } from './icons';
 import { CARRIER, basketWaiting, heldLetters } from '../game/letters';
@@ -95,6 +96,8 @@ export class CityMap {
   /** A walk to a station picked on the map, while the thread runs along the road. */
   private walking?: { route: Route; to: LevelData };
   /** Letters still in 07's basket, or its postman asleep over two sacks of them: its station carries a ✉. */
+  /** Paper boats to set down at the ferry (H01 §18.63). */
+  private boats = false;
   private basket = false;
   /** Set by main.ts: a walk begins (get ready to leave), and it is over (leave). */
   onWalk?: (to: LevelData, route: Route) => void;
@@ -223,6 +226,7 @@ export class CityMap {
         h.append(m);
       }
     }
+    this.boats = riverWaiting(progress);
     this.basket = LEVEL_ORDER.some((L) => L.residents?.some((r) => r.id === CARRIER) && (basketWaiting(finished.has(L.id), progress.quests) || strayWaiting(finished.has(L.id), progress.quests)));
     const close = document.createElement('button');
     close.innerHTML = '關閉 <kbd>M</kbd>';
@@ -332,7 +336,7 @@ export class CityMap {
     }
     const items = exploreItems(L);
     const n = items.filter((it) => found.has(it.id)).length;
-    const marks = [finished.has(L.id) ? '✓' : '', items.length ? `✦${n}/${items.length}` : '', this.basket && L.residents?.some((r) => r.id === CARRIER) ? '✉' : ''].filter(Boolean);
+    const marks = [finished.has(L.id) ? '✓' : '', items.length ? `✦${n}/${items.length}` : '', (this.basket && L.residents?.some((r) => r.id === CARRIER)) || (L.ferry && this.boats) ? '✉' : ''].filter(Boolean);
     if (marks.length) {
       const m = document.createElement('span');
       m.textContent = marks.join(' ');

@@ -432,7 +432,7 @@ export class LookView {
   }
 }
 
-function haloTexture(): THREE.CanvasTexture {
+export function haloTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const g = c.getContext('2d')!;

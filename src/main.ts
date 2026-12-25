@@ -5,6 +5,7 @@ import { Game } from './game/game';
 import { TENSION_STEP } from './game/game';
 import { exploreItems, loadProgress, record, saveCheckpoint, setLastLevel, setLastViewed, setQuest, storageAvailable } from './game/progress';
 import { applyRepaired, capture, restore } from './game/save';
+import { finaleOn, skipFinale } from './game/river';
 import { DOORS, DoorSense, arrivalDoor, doorAhead, doorsOf, placeAtDoor, type DoorDef } from './game/doors';
 import { interactionKey } from './game/game';
 import { missingHint } from './game/guide';
@@ -460,6 +461,11 @@ async function start() {
       view.skipEnding();
       return;
     }
+    if (finaleOn(game) && !modalOpen()) {
+      e.preventDefault();
+      if (!e.repeat) skipFinale(game);
+      return;
+    }
     const key = e.key.toLowerCase();
     // The book and the map are modal: only B / M / Esc reach the page while one is open.
     // Esc closes the open one; the other key switches to the other dialog.
@@ -545,6 +551,10 @@ async function start() {
   canvas.addEventListener('click', (e) => {
     if (game.state.won && !game.state.roaming && !view.endingDone) {
       view.skipEnding();
+      return;
+    }
+    if (finaleOn(game)) {
+      skipFinale(game);
       return;
     }
     const r = canvas.getBoundingClientRect();

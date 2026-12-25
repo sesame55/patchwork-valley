@@ -4,7 +4,7 @@ import { LEVEL_ORDER, levelUrl } from '../level';
 import type { LevelData, Resident } from '../level/types';
 import { forTouch } from './touch';
 import { LETTERS, delivered, holding } from '../game/letters';
-import { SLOTS, STRAY, STRAYS } from '../game/stray';
+import { BLANK, SLOTS, STRAY, STRAYS } from '../game/stray';
 import type { QuestState } from '../game/progress';
 
 /**
@@ -303,16 +303,23 @@ export class Book {
     t.textContent = '沒有地址的信';
     const note = document.createElement('p');
     note.className = 'book-note';
-    note.textContent = '替倒掛郵差代班。有名字的放進分信間的信格，其他的先收在身上。';
+    note.textContent = '替倒掛郵差代班。有名字的放進分信間的信格，沒有地址的放進河裡。';
     const grid = document.createElement('div');
     grid.className = 'book-grid';
     for (const l of STRAYS) {
       const q = quests[l.id];
       const slot = q === 'done' ? SLOTS.find((s) => s.id === l.slot) : undefined;
-      const cell = this.cell({ id: l.id, name: l.name, level: LEVEL_ORDER[(slot?.station ?? 7) - 1], text: l.look }, !!q);
+      const cell = this.cell({ id: l.id, name: l.name, level: LEVEL_ORDER[(slot?.station ?? (quests[STRAY] === 'done' ? 5 : 7)) - 1], text: l.look + (q === 'done' && l.river ? `放下時：${l.river}` : '') }, !!q);
       cell.querySelector('.book-where')!.textContent =
-        q === 'done' ? `✓ 放進了「${slot?.name}」的信格` : !q ? '還在郵袋裡' : quests[STRAY] === 'done' ? '摺成了一艘小船' : '在你的布袋裡';
+        q === 'done' ? (slot ? `✓ 放進了「${slot.name}」的信格` : '✓ 放進了河裡') : !q ? '還在郵袋裡' : quests[STRAY] === 'done' ? '摺成了一艘小船' : '在你的布袋裡';
       cell.classList.toggle('done', q === 'done');
+      grid.append(cell);
+    }
+    if (quests[BLANK]) {
+      const done = quests[BLANK] === 'done';
+      const cell = this.cell({ id: BLANK, name: '一張白紙', level: LEVEL_ORDER[4], text: '上面什麼都沒寫。' }, true);
+      cell.querySelector('.book-where')!.textContent = done ? '✓ 放進了河裡' : '摺成了一艘小船';
+      cell.classList.toggle('done', done);
       grid.append(cell);
     }
     sec.append(t, note, grid);
