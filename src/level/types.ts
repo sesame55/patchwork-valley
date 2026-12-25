@@ -329,6 +329,8 @@ export interface LevelData {
     bellFar: Spot;
     /** Basket waiting on the near bank. */
     basketAt: Vec2;
+    /** Where it stands once handed over: on the receiving table (feet of the basket). */
+    tableAt: { x: number; y: number; z: number };
   };
   /**
    * Level 6 dyehouse visuals: bellows on the low left platform, the glued double cloth on the right wall
@@ -419,6 +421,8 @@ export interface Toggle {
   readyAtTooth?: number;
   /** Level 5: handing the basket over here (raft docked at the far bank) wins the level. */
   handover?: boolean;
+  /** Who takes it from you, and what they say as they do (the ending waits for it). */
+  receiver?: { id: string; line: string };
   /** Only operable once the cloth is settled (and passable) here; 'hang' = let down from every eyelet. */
   needsAnchor?: 'upper' | 'lower' | 'hang';
   /** Exploration find (探索): counted in the level's ✦ total on the level list and win card. */

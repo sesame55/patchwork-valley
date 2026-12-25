@@ -207,6 +207,9 @@ describe('回線渡口 · ferry', () => {
     expect(g.interact()).toBe(true);
     expect(g.state.ferry.basket).toBe('handed');
     expect(g.state.won).toBe(true);
+    // The receiver takes it and says so (H01 §18.60).
+    expect(g.state.ferry.basket).toBe('handed');
+    expect(g.state.talk?.id).toBe('ferry-receiver');
   });
 
   it('a raft sent back with the basket can be recalled with the bell', () => {

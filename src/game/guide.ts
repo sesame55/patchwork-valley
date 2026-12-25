@@ -513,7 +513,7 @@ function ferryGuidance(game: Game): Guidance {
 
   if (region === 'right' || (region === 'raft' && raftDocked(game, 'far'))) {
     if (basketMoved && raftDocked(game, 'far'))
-      return g(5, '把布籃交給染坊', '走到染坊門口的收件處，按 F 交件。');
+      return g(5, '把布籃交給染坊', '走到渡口收件員旁的桌子，按 F 交件。');
     return g(
       basketMoved ? 4 : 1,
       '回到左岸',

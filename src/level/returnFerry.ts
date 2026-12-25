@@ -60,9 +60,9 @@ export const returnFerry: LevelData = {
   eyelets: { upper: { x: 1.6, y: BANK }, lower: { x: 1.6, y: WATER } },
   exit: { x: 5, y: BANK, region: 'right', halfWidth: 0.35 },
   lines: {
-    opening: '跟著布籃，從廣場後面的石階下到河邊。這裡是被單的襯裡。',
+    opening: '跟著布籃下到河邊，這裡是被單的襯裡。對岸的渡口收件員正等著這一籃。',
     winTitle: '布籃交給了染坊',
-    winLine: '紅線拉近渡筏，發條把布籃載過河。下一站是風箱染坊。',
+    winLine: '紅線拉近渡筏，發條把布籃載過河，渡口收件員蓋章收下。下一站是風箱染坊。',
     anchors: ['—', '—', '—'],
   },
   ladders: [{ x: -1.6, y: WATER, reach: 0.4, dir: -1, top: { x: -2.35, y: BANK } }],
@@ -85,6 +85,7 @@ export const returnFerry: LevelData = {
     bell: { x: -2.6, y: BANK, radius: 0.28 },
     bellFar: { x: 2.05, y: BANK, radius: 0.28 },
     basketAt: { x: -2.3, y: BANK },
+    tableAt: { x: 3.1, y: BANK + 0.53, z: -0.42 },
   },
   // Only talks (H01 §17.7, §18.40); the scenery draws them. Letters come in stage 2 (§18.39).
   residents: [
@@ -139,11 +140,12 @@ export const returnFerry: LevelData = {
     {
       id: 'handover',
       name: '交件',
-      label: '把布籃交給染坊',
+      label: '把布籃交給收件員',
       spot: { x: 3.0, y: BANK, radius: 0.5 },
       handover: true,
+      receiver: { id: 'ferry-receiver', line: '收到了！布籃到了，就知道上游平安。' },
       missing: '布籃還在渡筏上，渡筏要先靠上右岸。',
-      doneText: '把布籃交給染坊的收件人。',
+      doneText: '把布籃交給渡口收件員。',
       visual: 'handover',
     },
     {

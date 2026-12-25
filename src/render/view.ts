@@ -39,6 +39,8 @@ const ENDING_SECONDS = 3.2;
  * a cloth veil closes before the win card. Levels with their own ending (4, 8) keep theirs.
  */
 const EXIT = { SECONDS: 1.9, WALK: [0, 1.3] as const, VEIL_IN: [1.0, 1.55] as const, VEIL_OUT: [1.6, 1.9] as const };
+/** A hand-over first shows the basket being taken in, then the exit's veil. */
+const HAND_HOLD = 1.6;
 /** Next level's opening after "前往下一關": the veil lifts while the actor walks in from the left. */
 const ENTER = { SECONDS: 1.1, FROM: 1.3, VEIL: 0.5 };
 /**
@@ -104,6 +106,11 @@ export class GameView {
   private exitWalk = 0;
   /** Walk-in at the start of a level reached through "前往下一關" (enterT counts up; < 0 off). */
   private enterT = -1;
+  /** Level 5, reached by the river steps for the first time: the basket slides in ahead of the worker. */
+  basketComes = false;
+  /** Level 5: seconds since the basket was handed over in this visit; < 0 not (or long ago: it moved on to 06). */
+  private handT = -1;
+  private basketWas = '';
   private enterX = 0;
   /** Where the walk-in ends and which way it walks (a door on the right walks in leftward). */
   private enterAt?: { x: number; y: number };
@@ -637,7 +644,7 @@ export class GameView {
     }
     this.animateToggles(game);
     this.animateDelivery(game);
-    this.animateReel(game, k);
+    this.animateReel(game, k, dt);
     this.animateCritter(game, dt);
     this.animatePatcher(game, dt);
     this.residents.update(game, dt);
@@ -1120,9 +1127,10 @@ export class GameView {
   private passageVeil(game: Game): void {
     const s = game.state;
     const L = this.level;
-    if (s.won && !s.roaming && !L.delivery && !L.flipEnding && this.endT >= 0 && !this.endingDone)
-      this.ending.veil = smooth(EXIT.VEIL_IN[0], EXIT.VEIL_IN[1], this.endT) * (1 - smooth(EXIT.VEIL_OUT[0], EXIT.VEIL_OUT[1], this.endT));
-    else if (this.enterT >= 0 && !this.slid) this.ending.veil = 1 - smooth(0, ENTER.VEIL, this.enterT);
+    if (s.won && !s.roaming && !L.delivery && !L.flipEnding && this.endT >= 0 && !this.endingDone) {
+      const t = this.endT - this.endHold;
+      this.ending.veil = smooth(EXIT.VEIL_IN[0], EXIT.VEIL_IN[1], t) * (1 - smooth(EXIT.VEIL_OUT[0], EXIT.VEIL_OUT[1], t));
+    } else if (this.enterT >= 0 && !this.slid) this.ending.veil = 1 - smooth(0, ENTER.VEIL, this.enterT);
     if (this.doorT >= 0 && !this.slid) this.ending.veil = smooth(DOOR.VEIL[0], DOOR.VEIL[1], this.doorT);
   }
 
@@ -1415,7 +1423,7 @@ export class GameView {
   }
 
   /** Level 5: body line, check wheel and pawl, raft, rails, gate, basket, bell, drive rope. */
-  private animateReel(game: Game, k: (rate: number) => number): void {
+  private animateReel(game: Game, k: (rate: number) => number, dt: number): void {
     const L = this.level;
     const R = game.reelDef;
     if (!R) return;
@@ -1523,12 +1531,30 @@ export class GameView {
     if (sc.ferryGate) sc.ferryGate.position.y = F.gate.bottom - f.gate * (F.gate.top - F.gate.bottom - 0.05);
     if (sc.ferryBasket) {
       const b = sc.ferryBasket;
-      b.visible = f.basket !== 'handed';
-      const target =
-        f.basket === 'bank' ? { x: F.basketAt.x, z: -0.1 } : { x: f.raftX + 0.35, z: -0.2 };
-      // Slides onto the raft when it boards, then rides with it.
-      b.position.x = f.basket === 'raft' && Math.abs(b.position.x - target.x) < 0.02 ? target.x : lerp(b.position.x, target.x, k(4));
-      b.position.z = target.z;
+      // Handed over in front of the player it goes up onto the receiving table and stays; on a revisit it has moved on.
+      if (f.basket !== 'handed') this.handT = -1;
+      else if (this.basketWas === 'raft') this.handT = 0;
+      else if (this.handT >= 0) this.handT += dt;
+      const back = this.basketWas === 'handed' && f.basket === 'bank';
+      this.basketWas = f.basket;
+      b.visible = f.basket !== 'handed' || this.handT >= 0;
+      if (f.basket === 'handed') {
+        const from = f.raftX + 0.35;
+        const u = smooth(0, 0.8, this.handT);
+        b.position.set(lerp(from, F.tableAt.x, u), lerp(F.basketAt.y, F.tableAt.y, smooth(0, 0.55, this.handT)) + 0.25 * Math.sin(Math.PI * u), lerp(-0.2, F.tableAt.z, u));
+      } else {
+        const target = f.basket === 'bank' ? { x: F.basketAt.x, z: -0.1 } : { x: f.raftX + 0.35, z: -0.2 };
+        // Slides onto the raft when it boards, then rides with it.
+        b.position.x = back || (f.basket === 'raft' && Math.abs(b.position.x - target.x) < 0.02) ? target.x : lerp(b.position.x, target.x, k(4));
+        b.position.y = F.basketAt.y;
+        b.position.z = target.z;
+        // In ahead of the worker, in two small hops, to where it waits for the raft.
+        if (this.basketComes && f.basket === 'bank' && this.enterT >= 0) {
+          const u = Math.min(1, this.enterT / (ENTER.SECONDS + ENTER.VEIL - 0.1));
+          b.position.x = lerp(F.basketAt.x - 1.25, F.basketAt.x, smooth(0, 1, u));
+          b.position.y += 0.07 * Math.abs(Math.sin(2 * Math.PI * u));
+        }
+      }
     }
     if (sc.ferryBell) {
       const t = s.time - f.bellRung;
@@ -1548,7 +1574,11 @@ export class GameView {
 
   /** Length of this level's ending (level 4 sweep, level 8 flip), 0 without one. */
   private get endingSeconds(): number {
-    return this.level.delivery ? ENDING_SECONDS : (this.level.flipEnding?.seconds ?? EXIT.SECONDS);
+    return this.level.delivery ? ENDING_SECONDS : (this.level.flipEnding?.seconds ?? EXIT.SECONDS + this.endHold);
+  }
+
+  private get endHold(): number {
+    return this.level.ferry ? HAND_HOLD : 0;
   }
 
   /** The ending has finished (always true in levels without one). */

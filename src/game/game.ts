@@ -1095,6 +1095,7 @@ export class Game {
     }
     if (t.handover) {
       s.ferry.basket = 'handed';
+      if (t.receiver) s.talk = { ...t.receiver, at: s.uiTime };
       s.won = true;
       s.player.vx = 0;
       this.say(this.level.lines?.winLine ?? t.doneText);

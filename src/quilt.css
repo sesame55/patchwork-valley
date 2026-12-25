@@ -325,6 +325,7 @@ body.loading.seam-load :is(.top,.dock){opacity:1}
 @media(max-width:640px) and (orientation:portrait){body.seam-load .view{min-height:100%}}
 /* The win card covers the whole phone (H01 §18.57): above the controls, which used to hide its buttons on
    an upright phone, and it scrolls rather than run off the screen. */
+.win{z-index:15}
 .win-buttons{flex-wrap:wrap}
 @media(max-width:640px),(max-height:500px){
 .view:has(> .win:not([hidden])){z-index:16}

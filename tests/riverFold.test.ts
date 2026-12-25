@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('../src/render/riverFold.css', () => ({}));
 import * as T from 'three';
-import { FILM, basketAt, clearWall, turning, walked } from '../src/render/riverFold';
+import { FILM, basketAt, clearWall, sameBasket, turning, walked } from '../src/render/riverFold';
 
 /* The 04 → 05 film's timing (H01 §18.35). */
 const times = Array.from({ length: 661 }, (_, i) => (i / 660) * FILM);
@@ -70,5 +70,36 @@ describe('river model clear of the wall', () => {
     expect(at(brass, 0).x).toBeCloseTo(1.95);
     expect(at(brass, 1).x).toBeCloseTo(1.62);
     expect(world.children.length).toBe(1);
+  });
+});
+
+/* The film's basket is the one that waits on 05's bank (H01 §18.60). */
+describe('the basket of the film', () => {
+  const box = (y: number) => {
+    const m = new T.Mesh(new T.BoxGeometry(0.2, 0.1, 0.2));
+    m.position.y = y;
+    return m;
+  };
+
+  it('takes the place of the film’s own, once, and keeps its ring', () => {
+    const world = new T.Group(), parcel = new T.Group(), body = box(0.1), ring = box(0.6);
+    parcel.name = 'parcel';
+    parcel.position.set(0, 4, 1);
+    parcel.add(body, ring);
+    world.add(parcel);
+    const props = new T.Group(), basket = box(0);
+    basket.name = 'ferry_basket';
+    basket.position.set(-2.3, 2, -0.1);
+    props.add(basket);
+    sameBasket(world, undefined);
+    expect(body.visible).toBe(true);
+    sameBasket(world, props);
+    sameBasket(world, props);
+    expect(body.visible).toBe(false);
+    expect(ring.visible).toBe(true);
+    expect(parcel.children.filter((o) => o.name === 'ferry_basket').length).toBe(1);
+    // Level 5 keeps its own.
+    expect(basket.parent).toBe(props);
+    expect(basket.position.x).toBe(-2.3);
   });
 });

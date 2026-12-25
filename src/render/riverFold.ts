@@ -17,7 +17,9 @@ const loadRiver = () => loadModel('models/river_fold.glb').then(model=>{
   }
   return model;
 });
-export const warmRiver = () => (reduced() ? undefined : loadRiver());
+// The basket of the ferry level, which is the one that is followed (H01 §18.60).
+const loadBasket = () => loadModel('models/ferry_props.glb');
+export const warmRiver = () => (reduced() ? undefined : Promise.all([loadRiver(),loadBasket()]));
 
 /** From the middle of the round wall (its cloth ends at 1.48): the rail, and the lanterns that hung from it. */
 const RAIL = 1.95, RAIL_WAS = 1.395, RAIL_UP = 1.42;
@@ -79,6 +81,22 @@ export function clearWall(world: T.Object3D) {
     b.rotation.y=a;
     world.add(b);
   }
+}
+
+/** The film carries the very basket that waits on 05's bank: it takes the place of the film's own, under its ring. */
+export function sameBasket(world: T.Object3D, props: T.Object3D|undefined) {
+  const parcel=world.getObjectByName('parcel'), basket=props?.getObjectByName('ferry_basket');
+  if(!parcel||!basket||parcel.getObjectByName('ferry_basket'))return;
+  for(const o of parcel.children){
+    if(new T.Box3().setFromObject(o).min.y-parcel.getWorldPosition(new T.Vector3()).y>.45)o.position.y-=.03;
+    else o.visible=false;
+  }
+  const b=basket.clone();
+  b.visible=true;
+  b.position.set(0,0,.03);
+  b.rotation.set(0,0,0);
+  b.scale.setScalar(1.15);
+  parcel.add(b);
 }
 
 /** Length of the full film, and when the cloth starts to cover it (H01 §18.35). */
@@ -355,7 +373,10 @@ export function riverTrip(hero: GLTF|null, mode: 'full'|'short'|'replay', go:()=
   if(short)root.classList.add('short');
   timer=window.setTimeout(finish,short?800:replay?WAIT_REPLAY:WAIT);
   if(short)return;
-  loadRiver().then(model=>{
+  // The basket is small and mostly here already; the film does not wait long for it.
+  const late=new Promise<null>(r=>window.setTimeout(()=>r(null),2500));
+  loadRiver().then(async model=>{
+    if(model&&!done)sameBasket(model.scene,(await Promise.race([loadBasket(),late]))?.scene);
     if(done)return;
     clearTimeout(timer);
     if(!model){
