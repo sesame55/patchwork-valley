@@ -1,9 +1,10 @@
-import { ICONS } from './city';
+import { ICONS } from './icons';
 import { BOOK_BACK, PATCH_BOARD, YARN_FULL_LINE, YARN_PARTS, exploreItems, loadProgress, yarnComplete, yarnPieces } from '../game/progress';
 import { LEVEL_ORDER, levelUrl } from '../level';
 import type { LevelData, Resident } from '../level/types';
 import { forTouch } from './touch';
 import { LETTERS, delivered, holding } from '../game/letters';
+import { SLOTS, STRAY, STRAYS } from '../game/stray';
 import type { QuestState } from '../game/progress';
 
 /**
@@ -292,7 +293,29 @@ export class Book {
       grid.append(cell);
     }
     sec.append(t, note, grid);
+    if (bag.quests[STRAY]) this.strayPage(sec, bag.quests);
     return sec;
+  }
+
+  /** 沒有地址的信 (H01 §18.62): what the envelopes look like, and where each of them went. */
+  private strayPage(sec: HTMLElement, quests: Record<string, string>): void {
+    const t = document.createElement('h3');
+    t.textContent = '沒有地址的信';
+    const note = document.createElement('p');
+    note.className = 'book-note';
+    note.textContent = '替倒掛郵差代班。有名字的放進分信間的信格，其他的先收在身上。';
+    const grid = document.createElement('div');
+    grid.className = 'book-grid';
+    for (const l of STRAYS) {
+      const q = quests[l.id];
+      const slot = q === 'done' ? SLOTS.find((s) => s.id === l.slot) : undefined;
+      const cell = this.cell({ id: l.id, name: l.name, level: LEVEL_ORDER[(slot?.station ?? 7) - 1], text: l.look }, !!q);
+      cell.querySelector('.book-where')!.textContent =
+        q === 'done' ? `✓ 放進了「${slot?.name}」的信格` : !q ? '還在郵袋裡' : quests[STRAY] === 'done' ? '摺成了一艘小船' : '在你的布袋裡';
+      cell.classList.toggle('done', q === 'done');
+      grid.append(cell);
+    }
+    sec.append(t, note, grid);
   }
 
   private cell(e: Entry, has: boolean): HTMLElement {

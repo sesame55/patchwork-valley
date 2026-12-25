@@ -8,7 +8,8 @@ import { loadProgress, yarnPieces } from '../game/progress';
 import { WAIST, lineLength, linePoints, lineSnag, toggleReady } from '../game/reel';
 import type { LevelData } from '../level/types';
 import { type LoadedAssets, fitToHeight, propsCritter, setShadows } from './assets';
-import { CATCH, LastBasket, PAST_DOOR, caught } from './basketTrail';
+import { StrayView } from './stray';
+import { CATCH, LastBasket, PAST_DOOR, along, caught, sorterRoute } from './basketTrail';
 import { LetterBasket, LetterChange } from './letters';
 import { LookView, type Look } from './look';
 import { ResidentsView } from './residents';
@@ -115,6 +116,7 @@ export class GameView {
   private sendSeen = false;
   private sendT = 0;
   private readonly lastBasket: LastBasket;
+  private readonly stray: StrayView;
   /** Level 5: seconds since the basket was handed over in this visit; < 0 not (or long ago: it moved on to 06). */
   private handT = -1;
   private basketWas = '';
@@ -287,6 +289,7 @@ export class GameView {
 
     this.job17 = startJob(this.scene, level.id);
     this.lastBasket = new LastBasket(this.scene, level.id);
+    this.stray = new StrayView(level, this.scene);
     this.scenery = buildScenery(level);
     this.scene.add(this.scenery.root);
 
@@ -729,6 +732,7 @@ export class GameView {
       this.mixer.update(dt);
     }
     this.animateFlipEnding(game);
+    this.stray.update(game, this.back ? this.back.depth(game) : 0);
     if (this.basketComes) this.comeT += dt;
     const over = this.scenery.flipEnding?.front.visible ? this.endT : -1;
     this.lastBasket.update(game, this.basketComes ? this.comeT : -1, over, FLIP.CLIP, FLIP.CHILD);
@@ -1515,29 +1519,17 @@ export class GameView {
           const moving = so.basket === 'loop' || so.basket === 'down' || so.practice >= 0;
           basket.rotation.z = moving ? 0.16 * Math.sin(t * Math.PI * 4) * Math.sin(t * Math.PI) : 0;
         }
-        const d = SO.disc;
-        const tray = new THREE.Vector3(SO.tray.x, SO.tray.y + 0.05, -0.55);
-        const inlet = new THREE.Vector3((R.pad.maxX + SO.tray.x) / 2, SO.tray.y + 1.1, -0.7);
-        const hub = new THREE.Vector3(d.x, d.y, d.z + 0.3);
         // After the win the practice mail bag (H01 §17.5 #1) rides the same upper loop in its place.
         const practice = so.practice >= 0;
-        const route =
-          so.basket === 'loop' || practice
-            ? [tray, inlet, hub, new THREE.Vector3(d.x - 1.5, d.y + 1.2, d.z), new THREE.Vector3(d.x, d.y + 2.4, d.z), tray]
-            : [tray, inlet, hub, new THREE.Vector3(SO.door.x - 0.4, SO.door.y + 0.35, d.z + 0.3), new THREE.Vector3(SO.door.x, SO.door.y + 0.2, -0.3)];
+        const route = sorterRoute(SO, R.pad.maxX, so.basket === 'loop' || practice);
+        const tray = route[0];
         const sent = so.basket === 'delivered' && !practice && !game.practiceOffered;
         // Sent on: it waits past the door, then goes out ahead of the worker. Gone on a revisit.
         b.visible = !sent || !s.won || !s.roaming;
         const coming = this.basketComes && so.basket === 'tray' && this.comeT < CATCH.SWING[1];
         if (this.propsRoot) this.propsRoot.userData.catching = coming && this.comeT < CATCH.SWING[0] + 0.3;
         if (so.basket === 'loop' || so.basket === 'down' || practice) {
-          const routeT = practice ? so.practice : so.t;
-          // Even speed along the polyline.
-          const lens = route.slice(1).map((p, i) => p.distanceTo(route[i]));
-          let left = routeT * lens.reduce((x, y) => x + y, 0);
-          let i = 0;
-          while (i < lens.length - 1 && left > lens[i]) left -= lens[i++];
-          b.position.lerpVectors(route[i], route[i + 1], Math.min(1, left / (lens[i] || 1)));
+          along(route, practice ? so.practice : so.t, b.position);
         } else if (sent) {
           const out = s.won ? PAST_DOOR.ahead * smooth(0, 0.9, this.endT) : 0;
           b.position.set(lerp(b.position.x, PAST_DOOR.x + out, k(5)), lerp(b.position.y, PAST_DOOR.y, k(9)), lerp(b.position.z, PAST_DOOR.z, k(5)));

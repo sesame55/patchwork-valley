@@ -2,6 +2,7 @@ import { STIFF } from './cloth';
 import type { LevelData } from '../level/types';
 import type { Game, Interaction } from './game';
 import { letterNote } from './letters';
+import { strayGoal, strayNote } from './stray';
 import { collectibles } from './progress';
 import { lineSnag, onPad, raftDocked, settled, snagAdvice } from './reel';
 
@@ -57,6 +58,8 @@ function finds(game: Game, how: Record<string, string> = {}, skip = ''): string 
 
 export function guidance(game: Game): Guidance {
   const g = levelGuidance(game);
+  const stray = strayGoal(game);
+  if (stray) return { ...g, title: stray.title, text: stray.text, hint: interactionHint(game) };
   // The back layer (H01 §18.13): optional only; the main goal waits in front.
   const BL = game.level.backLayer;
   if (BL && (game.state.layer || game.state.layerMove)) {
@@ -78,7 +81,7 @@ export function guidance(game: Game): Guidance {
       hint: interactionHint(game),
     };
   }
-  return { ...g, text: g.text + letterNote(game), hint: interactionHint(game) };
+  return { ...g, text: strayNote(game) + g.text + letterNote(game), hint: interactionHint(game) };
 }
 
 function levelGuidance(game: Game): Guidance {

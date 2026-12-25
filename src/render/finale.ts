@@ -1,6 +1,7 @@
 import type { Object3D } from 'three';
 import { loadModel } from './models';
 import type { Game } from '../game/game';
+import { asleep } from '../game/stray';
 
 type Frame = (game: Game, t: number) => void;
 const ramp = (x: number) => Math.max(0, Math.min(1, x));
@@ -24,11 +25,13 @@ export function attachFinale(props: Object3D, id: string): Frame | undefined {
       if (!carrier || !stamp || !hand) return;
       stamp.visible = false;
       props.add(scene);
-      animate = ({state: s}) => {
+      animate = (game) => {
+        const { state: s } = game;
         const { basket, practice } = s.sorter;
         const moving = basket === 'loop' || basket === 'down' || practice >= 0;
-        carrier.rotation.z = Math.PI + 0.055 * Math.sin(2.4 * s.uiTime) - 0.16 * s.reel.anim;
-        hand.rotation.z = moving || props.userData.catching ? 0.84 + 0.23 * Math.sin(7 * s.uiTime) : 0.08;
+        const nap = asleep(game);
+        carrier.rotation.z = Math.PI + (nap ? 0.09 * Math.sin(0.9 * s.uiTime) : 0.055 * Math.sin(2.4 * s.uiTime) - 0.16 * s.reel.anim);
+        hand.rotation.z = moving || (props.userData.catching && !nap) ? 0.84 + 0.23 * Math.sin(7 * s.uiTime) : 0.08;
         stamp.visible = basket === 'delivered';
       };
       return;

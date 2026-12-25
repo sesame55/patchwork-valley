@@ -9,7 +9,8 @@ import { DOORS, DoorSense, arrivalDoor, doorAhead, doorsOf, placeAtDoor, type Do
 import { interactionKey } from './game/game';
 import { missingHint } from './game/guide';
 import { Book } from './ui/book';
-import { CityMap, ICONS } from './ui/city';
+import { CityMap } from './ui/city';
+import { ICONS } from './ui/icons';
 import { LEVELS, LEVEL_ORDER, levelFromUrl, levelUrl, nextLevel } from './level';
 import { fetchAhead } from './render/ahead';
 import { loadAssets } from './render/assets';

@@ -1,5 +1,6 @@
 import type { Climb, LevelData, Portal, ReelDef, RegionTag, Resident, Solid, Spot, Toggle, Vec2 } from '../level/types';
 import type { QuestState } from './progress';
+import { type StrayState, asleep, freshStray, onShift, strayInteractions, strayStep, strayTalk } from './stray';
 import { CARRIER, HANDOUT, LETTERS, basketFull, carrierLine, delivered, heldLetters } from './letters';
 import { residentStage, talkLabel, talkTo } from './residents';
 import { type Anchor, type ClothShape, STIFF, clamp, heightAtX, lerp, slopeAtX, targetSag } from './cloth';
@@ -134,6 +135,8 @@ export interface GameState {
   /** uiTime when the current notice was said. */
   noticeAt: number;
   player: Player;
+  /** 沒有地址的信 (H01 §18.62): the sacks and the wrong tries of this visit. */
+  stray: StrayState;
   /** A resident's last line, shown over them for a while (uiTime it was said). */
   talk: { id: string; line: string; at: number; /** Called out: heard from any distance. */ far?: boolean } | null;
   /** 2.5D layer (H01 §18.13): 0 the play plane, 1 the level's back layer. */
@@ -269,11 +272,11 @@ export class Game {
       this.onQuest?.(r.id, t.quest);
       if (t.quest === 'done' && r.quest) this.say('委託完成，城市地圖亮起一扇窗。');
     }
-    this.state.talk = { id: r.id, line: carrierLine(this, r) ?? t.line, at: this.state.uiTime };
+    this.state.talk = { id: r.id, line: strayTalk(this, r) ?? carrierLine(this, r) ?? t.line, at: this.state.uiTime };
     return true;
   }
 
-  private setLetter(id: string, state: QuestState): void {
+  setLetter(id: string, state: QuestState): void {
     this.quests = { ...this.quests, [id]: state };
     this.onQuest?.(id, state);
   }
@@ -308,7 +311,7 @@ export class Game {
   /** Level 7, after the win while looking around: the practice mail bag is offered (H01 §17.5 #1). */
   get practiceOffered(): boolean {
     const s = this.state;
-    return !!this.level.sorter && s.won && s.roaming && s.sorter.basket === 'delivered' && this.postmarkMissing;
+    return !!this.level.sorter && s.won && s.roaming && s.sorter.basket === 'delivered' && this.postmarkMissing && !onShift(this);
   }
 
   reset(): void {
@@ -366,6 +369,7 @@ export class Game {
       noticeAt: 0,
       player: { x: L.spawn.x, y: L.spawn.y, vx: 0, vy: 0, grounded: true, facing: 1, walk: 0, lean: 0, onCloth: false },
       talk: null,
+      stray: freshStray(),
       layer: 0,
       layerMove: null,
     };
@@ -747,7 +751,7 @@ export class Game {
       if (!p.grounded || Math.abs(p.y - y) > 0.15 || Math.abs(p.x - x) > r.reach) continue;
       out.push({
         id: 'resident', kind: 'resident', key: r.id, name: r.name, at: { x, y },
-        label: talkLabel(r, this.residentStage(r)), ready: true, reason: '', distance: Math.abs(p.x - x),
+        label: r.id === CARRIER && asleep(this) ? '輕輕叫他' : talkLabel(r, this.residentStage(r)), ready: true, reason: '', distance: Math.abs(p.x - x),
       });
       // Letters come after the talk, so handing one over is always a choice (Tab); the carrier only hands out.
       const letter = (key: string, name: string, label: string): Interaction => ({
@@ -825,7 +829,7 @@ export class Game {
           label: C.label, ready: true, reason: '', distance: Math.abs(p.x - c.x),
         });
     }
-    out.push(...reelInteractions(this));
+    out.push(...reelInteractions(this), ...strayInteractions(this));
     const SO = L.sorter;
     if (SO && this.practiceOffered && near(p, SO.tray)) {
       // Practice mail bag: only the upper loop, so it can never be delivered a second time.
@@ -1027,6 +1031,7 @@ export class Game {
   private sorterStep(dt: number): void {
     const SO = this.level.sorter;
     const so = this.state.sorter;
+    strayStep(this, dt);
     if (SO && so.practice >= 0) {
       so.practice = Math.min(1, so.practice + dt / SO.loopSeconds);
       if (so.practice >= 1) {

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Game } from '../game/game';
+import type { LevelData } from '../level/types';
 import { loadModel } from './models';
 
 /**
@@ -30,6 +31,26 @@ export function caught(t: number, tray: THREE.Vector3, out = new THREE.Vector3()
   out.lerpVectors(HANDS, tray, u);
   out.y += 0.6 * Math.sin(Math.PI * u);
   return out;
+}
+
+/** 07: the way a basket or a sack slides: round the upper loop back to the tray, or down to the crooked door. */
+export function sorterRoute(SO: NonNullable<LevelData['sorter']>, padX: number, up: boolean): THREE.Vector3[] {
+  const d = SO.disc;
+  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  const tray = v(SO.tray.x, SO.tray.y + 0.05, -0.55);
+  const start = [tray, v((padX + SO.tray.x) / 2, SO.tray.y + 1.1, -0.7), v(d.x, d.y, d.z + 0.3)];
+  return up
+    ? [...start, v(d.x - 1.5, d.y + 1.2, d.z), v(d.x, d.y + 2.4, d.z), tray]
+    : [...start, v(SO.door.x - 0.4, SO.door.y + 0.35, d.z + 0.3), v(SO.door.x, SO.door.y + 0.2, -0.3)];
+}
+
+/** `t` 0–1 along a route, at an even speed. */
+export function along(route: THREE.Vector3[], t: number, out: THREE.Vector3): THREE.Vector3 {
+  const lens = route.slice(1).map((p, i) => p.distanceTo(route[i]));
+  let left = t * lens.reduce((x, y) => x + y, 0);
+  let i = 0;
+  while (i < lens.length - 1 && left > lens[i]) left -= lens[i++];
+  return out.lerpVectors(route[i], route[i + 1], Math.min(1, left / (lens[i] || 1)));
 }
 
 /** 07: sent through the crooked-window door it waits just outside, and leads the way out. */

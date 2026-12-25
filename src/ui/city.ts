@@ -1,5 +1,7 @@
 import { cityFaces } from './cityFaces';
 import { allStationsDone, exploreItems, loadProgress } from '../game/progress';
+import { STRAY, held, strayWaiting } from '../game/stray';
+import { ICONS } from './icons';
 import { CARRIER, basketWaiting, heldLetters } from '../game/letters';
 import { routeTo, type Route } from '../game/route';
 import { cityLights, stationLights } from '../game/lights';
@@ -40,11 +42,6 @@ const RIVER_X = 1490;
 const LOOP_X = 52;
 /** Names of stations whose levels are not built yet (H01 §15.1). */
 const FUTURE: Record<number, string> = {};
-/** Badge files by station index (H01 §15.11 G). */
-export const ICONS = [
-  '01-bridge.webp', '02-machine.webp', '03-cloth.webp', '04-cart.webp',
-  '05-raft.webp', '06-vat.webp', '07-mailbox.webp', '08-window.webp',
-];
 /** Badge centre sits this far below its node; edge length, larger for the current station. */
 const ICON_DOWN = 9;
 const ICON_SIZE = 72;
@@ -97,7 +94,7 @@ export class CityMap {
   private travelling = -1;
   /** A walk to a station picked on the map, while the thread runs along the road. */
   private walking?: { route: Route; to: LevelData };
-  /** Letters still in 07's basket: its station carries a ✉. */
+  /** Letters still in 07's basket, or its postman asleep over two sacks of them: its station carries a ✉. */
   private basket = false;
   /** Set by main.ts: a walk begins (get ready to leave), and it is over (leave). */
   onWalk?: (to: LevelData, route: Route) => void;
@@ -218,7 +215,7 @@ export class CityMap {
       lamp.textContent = `亮燈 ${lit} / ${total}`;
       h.append(lamp);
       // Letters in the bag: how many, never whose (H01 §18.39: that is for the player to work out).
-      const mail = heldLetters({ quests: progress.quests, hasFound: (id) => found.has(id) }).length;
+      const mail = heldLetters({ quests: progress.quests, hasFound: (id) => found.has(id) }).length + (progress.quests[STRAY] === 'met' ? held(progress).length : 0);
       if (mail) {
         const m = document.createElement('span');
         m.className = 'city-lit city-mail';
@@ -226,7 +223,7 @@ export class CityMap {
         h.append(m);
       }
     }
-    this.basket = LEVEL_ORDER.some((L) => L.residents?.some((r) => r.id === CARRIER) && basketWaiting(finished.has(L.id), progress.quests));
+    this.basket = LEVEL_ORDER.some((L) => L.residents?.some((r) => r.id === CARRIER) && (basketWaiting(finished.has(L.id), progress.quests) || strayWaiting(finished.has(L.id), progress.quests)));
     const close = document.createElement('button');
     close.innerHTML = '關閉 <kbd>M</kbd>';
     close.addEventListener('click', () => this.toggle(false));
