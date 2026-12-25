@@ -71,6 +71,11 @@ interface Boat {
 
 export class RiverView {
   caption = '';
+  /** The cloth over the picture, 0..1: a seen-again ending comes and goes under it, and so do still cuts. */
+  veil = 0;
+  private leaving = 0;
+  private running = false;
+  private readonly calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   private root?: THREE.Group;
   private readonly boats = new Map<string, Boat>();
   private readonly lines = new Map<string, THREE.Mesh>();
@@ -130,9 +135,25 @@ export class RiverView {
     return root;
   }
 
-  update(game: Game): void {
+  /** Under the veil at the start and end: always when seen again, and in place of the camera's rise with reduced motion. */
+  private cover(game: Game, dt: number): void {
+    const { finale: f, back } = game.state.river;
+    if (f >= 0) {
+      this.running = !!back || this.calm.matches;
+      const rise = this.calm.matches ? smooth(0.6, 1, f) * (1 - smooth(1.5, 2, f)) : 0;
+      this.veil = !this.running ? 0 : Math.max(rise, back ? 1 - smooth(0.4, 1.1, f) : 0, smooth(FINALE.SECONDS - 0.5, FINALE.SECONDS - 0.1, f));
+      this.leaving = this.running ? 1.4 : 0;
+    } else {
+      this.leaving = Math.max(0, this.leaving - dt * 1.4);
+      this.veil = Math.min(1, this.leaving);
+    }
+  }
+
+  update(game: Game, dt: number): void {
     this.caption = '';
     if (!this.level.ferry) return;
+    this.cover(game, dt);
+    const calm = this.calm.matches;
     const on = game.state.won && game.state.roaming && Object.keys(BOATS).some((id) => onWater(game, id));
     if (this.root) this.root.visible = on;
     if (!on) return;
@@ -148,10 +169,18 @@ export class RiverView {
       const trip = s.river.afloat[id];
       const from = trip && SPOTS.find((x) => x.id === trip.from)!;
       const seed = lane * 5;
-      const bob = Math.sin(s.uiTime * 1.5 + seed);
+      const bob = calm ? 0 : Math.sin(s.uiTime * 1.5 + seed);
       let small = 0.55;
       let turn = 0;
-      if (from && trip.t < from.lower) {
+      // Reduced motion: it is simply there, far out, its light coming up.
+      const shown = calm && trip ? smooth(0.3, 2, trip.t) : 1;
+      group.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+        if (!m) return;
+        m.transparent = o === halo || shown < 1;
+        m.opacity = shown;
+      });
+      if (!calm && from && trip.t < from.lower) {
         const u = smooth(0, from.lower, trip.t);
         const y = lerp(from.y + 0.12, 0.04, u);
         group.position.set(from.x, y, LINE_Z);
@@ -162,16 +191,16 @@ export class RiverView {
         line.position.set(from.x, (top + y + 0.2) / 2, LINE_Z);
         line.scale.y = top - y - 0.2;
       } else {
-        const u = from ? Math.min(1, (trip.t - from.lower) / DRIFT_SECONDS) : 1;
+        const u = from && !calm ? Math.min(1, (trip.t - from.lower) / DRIFT_SECONDS) : 1;
         const e = smooth(0, 1, u);
         const z = u <= 0 ? LINE_Z : lerp(LINE_Z, FAR[0], e);
-        group.position.set(lerp(from?.x ?? lane, lane, smooth(0.1, 0.9, u)), surface(z) + 0.02 * bob, z);
-        turn = 0.07 * Math.sin(s.uiTime * 1.1 + seed);
+        group.position.set(lerp(calm ? lane : (from?.x ?? lane), lane, smooth(0.1, 0.9, u)), surface(z) + 0.02 * bob, z);
+        turn = calm ? 0 : 0.07 * Math.sin(s.uiTime * 1.1 + seed);
         small = lerp(1, 0.55, e);
       }
       group.rotation.z = turn;
       group.scale.setScalar(small);
-      const flicker = 1 + 0.06 * Math.sin(s.uiTime * 7 + seed) + 0.04 * Math.sin(s.uiTime * 11.3 + seed);
+      const flicker = calm ? 1 : 1 + 0.06 * Math.sin(s.uiTime * 7 + seed) + 0.04 * Math.sin(s.uiTime * 11.3 + seed);
       halo.scale.setScalar(((0.75 * flicker) / small) * lerp(1, 1.15, 1 - small));
     }
     // The windows: lit one by one in the ending, and from then on.
@@ -189,15 +218,16 @@ export class RiverView {
 
   /** Moves the camera's `target` and returns its zoom: open for a boat let down from above; rising in the ending. */
   frame(game: Game, target: THREE.Vector3, zoom: number, dt: number): number {
+    const f = game.state.river.finale;
+    if (this.calm.matches) this.lift = f >= 1 ? 1 : 0;
+    else this.lift = finaleOn(game) ? smooth(1.5, 8, f) : this.lift > 0.002 ? this.lift * Math.max(0, 1 - dt * 3) : 0;
     const trips = Object.values(game.state.river.afloat);
-    const up = game.state.player.y > 3.2 && trips.some((t) => t.t < 7.5 && t.from !== 'raft');
+    const up = !this.calm.matches && game.state.player.y > 3.2 && trips.some((t) => t.t < 7.5 && t.from !== 'raft');
     this.open += ((up ? 1 : 0) - this.open) * Math.min(1, dt * 3);
     if (this.open > 0.002) {
       target.y = lerp(target.y, 2.65, this.open);
       zoom = lerp(zoom, 0.88, this.open);
     }
-    const f = game.state.river.finale;
-    this.lift = finaleOn(game) ? smooth(1.5, 8, f) : this.lift > 0.002 ? this.lift * Math.max(0, 1 - dt * 3) : 0;
     if (this.lift) {
       target.set(lerp(target.x, 0, this.lift), lerp(target.y, 2.55, this.lift), target.z);
       zoom = lerp(zoom, 1.3, this.lift);

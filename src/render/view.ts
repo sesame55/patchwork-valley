@@ -738,8 +738,8 @@ export class GameView {
     }
     this.animateFlipEnding(game);
     this.stray.update(game, this.back ? this.back.depth(game) : 0);
-    this.river.update(game);
-    if (!L.flipEnding) this.ending.caption = this.river.caption;
+    this.river.update(game, dt);
+    if (L.ferry) Object.assign(this.ending, { caption: this.river.caption, veil: this.river.veil });
     if (this.basketComes) this.comeT += dt;
     const over = this.scenery.flipEnding?.front.visible ? this.endT : -1;
     this.lastBasket.update(game, this.basketComes ? this.comeT : -1, over, FLIP.CLIP, FLIP.CHILD);

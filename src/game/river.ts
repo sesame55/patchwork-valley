@@ -1,5 +1,6 @@
 import type { Game, Interaction } from './game';
 import type { QuestState } from './progress';
+import type { Resident } from '../level/types';
 import { BLANK, STRAY, STRAYS, type StrayLetter } from './stray';
 
 /**
@@ -34,8 +35,12 @@ export interface RiverState {
   /** 'wait' is held mid-river; 'passed' has had its stop on this crossing. */
   stop: '' | 'wait' | 'passed';
   finale: number;
+  /** Seeing the ending again from the book: what to put back afterwards. */
+  back: { state: Pick<Game['state'], 'player' | 'ferry' | 'reel' | 'climb'>; afloat: RiverState['afloat'] } | null;
+  /** The ferry's receiver has told about the lights this visit. */
+  told: boolean;
 }
-export const freshRiver = (): RiverState => ({ afloat: {}, stop: '', finale: -1 });
+export const freshRiver = (): RiverState => ({ afloat: {}, stop: '', finale: -1, back: null, told: false });
 
 type Progress = { quests: Record<string, QuestState> };
 const spotKey = (id: string) => `stray-at-${id}`;
@@ -118,9 +123,48 @@ export function skipFinale(g: Game): void {
   endFinale(g);
 }
 function endFinale(g: Game): void {
-  g.state.river.finale = -1;
+  const r = g.state.river;
+  r.finale = -1;
+  if (r.back) {
+    Object.assign(g.state, r.back.state);
+    r.afloat = r.back.afloat;
+    r.back = null;
+    r.stop = '';
+    return;
+  }
   g.state.river.stop = 'passed';
   g.say('四盞燈停在很遠的地方，沒有滅。渡筏慢慢靠岸。');
+}
+
+/** The ending can be seen again: all four are on the water. */
+export const seenFinale = (g: Progress): boolean => onWater(g, BLANK);
+/** 重看放河燈: the raft mid-river and the four boats setting off again; everything is put back after it. */
+export function replayFinale(g: Game): boolean {
+  const s = g.state;
+  const F = g.level.ferry;
+  if (!F || !s.won || !s.roaming || !seenFinale(g) || finaleOn(g)) return false;
+  const { player, ferry, reel, climb } = s;
+  s.river.back = structuredClone({ state: { player, ferry, reel, climb }, afloat: s.river.afloat });
+  const mid = SPOTS[2];
+  s.climb = null;
+  Object.assign(player, { x: mid.x, y: mid.y, vx: 0, vy: 0, grounded: true, onCloth: false, lean: 1 });
+  Object.assign(ferry, { raftX: mid.x, riding: 1, target: F.xs[0] });
+  Object.assign(reel, { hooked: false, latched: false });
+  s.river.stop = 'wait';
+  s.river.finale = 0;
+  // The three set off ahead, one behind the other; the blank one follows.
+  s.river.afloat = { [BLANK]: { from: 'raft', t: 0 } };
+  STRAYS.filter((l) => !l.slot).forEach((l, i) => (s.river.afloat[l.id] = { from: SPOTS[i].id, t: SPOTS[i].lower + 3.4 - i }));
+  s.noticeAt = -Infinity;
+  return true;
+}
+
+/** The ferry's receiver saw them too: once a visit, then their usual line. */
+export function riverTalk(g: Game, r: Resident, met: boolean): string | undefined {
+  const s = g.state.river;
+  if (r.id !== 'ferry-receiver' || !met || s.told || !seenFinale(g)) return undefined;
+  s.told = true;
+  return g.state.river.afloat[BLANK] ? '剛才河上有燈。我數了，四盞。' : '那天晚上，河上有燈。我數了，四盞。';
 }
 
 export function riverStep(g: Game, dt: number): void {

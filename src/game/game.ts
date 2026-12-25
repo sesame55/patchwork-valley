@@ -1,7 +1,7 @@
 import type { Climb, LevelData, Portal, ReelDef, RegionTag, Resident, Solid, Spot, Toggle, Vec2 } from '../level/types';
 import type { QuestState } from './progress';
 import { type StrayState, asleep, freshStray, onShift, strayInteractions, strayStep, strayTalk } from './stray';
-import { type RiverState, finaleOn, freshRiver, riverInteractions, riverStep } from './river';
+import { type RiverState, finaleOn, freshRiver, riverInteractions, riverStep, riverTalk } from './river';
 import { CARRIER, HANDOUT, LETTERS, basketFull, carrierLine, delivered, heldLetters } from './letters';
 import { residentStage, talkLabel, talkTo } from './residents';
 import { type Anchor, type ClothShape, STIFF, clamp, heightAtX, lerp, slopeAtX, targetSag } from './cloth';
@@ -268,13 +268,14 @@ export class Game {
 
   /** Talk to a resident: their line over their head, and the errand moved on if it should. */
   talk(r: Resident): boolean {
+    const met = !!this.quests[r.id];
     const t = talkTo(r, this.quests[r.id], (id) => this.hasFound(id), this.finished);
     if (t.quest && this.quests[r.id] !== 'done') {
       this.quests = { ...this.quests, [r.id]: t.quest };
       this.onQuest?.(r.id, t.quest);
       if (t.quest === 'done' && r.quest) this.say('委託完成，城市地圖亮起一扇窗。');
     }
-    this.state.talk = { id: r.id, line: strayTalk(this, r) ?? carrierLine(this, r) ?? t.line, at: this.state.uiTime };
+    this.state.talk = { id: r.id, line: strayTalk(this, r) ?? riverTalk(this, r, met) ?? carrierLine(this, r) ?? t.line, at: this.state.uiTime };
     return true;
   }
 

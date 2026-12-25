@@ -48,6 +48,8 @@ export class Book {
   onReplayStory?: () => void;
   /** Play the river film between 04 and 05 again (set once 04 is mended). */
   onReplayRiver?: () => void;
+  /** Asked each time the book opens: how to see the paper boats again (H01 §18.64), once they are all set down. */
+  lanterns?: () => (() => void) | undefined;
 
   constructor(private readonly current: LevelData) {
     this.root = document.createElement('div');
@@ -111,6 +113,8 @@ export class Book {
     };
     if (this.onReplayStory) offer('重看開場', this.onReplayStory);
     if (this.onReplayRiver) offer('重看渡河', this.onReplayRiver);
+    const lanterns = this.lanterns?.();
+    if (lanterns) offer('重看放河燈', lanterns);
     head.append(again, close);
     card.append(head);
 

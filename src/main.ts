@@ -5,7 +5,7 @@ import { Game } from './game/game';
 import { TENSION_STEP } from './game/game';
 import { exploreItems, loadProgress, record, saveCheckpoint, setLastLevel, setLastViewed, setQuest, storageAvailable } from './game/progress';
 import { applyRepaired, capture, restore } from './game/save';
-import { finaleOn, skipFinale } from './game/river';
+import { finaleOn, replayFinale, seenFinale, skipFinale } from './game/river';
 import { DOORS, DoorSense, arrivalDoor, doorAhead, doorsOf, placeAtDoor, type DoorDef } from './game/doors';
 import { interactionKey } from './game/game';
 import { missingHint } from './game/guide';
@@ -51,7 +51,10 @@ async function start() {
   const retry = url.searchParams.has('retry');
   // ?from=<door id>: walked in through a door of the neighbouring level (H01 §18.2), used once.
   const fromDoor = url.searchParams.get('from');
-  if (url.searchParams.has('fresh') || entering || retry || fromDoor !== null) {
+  // ?lanterns: 重看放河燈 chosen in another level's book (H01 §18.64).
+  const lanterns = url.searchParams.has('lanterns');
+  if (url.searchParams.has('fresh') || entering || retry || fromDoor !== null || lanterns) {
+    url.searchParams.delete('lanterns');
     url.searchParams.delete('fresh');
     url.searchParams.delete('enter');
     url.searchParams.delete('retry');
@@ -313,6 +316,21 @@ async function start() {
   const riverChip = riverDoor && riverButton(document.querySelector('.view')!, 'river-replay');
   if (river) nextButton.before(riverButton(nextButton.parentElement!, ''));
   if (riverDoor || finishedBase.has('patchwork-plaza')) book.onReplayRiver = replayRiver;
+  book.lanterns = () => {
+    if (!seenFinale(game)) return undefined;
+    if (!level.ferry) {
+      const to = levelUrl(LEVELS['return-ferry'], location.search);
+      return () => location.assign(to + (to.includes('?') ? '&' : '?') + 'lanterns');
+    }
+    if (!game.state.won || !game.state.roaming) return undefined;
+    return () => {
+      act('book');
+      held.clear();
+      walkTarget = null;
+      replayFinale(game);
+    };
+  };
+  if (lanterns) replayFinale(game);
   const focusTag = document.getElementById('focus-tag') as HTMLButtonElement;
   // Clicking the tag does what F does; its 「1/3」 end does what Tab does (the only way on a phone).
   focusTag.addEventListener('click', (e) => {
