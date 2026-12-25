@@ -9,8 +9,77 @@ const smooth = (a:number,b:number,x:number) => {
 };
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Fetched ahead once level 4 is won, so the film is ready when the basket is followed.
-const loadRiver = () => loadModel('models/river_fold.glb');
+const fixed = new WeakSet<GLTF>();
+const loadRiver = () => loadModel('models/river_fold.glb').then(model=>{
+  if(model&&!fixed.has(model)){
+    fixed.add(model);
+    clearWall(model.scene);
+  }
+  return model;
+});
 export const warmRiver = () => (reduced() ? undefined : loadRiver());
+
+/** From the middle of the round wall (its cloth ends at 1.48): the rail, and the lanterns that hung from it. */
+const RAIL = 1.95, RAIL_WAS = 1.395, RAIL_UP = 1.42;
+const LANTERN = 1.62, LANTERN_WAS = 1.26;
+const LANTERNS = [.1,.3,.5,.7,.9];
+/** The lining's eaves end here, where the round wall begins. */
+const EAVES = -.03;
+
+/**
+ * The model has the rail, its lanterns and the end of the eaves inside the round wall (the player marked
+ * it, H01 §18.59). Moved clear here, once; the file stays as it is. Only what is told by both its material
+ * and its place moves, so a mended model is left alone.
+ */
+export function clearWall(world: T.Object3D) {
+  const v=new T.Vector3();
+  let metal: T.Material|undefined;
+  world.getObjectByName('fixed')?.traverse(o=>{
+    if(!(o instanceof T.Mesh))return;
+    const m=o.material as T.MeshStandardMaterial, at=o.geometry.getAttribute('position');
+    const brass=m.metalness>.5, lit=m.emissive.r>.5, wood=m.color.r<.2&&m.color.g<.05&&m.color.b<.05;
+    if(!brass&&!lit&&!wood&&!m.map)return;
+    let moved=false;
+    for(let i=0;i<at.count;i++){
+      v.fromBufferAttribute(at,i);
+      const r=Math.hypot(v.x,v.z), u=Math.atan2(v.x,v.z)/Math.PI;
+      if(wood&&v.x>EAVES&&v.y>2.37&&v.y<2.6&&v.z<-.95&&v.z>-2.22){
+        v.x+=EAVES-1.1;
+      }else if(!brass&&!lit&&v.x>-.1&&v.y>2.26&&v.y<2.52&&v.z<-2.1&&v.z>-2.27){
+        // The two tassels of the end that is gone: tucked into the eaves.
+        v.set(-.2,2.48,-2);
+      }else if((brass||lit||wood)&&v.x>-.03&&r<1.5){
+        const up=v.y-3.2*(1-u);
+        if(brass&&r>1.3&&Math.abs(up-RAIL_UP)<.14){
+          const k=(r+RAIL-RAIL_WAS)/r;
+          v.x*=k;v.z*=k;
+        }else{
+          const near=LANTERNS.find(l=>Math.abs(l-u)<.06&&Math.abs(v.y-3.2*(1-l)-1.1)<.35);
+          if(near===undefined||r>1.4)continue;
+          v.x+=(LANTERN-LANTERN_WAS)*Math.sin(Math.PI*near);
+          v.z+=(LANTERN-LANTERN_WAS)*Math.cos(Math.PI*near);
+          if(brass)metal=m;
+        }
+      }else continue;
+      at.setXYZ(i,v.x,v.y,v.z);
+      moved=true;
+    }
+    if(!moved)return;
+    at.needsUpdate=true;
+    o.geometry.computeBoundingSphere();
+    o.geometry.computeBoundingBox();
+  });
+  if(!metal)return;
+  // A bar from the wall over each lantern to the rail, which used to hang in the air.
+  const bar=new T.BoxGeometry(.035,.035,RAIL+.1-1.45);
+  for(const l of [...LANTERNS,.99]){
+    const b=new T.Mesh(bar,metal);
+    const a=Math.PI*l;
+    b.position.set(Math.sin(a)*(RAIL+.1+1.45)/2,3.2*(1-l)+RAIL_UP+.045,Math.cos(a)*(RAIL+.1+1.45)/2);
+    b.rotation.y=a;
+    world.add(b);
+  }
+}
 
 /** Length of the full film, and when the cloth starts to cover it (H01 §18.35). */
 export const FILM = 6.6;
@@ -143,11 +212,11 @@ export function riverScene(model: GLTF, hero: GLTF, canvas: HTMLCanvasElement) {
     if(idle){idle.time=t%idle.getClip().duration;idle.setEffectiveWeight(1-moving)}
     mixer.update(0);
 
-    // The basket rides the rail, hops off over the rope at the last step and slides along the dock.
+    // The basket rides the rail to its end, drops onto the dock and slides along it.
     const v=basketAt(t);
-    const hop=T.MathUtils.clamp((v-.88)/.17,0,1);
-    parcel.position.copy(track(v,1.398+.95*smooth(0,1,hop)));
-    parcel.position.y+=.74-.72*hop*hop+.9*hop*(1-hop);
+    const hop=T.MathUtils.clamp((v-1.01)/.15,0,1);
+    parcel.position.copy(track(v,RAIL+.4*smooth(0,1,hop)));
+    parcel.position.y+=.74-.72*hop*hop;
     parcel.rotation.y=Math.min(v,1)*Math.PI;
     parcel.rotation.z=.052*Math.sin(t*6)*(1-hop);
     glow.position.copy(parcel.position); glow.position.y+=.75;
