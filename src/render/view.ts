@@ -2,11 +2,11 @@ import { startJob } from './work17';
 import { makeQuiltFold } from './quiltFold';
 import { attachFinale } from './finale';
 import * as THREE from 'three';
-import { heightAtX, lerp, pointAt } from '../game/cloth';
+import { heightAtX, lerp } from '../game/cloth';
 import type { Game } from '../game/game';
-import { WAIST, lineLength, linePoints, lineSnag, toggleReady } from '../game/reel';
+import { toggleReady } from '../game/reel';
 import type { LevelData } from '../level/types';
-import { type LoadedAssets, fitToHeight, propsCritter, setShadows } from './assets';
+import { type LoadedAssets, propsCritter, setShadows } from './assets';
 import { FestivalView } from './festival';
 import { RiverView } from './river';
 import { CritterView } from './critter';
@@ -14,6 +14,8 @@ import { smooth } from './ease';
 import { PatcherView } from './patcher';
 import { PadMark } from './padMark';
 import { StrayView } from './stray';
+import { ThreadLines } from './threadLines';
+import { WorkerView } from './worker';
 import { CATCH, LastBasket, PAST_DOOR, along, caught, sorterRoute } from './basketTrail';
 import { LetterBasket, LetterChange } from './letters';
 import { LookView, type Look } from './look';
@@ -21,13 +23,9 @@ import { ResidentsView } from './residents';
 import { BackLayerView } from './backLayer';
 import { ClothMesh } from './clothMesh';
 import { ModelBinding, hidePlaceholders } from './modelBinding';
-import { type ActorHandles, type SceneryHandles, buildActor, buildScenery } from './placeholders';
+import { type SceneryHandles, buildScenery } from './placeholders';
 
 const HALF_WIDTH = 6.7;
-/** Character clips that play once over the loops (H01 §15.11 H). */
-const ONE_SHOTS = ['pick_thread', 'wrap_post', 'rewind', 'pet', 'land', 'pull_tooth'];
-/** Body line drawing in to the waist after X (the rewind clip is 1 s; the line goes first). */
-const REWIND_SECONDS = 0.5;
 // Play camera centre. 2.3 (was 1.75): less empty cloth under the floors (lowest play height is the
 // river at 0 / level 8's half-window at −0.2), more room for roofs and the HUD on top.
 const LOOK_AT = new THREE.Vector3(0, 2.3, 0);
@@ -50,9 +48,6 @@ const ENTER = { SECONDS: 1.1, FROM: 1.3, VEIL: 0.5 };
  * no map or win card; arriving through a door eases the camera in from that side.
  */
 const DOOR = { WALK: 0.45, VEIL: [0.1, 0.42] as const, DONE: 0.48, SLID: 0.62, ZOOM: 1.3 };
-/** Jump / landing: squash-and-stretch length and the dust puffs at the feet. */
-const SQUASH_SECONDS = 0.2;
-const PUFFS = 8;
 /**
  * Level 8 ending timeline (seconds from the win): under the quilt until RISE, the camera rises into
  * the bridge, a cloth veil covers the view VEIL_IN…VEIL_OUT and the front shows from FRONT_AT.
@@ -73,32 +68,7 @@ export class GameView {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60);
   private readonly scenery: SceneryHandles;
-  private readonly actor: ActorHandles;
   private readonly cloth: ClothMesh;
-  private readonly thread: THREE.Line;
-  /** 身線: red line handle → waist (sags with slack), and the white ring near the end of its length. */
-  private readonly bodyLine: THREE.Line;
-  private readonly bodyPos = new Float32Array(16 * 3);
-  /** Last hooked frame's line, wound in toward the waist after X (rewindT counts down). */
-  private readonly rewindFrom = new Float32Array(16 * 3);
-  private rewindT = 0;
-  /**
-   * 拉一齒 (E): a short pulse per tooth pulled in, so the pull reads as force down the line (H01 §16
-   * item 12): tugE 0→1→0 over the tooth; the line goes taut and hums, the actor braces back a step,
-   * the spool winds in a little, the handle jerks toward the actor and a "喀" ring pops at it.
-   */
-  private tugT = 0;
-  private tugDur = 0.3;
-  private tugE = 0;
-  private tugMag = 0;
-  private tugBack = 0;
-  private readonly tugSpark = new THREE.Mesh(
-    new THREE.RingGeometry(0.05, 0.085, 24),
-    new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true, depthWrite: false }),
-  );
-  private tugHandle?: { node: THREE.Object3D; base: THREE.Vector3 };
-  /** 'reel': a tooth of the body line; 'cloth': E tightening the stitched cloth (bridge or ramp). */
-  private tugKind: 'reel' | 'cloth' = 'reel';
   /** Exit walk-out: direction (−1/1, 0 = stays) and the actor's extra X this frame. */
   private exitDir = 0;
   private exitWalk = 0;
@@ -111,6 +81,8 @@ export class GameView {
   /** Level 6: the basket was sent down in this visit; on a revisit it has moved on to 07. */
   private sendSeen = false;
   private sendT = 0;
+  private readonly worker: WorkerView;
+  private readonly lines: ThreadLines;
   private readonly critter: CritterView;
   private readonly patcher: PatcherView;
   private readonly lastBasket: LastBasket;
@@ -133,55 +105,14 @@ export class GameView {
   private doorDone?: () => void;
   /** The page's own cloth slides over the view (ui/seam.ts): no veil here, leaving or arriving. */
   private slid = false;
-  /** Jump / landing feedback: last frame's footing and fall speed, the squash pulse, the dust. */
-  private wasGrounded = true;
-  private fallVy = 0;
-  private squash = { t: 1, kind: 'land' as 'land' | 'jump', k: 0 };
-  private actorScale?: THREE.Vector3;
-  private readonly puffs: { mesh: THREE.Mesh; vx: number; vy: number; life: number }[] = [];
-  private tugTension = -1;
-  /**
-   * Cloth tightening: the stitching thread, shown only while E pulls it — from the actor's hand to
-   * the cloth root, along the cloth's edge to the eyelet — so the bridge rises on a visible thread.
-   */
-  private readonly tensionPos = new THREE.BufferAttribute(new Float32Array(24 * 3), 3);
-  private readonly tensionLine = new THREE.Line(
-    new THREE.BufferGeometry().setAttribute('position', this.tensionPos),
-    new THREE.LineBasicMaterial({ color: '#c0392b', transparent: true, depthWrite: false }),
-  );
-  private readonly bodyRing: THREE.Mesh;
-  /** Level 6: red dot where the line scrapes a block (缸沿). */
-  private readonly snagMark: THREE.Mesh;
-  private readonly threadPos = new Float32Array(6);
   private readonly raycaster = new THREE.Raycaster();
   private readonly hitUpper: THREE.Mesh;
   private readonly hitLower: THREE.Mesh;
-  private mixer: THREE.AnimationMixer | null = null;
-  /** Character GLB's line exit point (H01 §10); null on the placeholder actor. */
-  private threadSocket: THREE.Object3D | null = null;
-  private readonly socketPos = new THREE.Vector3();
   /** Levels 2–4: Codex's mechanism models following the placeholder parts. */
   private propsRoot?: THREE.Object3D;
   private readonly job17?: ReturnType<typeof startJob>;
-  /** Levels 5–6 props: handle_tug (0.45 s, reel_handle only) played once per tooth pulled (H01 §15.11 I). */
-  private propsMixer?: THREE.AnimationMixer;
-  private handleTug?: THREE.AnimationAction;
-  private tugTeeth = 0;
   private lowRim?: THREE.MeshStandardMaterial;
   private binding: ModelBinding | null = null;
-  private actions: Record<string, THREE.AnimationAction> = {};
-  /** Looping clips playing now (one, or walk_legs + feed_upper while feeding on the move). */
-  private pose: string[] = [];
-  /** One-shot clip playing over the loops (pick_thread, wrap_post, rewind, pet), or ''. */
-  private oneShot = '';
-  /** Character GLB's thread_amount track (H01 §15.11 H): scrubbed by line length, never switched. */
-  private threadAmount: THREE.AnimationAction | null = null;
-  private amount = 0;
-  /** Character GLB's grip on the left glove: the line runs through it while hooked. */
-  private threadGrip: THREE.Object3D | null = null;
-  private readonly gripPos = new THREE.Vector3();
-  /** Previous frame's state, for one-shot edges and feeding (line paying out). */
-  private was = { hooked: false, wrapped: false, found: false, len: 0, feed: 0 };
   private yaw = 0;
   oblique = false;
   /** Art-check mode: camera follows the actor at high zoom (URL ?closeup). */
@@ -274,13 +205,7 @@ export class GameView {
       this.propsRoot = props;
       this.finale = attachFinale(props, level.id);
       const patcher = props.getObjectByName('patcher');
-      const tug = assets.props.animations.find((c) => c.name === 'handle_tug');
-      if (tug && props.getObjectByName('reel_handle')) {
-        // Its own mixer on the props root, so it never touches reel_wheel / reel_pawl (bound below).
-        this.propsMixer = new THREE.AnimationMixer(props);
-        this.handleTug = this.propsMixer.clipAction(tug);
-        this.handleTug.setLoop(THREE.LoopOnce, 1);
-      }
+
       const rim = props.getObjectByName('eyelet_lower')?.children[0];
       if (rim instanceof THREE.Mesh && rim.material instanceof THREE.MeshStandardMaterial) {
         this.lowRim = rim.material.clone();
@@ -338,18 +263,7 @@ export class GameView {
       this.scene.add(assets.scene.scene);
     }
 
-    this.actor = buildActor();
-    if (assets.character) {
-      const model = assets.character.scene;
-      fitToHeight(model, this.actor.height);
-      this.actor.body.clear();
-      this.actor.footL.visible = this.actor.footR.visible = false;
-      this.actor.body.add(model);
-      this.threadSocket = model.getObjectByName('thread_socket') ?? null;
-      this.threadGrip = model.getObjectByName('thread_grip') ?? null;
-      if (assets.character.animations.length) this.setupCharacterClips(model, assets.character.animations);
-    }
-    this.scene.add(this.actor.root);
+    this.worker = new WorkerView(this.scene, assets);
 
     this.cloth = new ClothMesh(level.cloth.width, level.cloth.thickness, level.id === 'old-sheet-valley' || level.id === 'patch-shop');
     // It bends every frame: threads fixed in the world would slide across it.
@@ -357,44 +271,11 @@ export class GameView {
     if (assets.clothTexture) this.cloth.setTexture(assets.clothTexture);
     if (!level.noBridge) this.scene.add(this.cloth.mesh, this.cloth.seam);
 
-    const bg = new THREE.BufferGeometry();
-    bg.setAttribute('position', new THREE.BufferAttribute(this.bodyPos, 3));
-    this.bodyLine = new THREE.Line(bg, new THREE.LineBasicMaterial({ color: '#e0443a' }));
-    this.bodyLine.frustumCulled = false;
-    this.bodyLine.visible = false;
-    this.bodyRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.06, 0.018, 8, 18),
-      new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0.4 }),
-    );
-    this.bodyRing.visible = false;
-    this.snagMark = new THREE.Mesh(
-      new THREE.SphereGeometry(0.07, 12, 8),
-      new THREE.MeshStandardMaterial({ color: '#ff3b30', emissive: '#ff3b30', emissiveIntensity: 0.8 }),
-    );
-    this.snagMark.visible = false;
-    this.scene.add(this.bodyLine, this.bodyRing, this.snagMark);
-    this.tugSpark.visible = false;
-    this.scene.add(this.tugSpark);
-    this.tensionLine.visible = false;
-    this.tensionLine.frustumCulled = false;
-    this.scene.add(this.tensionLine);
-    for (let i = 0; i < PUFFS; i++) {
-      const mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.045, 10, 8),
-        new THREE.MeshBasicMaterial({ color: '#efe1c2', transparent: true, depthWrite: false }),
-      );
-      mesh.visible = false;
-      this.scene.add(mesh);
-      this.puffs.push({ mesh, vx: 0, vy: 0, life: 0 });
-    }
+    this.lines = new ThreadLines(this.scene, level, this.scenery, this.worker, this.propsRoot, assets.props?.animations);
     this.critter = new CritterView(this.scene, level, this.scenery, assets, this.propsRoot);
     this.patcher = new PatcherView(level, this.scenery, this.propsRoot, assets.props?.animations);
 
-    const tg = new THREE.BufferGeometry();
-    tg.setAttribute('position', new THREE.BufferAttribute(this.threadPos, 3));
-    this.thread = new THREE.Line(tg, new THREE.LineBasicMaterial({ color: '#f6e3b8' }));
-    this.thread.frustumCulled = false;
-    this.scene.add(this.thread);
+
     if (level.backLayer) {
       this.back = new BackLayerView(level, room => {
         // Back-layer finds take the model's curio_<id> node when it has one (02 workroom, 04 lane).
@@ -580,13 +461,7 @@ export class GameView {
 
     this.cloth.update(game.shape, game.passable);
 
-    // Thread cast from the actor to the cloth end while re-stitching.
-    const casting = s.anchor !== 'hang' && s.transition < 1;
-    this.thread.visible = casting;
-    if (casting) {
-      this.threadPos.set([p.x, p.y + 0.4, 0.1, s.end.x, s.end.y, 0.05]);
-      this.thread.geometry.attributes.position.needsUpdate = true;
-    }
+    this.lines.cast(game);
 
     // Cover, latch, door, workshop props.
     const sc = this.scenery;
@@ -615,7 +490,7 @@ export class GameView {
     this.residents.update(game, dt);
     this.letterBasket.update(game, dt);
     this.letterChange.update(game, dt);
-    this.updateHandleTug(game, dt);
+    this.lines.updateHandleTug(game, dt);
 
     const R = L.rack;
     if (R && sc.rack && sc.pulley && sc.rackRope) {
@@ -649,37 +524,19 @@ export class GameView {
     if (this.lowRim) this.lowRim.emissiveIntensity = game.lowerOpen ? 0.65 + 0.25 * Math.sin(s.time * 4) : 0;
 
     // Actor.
-    const a = this.actor;
-    this.updateTug(game, dt);
+    const a = this.worker;
+    this.lines.updateTug(game, dt);
     this.updatePassage(game, dt);
     const passing = this.exitWalk !== 0 || this.enterX !== 0;
     // On a two-way ladder they face it, back to the camera, like stepping into the depth.
     const stepping = s.layerMove ?? (s.climb?.straight ? { to: 1 } : null);
     const moving = passing || stepping ? 1 : Math.min(1, Math.abs(p.vx) / 2) * (p.grounded ? 1 : 0.2);
-    a.root.position.set(p.x + this.tugBack + this.exitWalk + this.enterX, p.y, this.back ? this.back.z(game) : 0);
+    a.root.position.set(p.x + this.lines.back + this.exitWalk + this.enterX, p.y, this.back ? this.back.z(game) : 0);
     const facing = this.exitWalk ? this.exitDir : this.enterX ? this.enterDir : p.facing;
     // Stepping in: turn to walk into the depth (back to the camera); stepping out: face the camera.
     const yaw = stepping ? (stepping.to === 1 ? Math.PI * Math.sign(facing || 1) : 0) : facing * 0.6;
     a.root.rotation.y = lerp(a.root.rotation.y, yaw, k(10));
-    this.updateLanding(game, dt);
-    a.body.position.y = Math.abs(Math.sin(p.walk)) * 0.03 * moving;
-    // Lean back while pulling the thread taut, feet planted.
-    a.body.rotation.x = this.actions.pull ? 0 : -p.lean * 0.3;
-    const swing = Math.sin(p.walk) * moving;
-    for (const [foot, dir] of [[a.footL, 1], [a.footR, -1]] as const) {
-      const base = foot.userData.base as THREE.Vector3;
-      const st = swing * dir;
-      foot.position.set(base.x, base.y + Math.max(0, st) * 0.05, base.z + st * 0.08);
-    }
-    a.armL.rotation.x = -swing * 0.5;
-    a.armR.rotation.x = swing * 0.5 + p.lean * 0.8;
-    if (this.mixer) {
-      this.animateCharacter(game, moving, dt);
-      // Pet: face the critter while the one-shot plays.
-      const cm = this.scenery.critter;
-      if (this.oneShot === 'pet' && cm) a.root.rotation.y = lerp(a.root.rotation.y, (cm.position.x >= p.x ? 1 : -1) * 0.6, k(10));
-      this.mixer.update(dt);
-    }
+    this.worker.update(game, dt, moving, this.scenery.critter?.position.x, this.lines.pull);
     this.animateFlipEnding(game);
     this.padMark?.update(game);
     this.stray.update(game, this.back ? this.back.depth(game) : 0);
@@ -735,11 +592,9 @@ export class GameView {
         });
       }
     }
-    // After the actor pose is final, so the body line leaves from this frame's socket.
     this.finale?.(game, this.endT);
     this.job17?.(game, dt);
-    this.drawBodyLine(game, dt);
-    this.drawTensionLine(game);
+    this.lines.draw(game, dt);
 
     if (this.focusRing.visible) {
       const pulse = 0.5 + 0.5 * Math.sin(s.uiTime * 3.2);
@@ -748,280 +603,13 @@ export class GameView {
     }
     // Fade what stands in front of the back room while the actor is in there.
     // An alley's own people stand behind the walk, so they stay anyway; the front ones fade with the front.
-    const keep = [this.actor.root, this.focusRing, ...(BL?.kind === 'alley' || BL?.kind === 'hall' ? [] : [this.residents.root])];
+    const keep = [this.worker.root, this.focusRing, ...(BL?.kind === 'alley' || BL?.kind === 'hall' ? [] : [this.residents.root])];
     this.back?.fade(this.scene, keep, depth);
     if (this.look) {
       const lamp = L.toggles?.find((t) => t.visual === 'lamp');
       this.look.update(this.scene, { lampOn: !lamp || !!s.toggles[lamp.id], time: s.uiTime, inside: depth, front: !!this.scenery.flipEnding?.front.visible });
     }
     this.renderer.render(this.scene, this.camera);
-  }
-
-  /**
-   * Character clips (H01 §15.11 H, batch 3). Loops: idle, walk, pull, feed. One-shots (LoopOnce,
-   * reset only on the event's edge, fade back when done or interrupted): pick_thread, wrap_post
-   * (reversed to unwrap), rewind, pet. thread_amount is its own paused track, scrubbed each frame.
-   * Feeding on the move splits the clips: legs from walk (shoes), upper body from feed (arms, head).
-   */
-  private setupCharacterClips(model: THREE.Object3D, clips: THREE.AnimationClip[]): void {
-    const mixer = (this.mixer = new THREE.AnimationMixer(model));
-    const byName = new Map(clips.map((c) => [c.name.toLowerCase(), c]));
-    const node = (t: THREE.KeyframeTrack) => t.name.split('.')[0];
-    const part = (name: string, from: string, keep: (n: string) => boolean) => {
-      const c = byName.get(from);
-      const tracks = c?.tracks.filter((t) => keep(node(t)));
-      if (c && tracks?.length) byName.set(name, new THREE.AnimationClip(name, c.duration, tracks));
-    };
-    part('walk_legs', 'walk', (n) => n.startsWith('Shoe'));
-    part('feed_upper', 'feed', (n) => n === 'ArmL' || n === 'ArmR' || n === 'Head');
-    for (const [name, clip] of byName) {
-      const action = mixer.clipAction(clip);
-      if (name === 'pull' && byName.has('pull_tooth')) {
-        action.setLoop(THREE.LoopOnce, 1);
-        action.clampWhenFinished = true;
-      }
-      if (name === 'thread_amount') {
-        action.setLoop(THREE.LoopOnce, 1);
-        action.clampWhenFinished = true;
-        action.play();
-        action.paused = true;
-        this.threadAmount = action;
-      } else {
-        if (ONE_SHOTS.includes(name)) {
-          action.setLoop(THREE.LoopOnce, 1);
-          action.clampWhenFinished = true;
-        }
-        this.actions[name] = action;
-      }
-    }
-    mixer.addEventListener('finished', (e) => {
-      if (this.oneShot && e.action === this.actions[this.oneShot]) {
-        e.action.fadeOut(0.2);
-        this.oneShot = '';
-      }
-    });
-  }
-
-  private playOneShot(name: string, reverse = false): void {
-    const action = this.actions[name];
-    if (!action) return;
-    if (this.oneShot && this.oneShot !== name) this.actions[this.oneShot]?.fadeOut(0.15);
-    action.reset();
-    action.timeScale = reverse ? -1 : 1;
-    if (reverse) action.time = action.getClip().duration;
-    if (name === 'pull_tooth') action.timeScale = action.getClip().duration / this.tugDur;
-    action.setEffectiveWeight(1).fadeIn(name === 'land' || name === 'pull_tooth' ? 0.04 : 0.15).play();
-    this.oneShot = name;
-  }
-
-  /** Picks the loops and starts one-shots on state edges; scrubs thread_amount. Before mixer.update. */
-  private animateCharacter(game: Game, moving: number, dt: number): void {
-    const s = game.state;
-    const p = s.player;
-    const r = s.reel;
-    const R = game.reelDef;
-    const was = this.was;
-    const len = R && r.hooked ? lineLength(game) : 0;
-
-    // One-shots, on the frame the state changes (never replayed every frame).
-    if (r.hooked && !was.hooked) this.playOneShot('pick_thread');
-    else if (!r.hooked && was.hooked) this.playOneShot('rewind');
-    else if (r.wrapped !== was.wrapped) this.playOneShot('wrap_post', !r.wrapped);
-    if (s.critter.found && !was.found) this.playOneShot('pet');
-
-    // Feeding: the line is paying out (held a moment so it doesn't flicker between frames).
-    if (r.hooked && was.hooked && len > was.len + 1e-4) was.feed = 0.25;
-    else was.feed = Math.max(0, was.feed - dt);
-    const feeding = r.hooked && was.feed > 0 && !!this.actions.feed;
-
-    let want: string[];
-    // A one-shot has the upper body to itself; only the legs keep walking under it.
-    if (this.oneShot) want = moving > 0.2 ? ['walk_legs'] : [];
-    else if (p.lean > 0.1 && this.actions.pull) want = ['pull'];
-    else if (feeding && moving > 0.2 && this.actions.walk_legs && this.actions.feed_upper) want = ['walk_legs', 'feed_upper'];
-    else if (feeding) want = ['feed'];
-    else if (moving > 0.2 && this.actions.walk) want = ['walk'];
-    else want = ['idle'];
-    want = want.filter((n) => this.actions[n]);
-    if (want.join() !== this.pose.join()) {
-      for (const n of this.pose) if (!want.includes(n)) this.actions[n].fadeOut(0.2);
-      for (const n of want) if (!this.pose.includes(n)) {
-        const action = this.actions[n].reset().fadeIn(0.2).play();
-        if (n === 'pull' && this.actions.pull_tooth) action.time = action.getClip().duration;
-      }
-      this.pose = want;
-    }
-
-    // thread_amount: the hooked line's share of maxLength; eases back to 0 once unhooked.
-    if (this.threadAmount) {
-      // A tooth pulled in winds a little line back onto the spool (spool_wrap turns back, thickens).
-      const target = R && r.hooked ? Math.min(1, Math.max(0, len / R.maxLength - 0.12 * this.tugE)) : 0;
-      this.amount = r.hooked ? target : lerp(this.amount, 0, 1 - Math.exp(-8 * dt));
-      this.threadAmount.time = this.amount * this.threadAmount.getClip().duration;
-    }
-
-    was.hooked = r.hooked;
-    was.wrapped = r.wrapped;
-    was.found = s.critter.found;
-    was.len = len;
-  }
-
-  /**
-   * 身線: red line from the handle to the character's thread_socket (falls back to the waist
-   * offset on the placeholder actor). Visual only — the game measures length from WAIST.
-   */
-  private drawBodyLine(game: Game, dt: number): void {
-    const R = game.reelDef;
-    if (!R) return;
-    const s = game.state;
-    const p = s.player;
-    const hooked = s.reel.hooked;
-    this.bodyRing.visible = false;
-    this.snagMark.visible = false;
-    let w = { x: p.x, y: p.y + WAIST, z: 0.12 };
-    if (this.threadSocket) {
-      this.threadSocket.updateWorldMatrix(true, false);
-      const v = this.threadSocket.getWorldPosition(this.socketPos);
-      w = { x: v.x, y: v.y, z: v.z };
-    }
-    if (!hooked) {
-      // Wound back (X, a finished stage, the ladder): the last line draws in to the waist.
-      const was = this.bodyLine.visible && this.rewindT <= 0;
-      if (was && dt > 0) {
-        this.rewindFrom.set(this.bodyPos);
-        // Not after R (the actor jumped back to the spawn): the line would sweep across the scene.
-        const f = this.rewindFrom;
-        const far = Math.hypot(f[45] - w.x, f[46] - w.y) > 1;
-        this.rewindT = far ? 0 : REWIND_SECONDS;
-      }
-      if (this.rewindT <= 0) {
-        this.bodyLine.visible = false;
-        this.rewindT = 0;
-        return;
-      }
-      this.rewindT = Math.max(0, this.rewindT - dt);
-      const u = 1 - this.rewindT / REWIND_SECONDS;
-      const e = u * u * (3 - 2 * u);
-      for (let i = 0; i < 16; i++) {
-        const f = this.rewindFrom;
-        this.bodyPos.set(
-          [f[i * 3] + (w.x - f[i * 3]) * e, f[i * 3 + 1] + (w.y - f[i * 3 + 1]) * e, f[i * 3 + 2] + (w.z - f[i * 3 + 2]) * e],
-          i * 3,
-        );
-      }
-      this.bodyLine.geometry.attributes.position.needsUpdate = true;
-      this.bodyLine.visible = this.rewindT > 0;
-      return;
-    }
-    this.rewindT = 0;
-    this.bodyLine.visible = true;
-    // Character GLB: the line runs handle → (post) → glove grip → waist socket (H01 §15.11 H).
-    // Visual only; the game still measures from WAIST.
-    let grip: { x: number; y: number; z: number } | null = null;
-    if (this.threadGrip) {
-      this.threadGrip.updateWorldMatrix(true, false);
-      const v = this.threadGrip.getWorldPosition(this.gripPos);
-      grip = { x: v.x, y: v.y, z: v.z };
-    }
-    const end = grip ?? w;
-    const len = lineLength(game);
-    const slack = Math.max(0, R.maxLength - len);
-    // Pulling a tooth: the line snaps taut (no sag) and hums, then eases back.
-    const sag = Math.min(0.5, slack * 0.25) * (1 - this.tugE);
-    const hum = 0.014 * this.tugE;
-    // Fixed points (handle, guide post) taut; only the last span, to the hand (or waist), sags.
-    const fixed = linePoints(game).slice(0, -1);
-    const a = fixed[fixed.length - 1];
-    const n = 16 - fixed.length + 1 - (grip ? 1 : 0);
-    fixed.forEach((q, i) => this.bodyPos.set([q.x, q.y, 0.12], i * 3));
-    for (let i = 1; i < n; i++) {
-      const u = i / (n - 1);
-      this.bodyPos.set(
-        [
-          a.x + (end.x - a.x) * u,
-          a.y + (end.y - a.y) * u - 4 * sag * u * (1 - u) + hum * Math.sin(s.time * 70 + u * 9) * Math.sin(Math.PI * u),
-          0.12 + (end.z - 0.12) * u,
-        ],
-        (fixed.length - 1 + i) * 3,
-      );
-    }
-    if (grip) this.bodyPos.set([w.x, w.y, w.z], 15 * 3);
-    this.bodyLine.geometry.attributes.position.needsUpdate = true;
-    const snag = lineSnag(game);
-    if (snag) {
-      this.snagMark.visible = true;
-      this.snagMark.position.set(snag.x, snag.y, 0.14);
-      this.snagMark.scale.setScalar(1 + 0.25 * Math.sin(s.time * 8));
-    }
-    // H01 §10: in the last stretch before the limit, a white ring shows near the waist.
-    if (slack < 0.6) {
-      this.bodyRing.visible = true;
-      this.bodyRing.position.set(w.x + (a.x - w.x) * 0.08, w.y + (a.y - w.y) * 0.08, w.z + (0.12 - w.z) * 0.08);
-    }
-  }
-
-  /** 拉一齒: starts a pulse when the hooked line pulls one more tooth in (not Q, not a stage reset). */
-  private updateTug(game: Game, dt: number): void {
-    const R = game.reelDef;
-    const s = game.state;
-    const r = s.reel;
-    const mag = Math.abs(r.teeth);
-    if (R && r.hooked && mag > this.tugMag && dt > 0) {
-      this.tugKind = 'reel';
-      this.tugDur = Math.max(0.25, R.toothSeconds);
-      this.tugT = this.tugDur;
-      this.playOneShot('pull_tooth');
-    }
-    // E on a stitched cloth (no body line): the same pulse, pulling the stitching thread.
-    const tension = !r.hooked && s.anchor !== 'hang' ? s.tension : -1;
-    if (tension >= 0 && this.tugTension >= 0 && tension > this.tugTension + 1e-6 && dt > 0) {
-      this.tugKind = 'cloth';
-      this.tugDur = 0.35;
-      this.tugT = this.tugDur;
-      this.playOneShot('pull_tooth');
-    }
-    this.tugTension = tension;
-    this.tugMag = r.hooked ? mag : 0;
-    const live = this.tugKind === 'cloth' ? tension >= 0 : r.hooked;
-    this.tugT = live ? Math.max(0, this.tugT - dt) : 0;
-    const u = this.tugT > 0 ? 1 - this.tugT / this.tugDur : 1;
-    this.tugE = this.tugT > 0 ? Math.sin(Math.PI * u) : 0;
-    // Brace back a step, away from the line's last fixed point (handle or guide post).
-    const cloth = this.tugKind === 'cloth';
-    const pts = !cloth && R && r.hooked ? linePoints(game) : [];
-    const from = cloth ? this.level.cloth.root : pts.length >= 2 ? pts[pts.length - 2] : null;
-    const away = from ? (s.player.x >= from.x ? 1 : -1) : 0;
-    this.tugBack = away * 0.1 * this.tugE;
-    // "喀" at the handle: a ring that pops and fades over the first part of the tooth.
-    const sp = this.tugSpark;
-    // At the handle, or for the cloth at the eyelet the thread runs through.
-    const at = cloth ? s.end : R?.handleAt;
-    sp.visible = !!at && this.tugT > 0 && u < 0.7;
-    if (at && sp.visible) {
-      const k = u / 0.7;
-      sp.position.set(at.x, at.y, 0.2);
-      sp.scale.setScalar(1 + 1.6 * k);
-      (sp.material as THREE.MeshBasicMaterial).opacity = 1 - k;
-    }
-    // The handle jerks toward the actor: the placeholder, or the model's own handle node where nothing
-    // else drives its position (levels 2–4 have their handle_tug clip instead).
-    if (cloth) return;
-    const stageNode = this.level.reelStages ? `reel_handle_${s.stage}` : this.handleTug ? '' : 'reel_handle';
-    const node =
-      (stageNode && this.propsRoot?.getObjectByName(stageNode)) ||
-      (this.level.reelStages ? this.scenery.reelStages[s.stage]?.handle : this.scenery.reelHandle);
-    if (this.tugHandle && this.tugHandle.node !== node) {
-      this.tugHandle.node.position.copy(this.tugHandle.base);
-      this.tugHandle = undefined;
-    }
-    if (!node) return;
-    if (!this.tugHandle) this.tugHandle = { node, base: node.position.clone() };
-    node.position.copy(this.tugHandle.base);
-    if (this.tugE > 0 && from && node.parent) {
-      const w = node.getWorldPosition(new THREE.Vector3());
-      w.x += away * 0.05 * this.tugE;
-      node.position.copy(node.parent.worldToLocal(w));
-    }
   }
 
   /**
@@ -1106,84 +694,6 @@ export class GameView {
       this.ending.veil = smooth(EXIT.VEIL_IN[0], EXIT.VEIL_IN[1], t) * (1 - smooth(EXIT.VEIL_OUT[0], EXIT.VEIL_OUT[1], t));
     } else if (this.enterT >= 0 && !this.slid) this.ending.veil = 1 - smooth(0, ENTER.VEIL, this.enterT);
     if (this.doorT >= 0 && !this.slid) this.ending.veil = smooth(DOOR.VEIL[0], DOOR.VEIL[1], this.doorT);
-  }
-
-  /** Jump: a quick stretch; landing after a real fall: a squash and a puff of cloth dust at the feet. */
-  private updateLanding(game: Game, dt: number): void {
-    const s = game.state;
-    const p = s.player;
-    const root = this.actor.root;
-    this.actorScale ??= root.scale.clone();
-    const climbing = !!s.climb;
-    if (!climbing && this.wasGrounded && !p.grounded && p.vy > 0.5) {
-      this.squash = { t: 0, kind: 'jump', k: 1 };
-      this.puff(p.x, p.y, 2, 0.5);
-    }
-    if (!climbing && !this.wasGrounded && p.grounded && this.fallVy < -2.5) {
-      const k = Math.min(1, Math.max(0.35, (-this.fallVy - 2.5) / 4));
-      this.squash = { t: 0, kind: 'land', k };
-      if (!this.oneShot) this.playOneShot('land');
-      this.puff(p.x, p.y, 2 + Math.round(2 * k), 0.6 + 0.5 * k);
-    }
-    this.wasGrounded = p.grounded;
-    this.fallVy = p.grounded ? 0 : p.vy;
-    const q = this.squash;
-    q.t = Math.min(1, q.t + dt / SQUASH_SECONDS);
-    const e = q.t < 1 ? Math.sin(Math.PI * q.t) * q.k : 0;
-    const [sx, sy] = q.kind === 'land' ? [1 + 0.1 * e, 1 - 0.16 * e] : [1 - 0.06 * e, 1 + 0.1 * e];
-    root.scale.set(this.actorScale.x * sx, this.actorScale.y * sy, this.actorScale.z * sx);
-    for (const f of this.puffs) {
-      if (f.life <= 0) continue;
-      f.life = Math.max(0, f.life - dt / 0.4);
-      f.mesh.position.x += f.vx * dt;
-      f.mesh.position.y += f.vy * dt;
-      f.vx *= 1 - Math.min(1, dt * 4);
-      f.mesh.scale.setScalar(1 + 1.6 * (1 - f.life));
-      (f.mesh.material as THREE.MeshBasicMaterial).opacity = 0.7 * f.life;
-      f.mesh.visible = f.life > 0;
-    }
-  }
-
-  /** `n` dust puffs from the feet, spreading both ways at `speed`. */
-  private puff(x: number, y: number, n: number, speed: number): void {
-    let made = 0;
-    for (const f of this.puffs) {
-      if (made >= n) break;
-      if (f.life > 0) continue;
-      const side = made % 2 ? 1 : -1;
-      f.mesh.position.set(x + side * 0.06, y + 0.03, 0.18);
-      f.vx = side * speed * (0.7 + 0.3 * Math.random());
-      f.vy = 0.15 + 0.1 * Math.random();
-      f.life = 1;
-      f.mesh.visible = true;
-      made++;
-    }
-  }
-
-  /** Cloth tightening (E): hand → cloth root → along the cloth → eyelet, fading in and out. */
-  private drawTensionLine(game: Game): void {
-    const line = this.tensionLine;
-    line.visible = this.tugKind === 'cloth' && this.tugT > 0;
-    if (!line.visible) return;
-    const s = game.state;
-    const p = s.player;
-    let hand = { x: p.x + this.tugBack, y: p.y + WAIST, z: 0.12 };
-    const node = this.threadGrip ?? this.threadSocket;
-    if (node) {
-      const v = node.getWorldPosition(this.gripPos);
-      hand = { x: v.x, y: v.y, z: v.z };
-    }
-    const shape = game.shape;
-    const z = this.level.cloth.width / 2 + 0.02; // the cloth's front edge, in front of its face
-    const n = this.tensionPos.count;
-    this.tensionPos.setXYZ(0, hand.x, hand.y, hand.z);
-    for (let i = 1; i < n; i++) {
-      const q = pointAt(shape, (i - 1) / (n - 2));
-      this.tensionPos.setXYZ(i, q.x, q.y + 0.03, z);
-    }
-    this.tensionPos.needsUpdate = true;
-    const u = 1 - this.tugT / this.tugDur;
-    (line.material as THREE.LineBasicMaterial).opacity = Math.min(1, u * 5, (1 - u) * 4);
   }
 
   /** Level 5: body line, check wheel and pawl, raft, rails, gate, basket, bell, drive rope. */
@@ -1390,7 +900,7 @@ export class GameView {
     }
     this.cloth.mesh.visible = this.cloth.seam.visible = under;
     if (front) {
-      const a = this.actor;
+      const a = this.worker;
       a.root.position.set(FE.actorAt.x, FE.actorAt.y, 0);
       a.root.rotation.y = 0.6;
       const c = smooth(FLIP.CHILD[0], FLIP.CHILD[1], t);
@@ -1429,15 +939,6 @@ export class GameView {
       this.endT = this.endingSeconds;
       this.endingSkipped = true;
     }
-  }
-
-  /** Levels 5–6 handle model: one tug each time a tooth is pulled or eased with the line hooked. */
-  private updateHandleTug(game: Game, dt: number): void {
-    if (!this.propsMixer || !this.handleTug) return;
-    const r = game.state.reel;
-    if (r.hooked && r.teeth !== this.tugTeeth) this.handleTug.reset().play();
-    this.tugTeeth = r.teeth;
-    this.propsMixer.update(dt);
   }
 
 
