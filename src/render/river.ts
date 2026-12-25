@@ -4,16 +4,8 @@ import { DRIFT_SECONDS, FINALE, FINALE_WORDS, SPOTS, finaleOn, onWater } from '.
 import { BLANK } from '../game/stray';
 import type { LevelData } from '../level/types';
 import { haloTexture } from './look';
+import { smooth } from './ease';
 
-/**
- * 放河燈 (H01 §18.63), greybox until Codex's `stray_boat` and `stray_windows`: paper boats let down on a
- * red line, drifting in between the river's cut-out waves to the far edge, where their lamps stay; and
- * the houses' windows that light up for them. Built the first time a boat is set down.
- */
-const smooth = (a: number, b: number, t: number) => {
-  const u = Math.min(1, Math.max(0, (t - a) / (b - a)));
-  return u * u * (3 - 2 * u);
-};
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Paper, its fold, and the place among the far lights. */

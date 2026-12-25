@@ -1,17 +1,9 @@
 import * as THREE from 'three';
 import type { Game } from '../game/game';
 import type { LevelData } from '../level/types';
+import { smooth } from './ease';
 import { loadModel } from './models';
 
-/**
- * The basket goes from hand to hand (H01 §18.60–18.61): 05's receiver, 06's dyer, 07's hanging postman
- * and, at the end of 08, the child. What is drawn here is only where it is on the way; the rules stay
- * in the game.
- */
-const smooth = (a: number, b: number, t: number) => {
-  const u = Math.min(1, Math.max(0, (t - a) / (b - a)));
-  return u * u * (3 - 2 * u);
-};
 const lerp = THREE.MathUtils.lerp;
 
 /** 07: out of the chute, into the postman's hands, then across to the tray (seconds since coming in). */

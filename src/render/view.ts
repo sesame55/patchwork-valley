@@ -4,12 +4,14 @@ import { attachFinale } from './finale';
 import * as THREE from 'three';
 import { heightAtX, lerp, pointAt } from '../game/cloth';
 import type { Game } from '../game/game';
-import { loadProgress, yarnPieces } from '../game/progress';
 import { WAIST, lineLength, linePoints, lineSnag, toggleReady } from '../game/reel';
 import type { LevelData } from '../level/types';
 import { type LoadedAssets, fitToHeight, propsCritter, setShadows } from './assets';
 import { FestivalView } from './festival';
 import { RiverView } from './river';
+import { CritterView } from './critter';
+import { smooth } from './ease';
+import { PatcherView } from './patcher';
 import { PadMark } from './padMark';
 import { StrayView } from './stray';
 import { CATCH, LastBasket, PAST_DOOR, along, caught, sorterRoute } from './basketTrail';
@@ -18,17 +20,12 @@ import { LookView, type Look } from './look';
 import { ResidentsView } from './residents';
 import { BackLayerView } from './backLayer';
 import { ClothMesh } from './clothMesh';
-import { HIDDEN_LAYER, ModelBinding, hidePlaceholders } from './modelBinding';
+import { ModelBinding, hidePlaceholders } from './modelBinding';
 import { type ActorHandles, type SceneryHandles, buildActor, buildScenery } from './placeholders';
 
 const HALF_WIDTH = 6.7;
 /** Character clips that play once over the loops (H01 §15.11 H). */
 const ONE_SHOTS = ['pick_thread', 'wrap_post', 'rewind', 'pet', 'land', 'pull_tooth'];
-/** 線團鼠: seconds of joy before it starts following, and its catch-up speed (actor walks ~2). */
-const FOLLOW_DELAY = 1.2;
-const FOLLOW_SPEED = 2.6;
-/** Yarn ball size for n pieces found (0 → 0.8 … 8 → 1.6 of the model's own size). */
-const yarnScale = (n: number) => 0.8 + 0.1 * n;
 /** Body line drawing in to the waist after X (the rewind clip is 1 s; the line goes first). */
 const REWIND_SECONDS = 0.5;
 // Play camera centre. 2.3 (was 1.75): less empty cloth under the floors (lowest play height is the
@@ -68,10 +65,6 @@ const FLIP = {
   CHILD: [5.9, 8.0] as const,
   CLIP: 8.3,
   YARN: [8.6, 9.8] as const,
-};
-const smooth = (a: number, b: number, t: number) => {
-  const u = Math.min(1, Math.max(0, (t - a) / (b - a)));
-  return u * u * (3 - 2 * u);
 };
 const ENDING_ZOOM = 1.45;
 
@@ -118,6 +111,8 @@ export class GameView {
   /** Level 6: the basket was sent down in this visit; on a revisit it has moved on to 07. */
   private sendSeen = false;
   private sendT = 0;
+  private readonly critter: CritterView;
+  private readonly patcher: PatcherView;
   private readonly lastBasket: LastBasket;
   private padMark?: PadMark;
   private readonly stray: StrayView;
@@ -168,35 +163,10 @@ export class GameView {
   /** Levels 2–4: Codex's mechanism models following the placeholder parts. */
   private propsRoot?: THREE.Object3D;
   private readonly job17?: ReturnType<typeof startJob>;
-  private patcherMixer?: THREE.AnimationMixer;
   /** Levels 5–6 props: handle_tug (0.45 s, reel_handle only) played once per tooth pulled (H01 §15.11 I). */
   private propsMixer?: THREE.AnimationMixer;
   private handleTug?: THREE.AnimationAction;
   private tugTeeth = 0;
-  private patcherActions = new Map<string, THREE.AnimationAction>();
-  /** Exploration critter model (threadtail): its own mixer, clips idle / hop / happy on its children. */
-  private critterMixer?: THREE.AnimationMixer;
-  private critterActions = new Map<string, THREE.AnimationAction>();
-  private critterClip = '';
-  /** 線團鼠: red thread left on the ground while it runs (wound back once befriended). */
-  private critterTrail?: THREE.Line;
-  /** Model's yarn ball (scaled with the pieces found; placeholder: yarn_ball). */
-  private yarnPack?: THREE.Object3D;
-  private yarnBase = new THREE.Vector3(1, 1, 1);
-  /** Level 8: the ending mouse's yarn and its size as authored (sizeEndingYarn). */
-  private endingYarn?: { node: THREE.Object3D; base: THREE.Vector3 };
-  private yarnScale = 0;
-  private yarnTarget = 1;
-  private yarnFoundSeen: boolean | null = null;
-  /** Seconds since befriended this run, and where it is while it follows the actor. */
-  private followT = 0;
-  private follow = { x: 0, y: 0, facing: 1 };
-  /**
-   * The following mouse's hop to another level (a ledge, the bridge, across a gap): an arc from
-   * `from` to `to` over `dur` seconds. It never walks where there is no ground under it.
-   */
-  private followHop: { from: { x: number; y: number }; to: { x: number; y: number }; t: number; dur: number } | null = null;
-  private patcherMotion = '';
   private lowRim?: THREE.MeshStandardMaterial;
   private binding: ModelBinding | null = null;
   private actions: Record<string, THREE.AnimationAction> = {};
@@ -224,14 +194,10 @@ export class GameView {
   private endT = -1;
   /** The ending was skipped (level 8: no map loop afterwards). */
   endingSkipped = false;
-  /** Shared 線團鼠 model placed by hand each frame (levels whose props have no critter). */
-  private companionRoot?: THREE.Object3D;
   /** Level 8 ending: toggle parts hidden while the front side shows (restored afterwards). */
   private flipHidden: (THREE.Object3D | null)[] = [];
   /** Level 8 ending overlay for the HUD: cloth veil opacity and the caption line. */
   ending = { veil: 0, caption: '' };
-  private signFilled = false;
-  private signFilledAfterWin = false;
   private width = 1;
   private height = 1;
   /** 2.5D back layer (H01 §18.13), when the level has one. */
@@ -308,12 +274,6 @@ export class GameView {
       this.propsRoot = props;
       this.finale = attachFinale(props, level.id);
       const patcher = props.getObjectByName('patcher');
-      if (patcher) {
-        this.patcherMixer = new THREE.AnimationMixer(patcher);
-        for (const clip of assets.props.animations) {
-          this.patcherActions.set(clip.name, this.patcherMixer.clipAction(clip));
-        }
-      }
       const tug = assets.props.animations.find((c) => c.name === 'handle_tug');
       if (tug && props.getObjectByName('reel_handle')) {
         // Its own mixer on the props root, so it never touches reel_wheel / reel_pawl (bound below).
@@ -367,10 +327,6 @@ export class GameView {
         label.scale.set(1 / (scale.x || 1), 1 / (scale.y || 1), 1 / (scale.z || 1));
         label.layers.set(0);
       }
-      // The critter model replaces the whole placeholder mouse, its white tail line included
-      // (hidePlaceholders keeps lines inside props for the shared pull cords).
-      const critter = propsCritter(props);
-      if (critter && this.scenery.critter) this.setupCritterModel(critter, assets.props.animations);
       // Text plates are see-through: no square shadow.
       for (const gltf of [assets.scene, assets.props]) setShadows(gltf.scene, (o) => !!o.userData.curioLabel);
       this.scene.add(assets.scene.scene, assets.props.scene);
@@ -431,26 +387,8 @@ export class GameView {
       this.scene.add(mesh);
       this.puffs.push({ mesh, vx: 0, vy: 0, life: 0 });
     }
-    // Levels 2–8: the shared 線團鼠 (manifest `companion`) when the props carry none. It follows the
-    // placeholder's position and turn each frame (animateCritter), not through the props binding.
-    if (assets.companion && this.scenery.critter && !this.critterMixer) {
-      const model = assets.companion.scene;
-      setShadows(model);
-      this.scene.add(model);
-      this.companionRoot = model;
-      this.setupCritterModel(model.getObjectByName('critter') ?? model, assets.companion.animations);
-    }
-    if (level.critter) {
-      // Visited spots + the critter; dashed and darker than the body line so the two never read alike.
-      const n = level.critter.spots.length + 1;
-      const tg = new THREE.BufferGeometry();
-      tg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-      this.critterTrail = new THREE.Line(tg, new THREE.LineDashedMaterial({ color: '#a8352a', dashSize: 0.09, gapSize: 0.06 }));
-      this.critterTrail.frustumCulled = false;
-      this.critterTrail.visible = false;
-      this.scene.add(this.critterTrail);
-      if (!this.yarnPack) this.yarnPack = this.scenery.critter?.getObjectByName('yarn_ball') ?? undefined;
-    }
+    this.critter = new CritterView(this.scene, level, this.scenery, assets, this.propsRoot);
+    this.patcher = new PatcherView(level, this.scenery, this.propsRoot, assets.props?.animations);
 
     const tg = new THREE.BufferGeometry();
     tg.setAttribute('position', new THREE.BufferAttribute(this.threadPos, 3));
@@ -672,8 +610,8 @@ export class GameView {
     this.animateToggles(game, dt);
     this.animateDelivery(game);
     this.animateReel(game, k, dt);
-    this.animateCritter(game, dt);
-    this.animatePatcher(game, dt);
+    this.critter.update(game, dt);
+    this.patcher.update(game, dt, this.endT);
     this.residents.update(game, dt);
     this.letterBasket.update(game, dt);
     this.letterChange.update(game, dt);
@@ -1248,216 +1186,6 @@ export class GameView {
     (line.material as THREE.LineBasicMaterial).opacity = Math.min(1, u * 5, (1 - u) * 4);
   }
 
-  /** Exploration critter: hops in an arc between spots, faces where it runs, twitches while waiting. */
-  private animateCritter(game: Game, dt: number): void {
-    const C = this.level.critter;
-    const m = this.scenery.critter;
-    if (!C || !m) return;
-    const s = game.state;
-    const c = s.critter;
-    // Level 8: once the ending turns to the front, its own mouse (ending_yarn) takes over.
-    const away = !!this.scenery.flipEnding?.front.visible;
-    m.visible = !away;
-    if (this.companionRoot) this.companionRoot.visible = !away;
-    if (away) {
-      if (this.critterTrail) this.critterTrail.visible = false;
-      return;
-    }
-    // 線團鼠 (H01 §15.5): after a moment of joy it follows the actor, a step behind, hopping.
-    if (!c.found) this.followT = 0;
-    else if (this.followT === 0) {
-      this.follow = { x: m.position.x, y: C.spots[c.at].y, facing: 1 };
-      this.followHop = null;
-    }
-    if (c.found) this.followT += dt;
-    const following = c.found && this.followT > FOLLOW_DELAY;
-    const moving = following ? this.stepFollow(game, dt) : false;
-
-    // Model clips (H03 §04.13): hop while running, happy once befriended, idle otherwise. The run
-    // arc, facing and happy bounce stay here (copied onto the model by the binding), not in the clips.
-    if (this.critterMixer) {
-      const want = c.t < 1 || moving ? 'hop' : c.found && !following ? 'happy' : 'idle';
-      if (want !== this.critterClip && this.critterActions.has(want)) {
-        this.critterActions.get(this.critterClip)?.fadeOut(0.15);
-        this.critterActions.get(want)!.reset().fadeIn(0.15).play();
-        this.critterClip = want;
-      }
-      this.critterMixer.update(dt);
-    }
-    const a = C.spots[c.from];
-    const b = C.spots[c.at];
-    const t = c.t;
-    m.position.x = a.x + (b.x - a.x) * t;
-    m.position.y = a.y + (b.y - a.y) * t + Math.sin(Math.PI * t) * (0.5 + Math.abs(b.y - a.y) * 0.3);
-    m.rotation.y = t < 1 ? (b.x >= a.x ? 0 : Math.PI) : m.rotation.y;
-    // Idle: a little sniff; befriended: hops gently in place, then follows.
-    const time = s.time;
-    m.scale.y = t < 1 ? 1 : 1 + Math.sin(time * 6) * 0.04;
-    if (c.found && !following) m.position.y = b.y + Math.abs(Math.sin(time * 4)) * 0.06;
-    if (following) {
-      const f = this.follow;
-      const h = this.followHop;
-      if (h) {
-        const u = Math.min(1, h.t / h.dur);
-        m.position.x = lerp(h.from.x, h.to.x, u);
-        m.position.y = lerp(h.from.y, h.to.y, u) + Math.sin(Math.PI * u) * (0.35 + 0.3 * Math.abs(h.to.y - h.from.y));
-      } else {
-        m.position.x = f.x;
-        m.position.y = f.y + (moving ? Math.abs(Math.sin(time * 9)) * 0.08 : 0);
-      }
-      m.rotation.y = f.facing > 0 ? 0 : Math.PI;
-    }
-    if (this.companionRoot) {
-      this.companionRoot.position.copy(m.position);
-      this.companionRoot.rotation.y = m.rotation.y;
-    }
-    this.animateCritterTrail(game, m);
-    this.animateYarn(game, dt);
-  }
-
-  /**
-   * The befriended mouse follows a step behind the actor, on real ground only (H01 §15.5): it walks
-   * along its own level, and hops in an arc when the actor is on another level (a ledge, the bridge)
-   * or when the next step has no ground under it (a gap). Returns whether it is moving (hop clip).
-   */
-  private stepFollow(game: Game, dt: number): boolean {
-    const s = game.state;
-    const p = s.player;
-    const f = this.follow;
-    const h = this.followHop;
-    if (h) {
-      h.t += dt;
-      f.facing = h.to.x >= h.from.x ? 1 : -1;
-      if (h.t >= h.dur) {
-        f.x = h.to.x;
-        f.y = h.to.y;
-        this.followHop = null;
-      }
-      return true;
-    }
-    // In the back room (level 2) or mid-air the mouse waits where it is.
-    if (s.layer) return false;
-    // Nearest walkable height to `y` at `x`, within `tol`.
-    const near = (x: number, y: number, tol: number) => {
-      let best: number | null = null;
-      for (const top of game.surfacesAt(x)) if (Math.abs(top - y) <= tol && (best === null || Math.abs(top - y) < Math.abs(best - y))) best = top;
-      return best;
-    };
-    // Stay on the surface it stands on (the bridge sags and springs).
-    const here = near(f.x, f.y, 0.3);
-    if (here !== null) f.y = here;
-    if (!p.grounded) return false;
-    // A step behind the actor, if there is ground there at the actor's height; else at the actor.
-    let tx = p.x - p.facing * 0.5;
-    let ty = near(tx, p.y, 0.15);
-    if (ty === null) {
-      tx = p.x;
-      ty = p.y;
-    }
-    const dx = tx - f.x;
-    // Far behind (a ladder, a long fall, a reset): catch up at once.
-    if (Math.abs(dx) > 4 || Math.abs(ty - f.y) > 2.5 || here === null) {
-      f.x = tx;
-      f.y = ty;
-      return false;
-    }
-    const hop = (x: number, y: number) => {
-      this.followHop = { from: { x: f.x, y: f.y }, to: { x, y }, t: 0, dur: 0.4 + 0.12 * Math.abs(y - f.y) };
-      return true;
-    };
-    // The actor is on another level: hop up or down to them.
-    if (Math.abs(ty - f.y) > 0.15) return hop(tx, ty);
-    if (Math.abs(dx) <= 0.06) return false;
-    const nx = f.x + Math.sign(dx) * Math.min(Math.abs(dx), FOLLOW_SPEED * dt);
-    const ny = near(nx, f.y, 0.15);
-    f.facing = dx > 0 ? 1 : -1;
-    // No ground for the next step (a gap at the same height): hop across to the target.
-    if (ny === null) return hop(tx, ty);
-    f.x = nx;
-    f.y = ny;
-    return true;
-  }
-
-  /**
-   * The 線團鼠 model (props node or shared file) replaces the placeholder mouse, its tail line included:
-   * the placeholder stays as the hidden driver. Clips idle / hop / happy that animate only nodes inside
-   * it (other levels' props may carry patcher clips); its yarn_pack is scaled by animateYarn.
-   */
-  private setupCritterModel(critter: THREE.Object3D, clips: THREE.AnimationClip[]): void {
-    this.scenery.critter?.traverse((o) => o.layers.set(HIDDEN_LAYER));
-    const mixer = new THREE.AnimationMixer(critter);
-    for (const clip of clips) {
-      const inside = clip.tracks.every((t) => !!critter.getObjectByName(t.name.split('.')[0]));
-      if (inside && ['idle', 'hop', 'happy'].includes(clip.name)) this.critterActions.set(clip.name, mixer.clipAction(clip));
-    }
-    if (this.critterActions.size) this.critterMixer = mixer;
-    const pack = critter.getObjectByName('yarn_pack');
-    if (pack) {
-      this.yarnPack = pack;
-      this.yarnBase.copy(pack.scale);
-    }
-  }
-
-  /**
-   * The red thread the 線團鼠 leaves while it runs: from its first spot through the ones it has left
-   * to where it is now. Befriended, it winds back into the ball over ~0.6 s.
-   */
-  private animateCritterTrail(game: Game, m: THREE.Object3D): void {
-    const C = this.level.critter!;
-    const line = this.critterTrail;
-    if (!line) return;
-    const c = game.state.critter;
-    const wind = c.found ? Math.min(1, this.followT / 0.6) : 0;
-    // Not from an alley: what it crosses in front has faded away there.
-    line.visible = (c.at > 0 || c.t < 1) && wind < 1 && !(game.state.layer && ['alley', 'hall'].includes(this.level.backLayer?.kind ?? ''));
-    if (!line.visible) return;
-    const pts: [number, number][] = C.spots.slice(0, c.from + 1).map((q) => [q.x, q.y + 0.03]);
-    pts.push([m.position.x, m.position.y + 0.08]);
-    const pos = line.geometry.attributes.position as THREE.BufferAttribute;
-    const [ex, ey] = pts[pts.length - 1];
-    for (let i = 0; i < pos.count; i++) {
-      const [x, y] = pts[Math.min(i, pts.length - 1)];
-      pos.setXYZ(i, lerp(x, ex, wind), lerp(y, ey, wind), C.z);
-    }
-    pos.needsUpdate = true;
-    line.computeLineDistances();
-  }
-
-  /**
-   * Level 8's ending mouse carries the yarn the player really wound: saved pieces plus this level's if
-   * befriended, the same size as the following mouse (H01 §11 08). Set as the front comes up.
-   */
-  private sizeEndingYarn(game: Game): void {
-    const h = this.scenery.flipEnding;
-    if (!h) return;
-    const node = this.propsRoot?.getObjectByName('ending_yarn')?.getObjectByName('yarn_pack') ?? h.yarn.children[1];
-    if (!node) return;
-    if (!this.endingYarn || this.endingYarn.node !== node) this.endingYarn = { node, base: node.scale.clone() };
-    const ids = new Set(loadProgress().found);
-    const C = this.level.critter;
-    if (C && game.state.critter.found) ids.add(C.id);
-    node.scale.copy(this.endingYarn.base).multiplyScalar(yarnScale(yarnPieces(ids).length));
-  }
-
-  /** The yarn ball grows with every piece of thread found across the levels (H01 §15.5). */
-  private animateYarn(game: Game, dt: number): void {
-    const pack = this.yarnPack;
-    const C = this.level.critter;
-    if (!pack || !C) return;
-    const found = game.state.critter.found;
-    if (this.yarnFoundSeen !== found) {
-      // Saved pieces, plus this level's once befriended (the HUD records it a frame later).
-      const ids = new Set(loadProgress().found);
-      if (found) ids.add(C.id);
-      else ids.delete(C.id);
-      this.yarnFoundSeen = found;
-      this.yarnTarget = yarnScale(yarnPieces(ids).length);
-      if (!this.yarnScale) this.yarnScale = this.yarnTarget;
-    }
-    this.yarnScale = lerp(this.yarnScale, this.yarnTarget, Math.min(1, dt * 3));
-    pack.scale.copy(this.yarnBase).multiplyScalar(this.yarnScale);
-  }
-
   /** Level 5: body line, check wheel and pawl, raft, rails, gate, basket, bell, drive rope. */
   private animateReel(game: Game, k: (rate: number) => number, dt: number): void {
     const L = this.level;
@@ -1650,7 +1378,7 @@ export class GameView {
     for (const l of sc.ladders) l.visible = l.visible && under;
     // Toggle parts are not all reset every frame: hide the visible ones once, give them back after.
     if (front && !this.flipHidden.length) {
-      this.sizeEndingYarn(game);
+      this.critter.sizeEndingYarn(game);
       for (const part of Object.values(sc.toggles))
         for (const o of [part.main, part.extra]) if (o?.visible) this.flipHidden.push(o);
       this.flipHidden.push(null); // marks "stashed" even if none were visible
@@ -1682,7 +1410,6 @@ export class GameView {
       t > 0.3 && t < FLIP.VEIL_IN[0] ? FE.captions.under : t > FLIP.CHILD[0] && t < FLIP.CLIP ? FE.captions.front : t >= FLIP.CLIP ? FE.captions.clip : '';
   }
 
-  /** 補丁匠's current world position (they walk), or null. */
   /** Where a resident's speech goes: their own body, or the patcher model they follow. */
   residentPosition(id: string): { x: number; y: number; z: number } | null {
     const r = this.level.residents?.find((x) => x.id === id);
@@ -1691,9 +1418,9 @@ export class GameView {
     return r.follows === 'patcher' ? this.patcherPosition() : this.residents.position(id);
   }
 
+  /** 補丁匠's current world position (they walk), or null. */
   patcherPosition(): { x: number; y: number; z: number } | null {
-    const o = this.scenery.patcher;
-    return o ? { x: o.position.x, y: this.level.patcher!.at.y, z: o.position.z } : null;
+    return this.patcher.position;
   }
 
   /** Skip the ending sweep (any key or click). */
@@ -1713,65 +1440,6 @@ export class GameView {
     this.propsMixer.update(dt);
   }
 
-  /** 補丁匠 walks to the rack and leaves a spool; the station sign shows found patches; the trial cart. */
-  private animatePatcher(game: Game, dt: number): void {
-    const s = game.state;
-    const sc = this.scenery;
-    const P = this.level.patcher;
-    if (P && sc.patcher) {
-      const after = game.patcherAfter;
-      const goal = after && P.after?.moveTo !== undefined ? P.after.moveTo : P.at.x;
-      const x = sc.patcher.position.x;
-      const step = Math.sign(goal - x) * Math.min(Math.abs(goal - x), dt * 1.2);
-      sc.patcher.position.x = x + step;
-      sc.patcher.rotation.y = step ? (step > 0 ? 0.9 : -0.9) : 0.25;
-      sc.patcher.position.y = P.at.y + (step ? Math.abs(Math.sin(s.time * 9)) * 0.03 : 0);
-      const task = P.sign ? 'sew' : 'place';
-      // Errand done (H01 §18.11): back at the workbench, sewing on repeat.
-      const errand = this.level.residents?.find((r) => r.follows === 'patcher');
-      const busy = !!errand && game.quests[errand.id] === 'done';
-      const motion = step ? 'walk' : busy ? 'sew' : after ? task : 'idle';
-      if (motion !== this.patcherMotion) {
-        this.patcherActions.get(this.patcherMotion)?.fadeOut(0.12);
-        const action = this.patcherActions.get(motion);
-        if (action) {
-          if (motion === task && !busy) action.setLoop(THREE.LoopOnce, 1);
-          else if (busy && motion === 'sew') action.setLoop(THREE.LoopRepeat, Infinity);
-          action.reset().fadeIn(0.12).play();
-        }
-        this.patcherMotion = motion;
-      }
-      this.patcherMixer?.update(dt);
-      if (sc.patcherSpool) sc.patcherSpool.visible = after && Math.abs(goal - sc.patcher.position.x) < 0.05;
-    }
-    if (sc.signCells && !this.signFilled) this.fillSign();
-    // Progress is written by the HUD after this frame: refill a moment into the ending.
-    if (sc.signCells && s.won && !this.signFilledAfterWin && this.endT > 0.3) {
-      this.signFilledAfterWin = true;
-      this.fillSign();
-    }
-    if (!s.won) this.signFilledAfterWin = false;
-    const C = this.level.cartTrial;
-    if (C && sc.trialCart) {
-      const e = s.door * s.door * (3 - 2 * s.door);
-      sc.trialCart.position.x = C.x + C.distance * e;
-      sc.trialCart.rotation.z = Math.abs(game.doorPull - s.door) > 0.01 ? Math.sin(s.time * 14) * 0.02 : 0;
-    }
-  }
-
-
-  /** Colour each sign cell found in saved progress. */
-  private fillSign(): void {
-    const found = new Set(loadProgress().found);
-    for (const { id, mesh } of this.scenery.signCells ?? []) {
-      (mesh.material as THREE.MeshStandardMaterial).color.set(found.has(id) ? mesh.userData.color : '#4a4660');
-    }
-    for (const [key, id] of Object.entries({ shop: 'shop-sample', lane: 'lane-seat', ticket: 'plaza-ticket' })) {
-      const patch = this.propsRoot?.getObjectByName('sign_patch_' + key);
-      if (patch) patch.visible = found.has(id);
-    }
-    this.signFilled = true;
-  }
 
   /** Level 4: the cart rolls along the rear lane once; then the basket rises to the dock. */
   private animateDelivery(game: Game): void {
