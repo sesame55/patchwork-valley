@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import {
-  BASKET, COLUMNS, EDGE, LINE, PATCH, PATCHES, after, atQuilt, cellHere, cellOf, festivalOn, inBasket, joined, quilt, solved, type Side,
+  BASKET, COLUMNS, EDGE, LINE, PATCH, PATCHES, RUN, after, atQuilt, beatNow, cellHere, cellOf, feastOn, festivalOn, guestsHere, inBasket, joined, quilt, solved, type Side,
 } from '../game/festival';
 import type { Game } from '../game/game';
 import type { LevelData } from '../level/types';
 import { ICONS } from '../ui/icons';
 import { PALETTE, clothMaterial, plain } from './fabric';
+import { FeastView } from './feast';
 import { block, rope } from './sideRoutes';
 
 /**
@@ -31,6 +32,7 @@ const BRIGHT = '#ff5038';
 interface Patch {
   group: THREE.Group;
   /** The line's half towards its way in, and its way out; and the loose end at each. */
+  cloth: THREE.MeshStandardMaterial;
   ends: Record<'from' | 'to', { line: THREE.MeshBasicMaterial; loose: THREE.Object3D }>;
 }
 
@@ -43,13 +45,23 @@ export class FestivalView {
   private readonly gold = new THREE.MeshBasicMaterial({ color: '#ffd97a', transparent: true });
   private ropes: THREE.Object3D[] = [];
   private near = 0;
+  /** The closing words: drawn back to take in the whole yard. */
+  private back = 0;
+  private basket = new THREE.Group();
+  private readonly calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  private readonly feast = new FeastView(this.calm);
+  /** What is being said at the feast. */
+  caption = '';
 
   constructor(private readonly level: LevelData, private readonly scene: THREE.Scene) {}
 
   private patch(n: number, loader: THREE.TextureLoader): Patch {
     const group = new THREE.Group();
     const [base, accent] = CLOTH[n];
-    group.add(block(PATCH - 0.03, PATCH - 0.03, 0.03, clothMaterial({ base, accent, cell: 5, border: PALETTE.thread }), 0, 0, 0));
+    const cloth = clothMaterial({ base, accent, cell: 5, border: PALETTE.thread });
+    cloth.emissive.set(base);
+    cloth.emissiveIntensity = 0;
+    group.add(block(PATCH - 0.03, PATCH - 0.03, 0.03, cloth, 0, 0, 0));
     const half = (side: Side) => {
       const [x, y] = EDGE_AT[side];
       const line = new THREE.MeshBasicMaterial({ color: DULL });
@@ -69,7 +81,7 @@ export class FestivalView {
     const badge = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), new THREE.MeshBasicMaterial({ map, transparent: true }));
     badge.position.z = 0.045;
     group.add(badge);
-    return { group, ends };
+    return { group, cloth, ends };
   }
 
   private build(): THREE.Group {
@@ -105,7 +117,7 @@ export class FestivalView {
       );
     root.add(this.ring);
     // The basket, open towards the front, with what is left in it folded upright.
-    const basket = new THREE.Group();
+    const basket = this.basket;
     const side = new THREE.Mesh(
       new THREE.CylinderGeometry(0.24, 0.19, 0.24, 20, 1, true),
       Object.assign(clothMaterial({ base: '#b9824a', accent: '#8a5a2e', cell: 4, border: '#8a5a2e' }), { side: THREE.DoubleSide }),
@@ -123,7 +135,7 @@ export class FestivalView {
       basket.add(roll);
     });
     basket.position.set(BASKET.x, BASKET.y, -0.3);
-    root.add(basket, this.hung);
+    root.add(basket, this.hung, this.feast.lamps, this.feast.yard);
     this.scene.add(root);
     return root;
   }
@@ -132,12 +144,18 @@ export class FestivalView {
   frame(game: Game, target: THREE.Vector3, zoom: number, dt: number): number {
     if (!this.level.delivery) return zoom;
     this.near += ((atQuilt(game) ? 1 : 0) - this.near) * Math.min(1, dt * 3);
+    const calm = this.calm.matches;
+    const away = beatNow(game)?.last && !calm ? 1 : 0;
+    this.back += (away - this.back) * Math.min(1, dt * (away ? 0.9 : 2));
     if (this.near < 0.002) return zoom;
-    target.set(target.x + (3.1 - target.x) * this.near, target.y + (1.5 - target.y) * this.near, target.z);
-    return zoom + (1.5 - zoom) * this.near;
+    // With company the middle of the picture is the whole row, up to the lanterns.
+    const [x, y, z] = guestsHere(game) ? [3.7, 1.75, 1.5 - 0.35 * this.back] : [3.1, 1.5, 1.5];
+    target.set(target.x + (x - target.x) * this.near, target.y + (y - target.y) * this.near, target.z);
+    return zoom + (z - zoom) * this.near;
   }
 
-  update(game: Game): void {
+  update(game: Game, dt: number): void {
+    this.caption = '';
     if (!this.level.delivery) return;
     const on = festivalOn(game);
     if (this.root) this.root.visible = on;
@@ -154,8 +172,13 @@ export class FestivalView {
       r.position.y = HIGH + 0.1 + len / 2;
     }
     const done = solved(q);
+    this.feast.update(game, dt);
+    this.feast.lamps.visible = done && q.lift === 1;
+    this.basket.visible = game.quests.festival !== 'done';
+    this.caption = beatNow(game)?.text ?? '';
+    const ran = feastOn(game) ? (q.feast - RUN.from) / RUN.each : -1;
     const beat = 0.5 + 0.5 * Math.sin(s.uiTime * 4);
-    for (const [n, { group, ends }] of this.patches) {
+    for (const [n, { group, cloth, ends }] of this.patches) {
       const cell = q.cells.indexOf(n, 1);
       group.visible = cell > 0 || q.hand === n;
       if (!group.visible) continue;
@@ -168,6 +191,10 @@ export class FestivalView {
         group.position.set(p.x + p.facing * 0.2, p.y + 0.36, 0.3);
         group.scale.setScalar(0.5);
       }
+      // The line runs round from 01: a patch flares as it passes and keeps a little of it.
+      const since = ran - (n - 1);
+      const lit = !done || (ran >= 0 && since < 0) ? 0 : ran >= 0 ? 0.16 + 0.75 * Math.max(0, 1 - since / 2.5) : 0.16;
+      cloth.emissiveIntensity = this.calm.matches ? Math.min(lit, 0.16) : lit;
       const before = PATCHES.find((k) => after(k) === n)!;
       for (const [end, fits] of [['from', cell > 0 && joined(q, before)], ['to', cell > 0 && joined(q, n)]] as const) {
         ends[end].line.color.set(fits ? BRIGHT : DULL);

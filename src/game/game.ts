@@ -1,8 +1,8 @@
 import type { Climb, LevelData, Portal, ReelDef, RegionTag, Resident, Solid, Spot, Toggle, Vec2 } from '../level/types';
 import type { QuestState } from './progress';
 import { type StrayState, asleep, freshStray, onShift, strayInteractions, strayStep, strayTalk } from './stray';
-import { type FestivalState, festivalInteractions, festivalStep, festivalTalk } from './festival';
-import { type RiverState, finaleOn, freshRiver, riverInteractions, riverStep, riverTalk } from './river';
+import { type FestivalState, PLAYER_X, TAILOR, TAILOR_AT, feastOn, festivalInteractions, festivalStep, festivalTalk, guestsHere, skipFeast } from './festival';
+import { type RiverState, finaleOn, freshRiver, riverInteractions, riverStep, riverTalk, skipFinale } from './river';
 import { CARRIER, HANDOUT, LETTERS, basketFull, carrierLine, delivered, heldLetters } from './letters';
 import { residentStage, talkLabel, talkTo } from './residents';
 import { type Anchor, type ClothShape, STIFF, clamp, heightAtX, lerp, slopeAtX, targetSag } from './cloth';
@@ -262,8 +262,23 @@ export class Game {
     return residentStage(r, this.quests[r.id], (id) => this.hasFound(id), this.finished);
   }
 
+  /** A side story's ending is playing (H01 §18.63, §18.66): input waits, any key skips it. */
+  get showing(): boolean {
+    return finaleOn(this) || feastOn(this);
+  }
+  skipShow(): void {
+    skipFinale(this);
+    skipFeast(this);
+  }
+
+  /** Feet height where one talks to a resident. */
+  private residentY(r: Resident): number {
+    return r.id === TAILOR && guestsHere(this) ? TAILOR_AT.y : (r.from?.y ?? r.at.y);
+  }
+
   /** Where a resident stands now (the patcher walks to the rack once latched; errands move some). */
   residentX(r: Resident): number {
+    if (r.id === TAILOR && guestsHere(this)) return TAILOR_AT.x;
     if (r.from) return r.from.x;
     if (this.quests[r.id] === 'done' && r.doneMoveTo !== undefined) return r.doneMoveTo;
     const P = this.level.patcher;
@@ -731,6 +746,7 @@ export class Game {
 
   /** Everything F could act on from where the player stands, nearest first. */
   interactions(): Interaction[] {
+    if (this.showing) return [];
     const s = this.state;
     const L = this.level;
     const p = s.player;
@@ -757,7 +773,7 @@ export class Game {
     for (const r of L.residents ?? []) {
       if ((r.layer ?? 0) !== s.layer) continue;
       const x = this.residentX(r);
-      const y = r.from?.y ?? r.at.y;
+      const y = this.residentY(r);
       if (!p.grounded || Math.abs(p.y - y) > 0.15 || Math.abs(p.x - x) > r.reach) continue;
       out.push({
         id: 'resident', kind: 'resident', key: r.id, name: r.name, at: { x, y },
@@ -1283,8 +1299,9 @@ export class Game {
     this.sorterStep(dt);
 
     // Horizontal motion.
-    const still = this.frozen || finaleOn(this);
-    const move = still ? 0 : Math.sign(input.move);
+    const still = this.frozen || this.showing;
+    const gap = PLAYER_X - p.x;
+    const move = feastOn(this) ? (Math.abs(gap) > 0.08 ? Math.sign(gap) : 0) : still ? 0 : Math.sign(input.move);
     if (move) p.facing = move > 0 ? 1 : -1;
     if (p.onCloth && p.grounded && this.slack) {
       // Slack cloth: weak footing, slide toward the dip, can't climb the steep sides.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BASKET, COLUMNS, FESTIVAL, LINE, PATCHES, TAILOR, after, cellHere, cellOf, festivalOpen, festivalWaiting, inBasket, joined, quilt, solved,
+  BASKET, COLUMNS, FEAST_WORDS, FESTIVAL, LAMPS, LINE, PATCHES, TAILOR, TAILOR_AT, after, feastBeats, feastOn, guestsHere, lampKey, cellHere, cellOf, festivalOpen, festivalWaiting, inBasket, joined, quilt, solved,
 } from '../src/game/festival';
 import { Game, type Input } from '../src/game/game';
 import { guidance } from '../src/game/guide';
@@ -63,16 +63,17 @@ describe('the quilt is the city map', () => {
   it('two rows as on the map, and the line goes once round through all eight', () => {
     expect([1, 2, 3, 4].map((n) => cellOf(n))).toEqual([0, 1, 2, 3].map((col) => ({ col, row: 1 })));
     expect([8, 7, 6, 5].map((n) => cellOf(n))).toEqual([0, 1, 2, 3].map((col) => ({ col, row: 0 })));
-    const q = { cells: [0, ...PATCHES], hand: 0, lift: 0, up: false, fails: 0 };
+    const q = { ...quilt(visit(asked())), cells: [0, ...PATCHES] };
     expect(PATCHES.every((n) => joined(q, n))).toBe(true);
     const opposite = { left: 'right', right: 'left', up: 'down', down: 'up' };
     for (const n of PATCHES) expect(LINE[after(n)].from).toBe(opposite[LINE[n].to]);
   });
 
   it('only the map’s layout joins every line', () => {
+    const bare = quilt(visit(asked()));
     let whole = 0;
     const walk = (cells: number[], left: number[]) => {
-      if (!left.length) whole += PATCHES.every((n) => joined({ cells, hand: 0, lift: 0, up: false, fails: 0 }, n)) ? 1 : 0;
+      if (!left.length) whole += PATCHES.every((n) => joined({ ...bare, cells }, n)) ? 1 : 0;
       for (const n of left) walk([...cells, n], left.filter((x) => x !== n));
     };
     walk([0], PATCHES);
@@ -120,7 +121,8 @@ describe('sewing', () => {
       expect(solved(quilt(g))).toBe(true);
       expect(g.state.notice).toContain('地圖');
       expect(PATCHES.every((n) => q[`${FESTIVAL}-${n}`] === 'done')).toBe(true);
-      expect(festivalWaiting({ finished: every, quests: q })).toBe(false);
+      // The mark on the map stays until the feast has been seen.
+      expect(festivalWaiting({ finished: every, quests: q })).toBe(true);
       // Finished: nothing to take off by accident.
       expect(g.interactions().some((i) => i.key === 'cell' || i.key === 'basket')).toBe(false);
     });
@@ -197,5 +199,93 @@ describe('sewing', () => {
     g.adjustTension(-0.2);
     tick(g, 5, { move: -1, jump: false });
     expect(g.state.player.x).toBeLessThan(0.6);
+  });
+});
+
+describe('the feast', () => {
+  const sewn = (more: Quests = {}): Quests => ({ ...asked(), ...Object.fromEntries(PATCHES.map((n) => [`${FESTIVAL}-${n}`, 'done' as const])), ...more });
+  const lamps = (q: Quests) => LAMPS.filter((l) => q[lampKey(l.id)] === 'done').map((l) => l.quest);
+
+  it('starts by itself after the last patch, plays once, and lights only what was done', () => {
+    const q = asked();
+    const g = visit(q);
+    for (const n of PATCHES) sew(g, n, n);
+    expect(feastOn(g)).toBe(false);
+    tick(g, 2);
+    expect(feastOn(g)).toBe(true);
+    expect(q[FESTIVAL]).toBe('done');
+    expect(g.interactions()).toEqual([]);
+    const said = feastBeats(g).map((b) => b.text);
+    expect(said.at(-1)).toBe(FEAST_WORDS);
+    expect(said.some((t) => t.includes('還有 3 盞'))).toBe(true);
+    tick(g, 30, { move: -1, jump: false });
+    expect(feastOn(g)).toBe(false);
+    expect(lamps(q)).toEqual([LETTERS[0].id, LETTERS[1].id]);
+    expect(festivalWaiting({ finished: every, quests: q })).toBe(false);
+    put(g, COLUMNS[1]);
+    tick(g, 5);
+    expect(feastOn(g)).toBe(false);
+  });
+
+  it('waits in line: input does nothing while it plays, and the player walks to the middle', () => {
+    const g = visit(sewn());
+    put(g, 5);
+    tick(g, 1.8);
+    expect(feastOn(g)).toBe(true);
+    tick(g, 3, { move: 1, jump: true });
+    expect(Math.abs(g.state.player.x - 3.72)).toBeLessThan(0.2);
+    expect(g.state.player.y).toBeCloseTo(0.42, 1);
+  });
+
+  it('skipped at once, everything is as if it had been watched', () => {
+    const q = sewn(Object.fromEntries(LAMPS.map((l) => [l.quest, 'done' as const])));
+    const g = visit(q);
+    put(g, 3.5);
+    tick(g, 2);
+    g.skipShow();
+    expect(feastOn(g)).toBe(false);
+    expect(lamps(q)).toHaveLength(5);
+    expect(feastBeats(g).some((b) => b.text.includes('沒亮'))).toBe(false);
+    // The tailor is down here now, and only here.
+    expect(guestsHere(g)).toBe(true);
+    put(g, TAILOR_AT.x);
+    expect(find(g, TAILOR)).toBeTruthy();
+    put(g, 5.3, 3.2);
+    expect(find(g, TAILOR)).toBeUndefined();
+    g.reset();
+    expect(guestsHere(g)).toBe(false);
+    put(g, 5.3, 3.2);
+    expect(find(g, TAILOR)).toBeTruthy();
+  });
+
+  it('left half way: not played again, and its lanterns light on the next visit', () => {
+    const q = sewn();
+    let g = visit(q);
+    put(g, 3.5);
+    tick(g, 2);
+    expect(lamps(q)).toEqual([]);
+    g = visit(q);
+    put(g, 3.5);
+    tick(g, 12);
+    expect(feastOn(g)).toBe(false);
+    expect(lamps(q)).toHaveLength(2);
+  });
+
+  it('something done later lights its own lantern on coming back', () => {
+    const q = sewn({ [FESTIVAL]: 'done', ...Object.fromEntries(LAMPS.slice(2, 4).map((l) => [lampKey(l.id), 'done' as const])) });
+    const g = visit({ ...q, 'valley-kid': 'done' });
+    tick(g, 3);
+    expect(g.quests[lampKey('button')]).toBeUndefined();
+    put(g, 3.5);
+    tick(g, 1.5);
+    expect(g.quests[lampKey('button')]).toBe('done');
+    expect(g.state.notice).toContain('小旗');
+  });
+
+  it('the finished quilt stays up whatever the bridge does', () => {
+    const g = visit(sewn({ [FESTIVAL]: 'done' }));
+    g.cut();
+    tick(g, 1);
+    expect(quilt(g).up).toBe(true);
   });
 });

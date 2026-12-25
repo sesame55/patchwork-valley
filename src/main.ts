@@ -5,7 +5,7 @@ import { Game } from './game/game';
 import { TENSION_STEP } from './game/game';
 import { exploreItems, loadProgress, record, saveCheckpoint, setLastLevel, setLastViewed, setQuest, storageAvailable } from './game/progress';
 import { applyRepaired, capture, restore } from './game/save';
-import { finaleOn, replayFinale, seenFinale, skipFinale } from './game/river';
+import { replayFinale, seenFinale } from './game/river';
 import { DOORS, DoorSense, arrivalDoor, doorAhead, doorsOf, placeAtDoor, type DoorDef } from './game/doors';
 import { interactionKey } from './game/game';
 import { missingHint } from './game/guide';
@@ -411,6 +411,10 @@ async function start() {
   });
   const act = (action: string) => {
     if ((action === 'flip' || action === 'focus-next') && inputBlocked()) return;
+    if (game.showing && PLAY_ACTIONS.has(action) && action !== 'reset') {
+      game.skipShow();
+      return;
+    }
     if (PLAY_ACTIONS.has(action) || action === 'flip') markPlayed();
     switch (action) {
       case 'thread-upper': game.thread('upper'); break;
@@ -480,9 +484,9 @@ async function start() {
       view.skipEnding();
       return;
     }
-    if (finaleOn(game) && !modalOpen()) {
+    if (game.showing && !modalOpen()) {
       e.preventDefault();
-      if (!e.repeat) skipFinale(game);
+      if (!e.repeat) game.skipShow();
       return;
     }
     const key = e.key.toLowerCase();
@@ -572,8 +576,8 @@ async function start() {
       view.skipEnding();
       return;
     }
-    if (finaleOn(game)) {
-      skipFinale(game);
+    if (game.showing) {
+      game.skipShow();
       return;
     }
     const r = canvas.getBoundingClientRect();

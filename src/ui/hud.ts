@@ -1,4 +1,4 @@
-import { atQuilt } from '../game/festival';
+import { TAILOR, TAILOR_AT, atQuilt, guestsHere } from '../game/festival';
 import { forTouch } from './touch';
 import { STIFF } from '../game/cloth';
 import type { Game } from '../game/game';
@@ -156,7 +156,7 @@ export class Hud {
     const pinU = $('pin-upper');
     const pinL = $('pin-lower');
     // In the back layer (H01 §18.13) the eyelets are out of reach: no labels.
-    const away = !!g.state.layer || !!g.state.layerMove;
+    const away = !!g.state.layer || !!g.state.layerMove || g.showing;
     pinU.classList.toggle('away', away);
     pinL.classList.toggle('away', away);
     const rects = away
@@ -382,7 +382,7 @@ export class Hud {
     const p = g.state.player;
     // A resident just talked to (H01 §18.11): their line, for talkSeconds or until you walk away.
     const talk = g.state.talk;
-    const talkAt = talk && this.view.residentPosition(talk.id);
+    const talkAt = talk && (talk.id === TAILOR && guestsHere(g) ? { ...TAILOR_AT, z: -0.24 } : this.view.residentPosition(talk.id));
     const who = talk && g.level.residents?.find((r) => r.id === talk.id);
     const since = talk ? g.state.uiTime - talk.at : -1;
     if (talk && talkAt && since >= 0 && since < talkSeconds(talk.line) && (talk.far || Math.abs(p.x - (who?.from ?? talkAt).x) < 2.2)) {

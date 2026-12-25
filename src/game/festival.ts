@@ -3,7 +3,6 @@ import { STIFF } from './cloth';
 import type { Game, Interaction } from './game';
 import { cityLights, type LightSource } from './lights';
 import { LEVEL_ORDER } from '../level';
-import type { QuestState } from './progress';
 
 /**
  * 廣場縫補節 (H01 §18.46, §18.65), part 1: eight patches on a great quilt over level 4's yard, two rows of
@@ -11,6 +10,10 @@ import type { QuestState } from './progress';
  * lower row is at hand, slack lets it down for the upper row. Data and rules only. Progress is the
  * save's `quests`: `festival` is 'met' once the tailor has asked; `festival-N` is 'done' while patch N
  * is in its own place, so a wrong one goes back to the basket when the page is left.
+ *
+ * Part 2 (§18.66), the feast: once all eight join, the line runs round, the neighbours whose errand or
+ * letter is done come and light their lantern, and the tailor leaves a chair empty. `festival` is 'done'
+ * from its first moment, so it plays once; `festival-lamp-…` is 'done' once that lantern has been lit.
  */
 export const FESTIVAL = 'festival';
 export const TAILOR = 'plaza-tailor';
@@ -23,7 +26,8 @@ export const PATCH = 0.66;
 export const COLUMNS = [2.86, 3.52, 4.18, 4.84];
 export const EDGE = { down: 0.45, up: 1.2 };
 export const BASKET = { x: 5.42, y: 0.42, reach: 0.24 };
-const YARD = { minX: 2.4, y: 0.42 };
+export const YARD_Y = 0.42;
+const YARD = { minX: 2.4, y: YARD_Y };
 const LIFT_SECONDS = 0.7;
 
 /** Patch N belongs in cell N: 1–4 along the top, 5–8 back along the bottom, as on the city map. */
@@ -59,15 +63,19 @@ export interface FestivalState {
   lift: number;
   up: boolean;
   fails: number;
+  /** Seconds into the feast (−1: not on), and how long the finished quilt has been looked at. */
+  feast: number;
+  pause: number;
+  /** The guests stay for the rest of the visit. */
+  guests: boolean;
 }
 
 const key = (n: number) => `${FESTIVAL}-${n}`;
 /** From the save alone: every station mended and enough windows lit. */
 export const festivalOpen = (p: LightSource): boolean =>
   LEVEL_ORDER.every((L) => p.finished.has(L.id)) && cityLights(p).lit >= LIGHTS_NEEDED;
-export const quiltDone = (quests: Readonly<Record<string, QuestState>>): boolean => PATCHES.every((n) => quests[key(n)] === 'done');
 /** Something left to do there (the city map marks the plaza). */
-export const festivalWaiting = (p: LightSource): boolean => festivalOpen(p) && !(p.quests[FESTIVAL] && quiltDone(p.quests));
+export const festivalWaiting = (p: LightSource): boolean => festivalOpen(p) && p.quests[FESTIVAL] !== 'done';
 
 const here = (g: Game): boolean => !!g.level.delivery && g.state.won && g.state.roaming && festivalOpen({ finished: g.mended, quests: g.quests });
 /** The quilt hangs there: asked, and looking around the mended plaza. */
@@ -81,12 +89,16 @@ export function quilt(g: Game): FestivalState {
     lift: raised(g) ? 1 : 0,
     up: raised(g),
     fails: 0,
+    feast: -1,
+    pause: 0,
+    guests: false,
   });
 }
 /** Patches still in the basket. */
 export const inBasket = (q: FestivalState): number[] => PILE.filter((n) => q.hand !== n && !q.cells.includes(n));
-/** The bridge's line is tight: the quilt is drawn up. */
-const raised = (g: Game): boolean => g.state.anchor !== 'hang' && g.state.tension >= STIFF;
+const solvedNow = (g: Game): boolean => !!g.state.festival && solved(g.state.festival);
+/** The bridge's line is tight: the quilt is drawn up. Finished, it stays up by itself. */
+const raised = (g: Game): boolean => g.quests[FESTIVAL] === 'done' || solvedNow(g) || g.state.anchor !== 'hang' && g.state.tension >= STIFF;
 
 /** Patch n's line runs on into the next one's: that one lies on the side it goes out of. */
 export function joined(q: FestivalState, n: number): boolean {
@@ -124,7 +136,7 @@ export function festivalTalk(g: Game, r: Resident): string | undefined {
 }
 
 export function festivalInteractions(g: Game): Interaction[] {
-  if (!festivalOn(g)) return [];
+  if (!festivalOn(g) || feastOn(g)) return [];
   const s = g.state;
   const p = s.player;
   const q = quilt(g);
@@ -183,10 +195,110 @@ function swap(g: Game, cell: number): boolean {
   return true;
 }
 
+// ---------- the feast ----------
+
+/** The five lanterns, left to right: whose errand or letter, who comes with it, what they say. */
+export const LAMPS: { id: string; quest: string; guest: string; name: string; line: string }[] = [
+  { id: 'button', quest: 'valley-kid', guest: 'kid', name: '黃帽孩子', line: '我把小旗也帶來了！' },
+  { id: 'tape', quest: 'shop-patcher', guest: 'patcher', name: '補丁匠', line: '八塊一樣大，我量過了。' },
+  { id: 'blue', quest: 'letter-blue', guest: 'artisan', name: '染匠', line: '底下那排的藍，我洗了七次。' },
+  { id: 'three', quest: 'letter-three', guest: 'neighbor', name: '曬布鄰居', line: '那條花被單，今天有人來拿了。' },
+  { id: 'home', quest: 'letter-home', guest: 'carrier', name: '倒掛郵差', line: '那封信還在窗台上。沒關係，信會等人。' },
+];
+export const lampKey = (id: string): string => `${FESTIVAL}-lamp-${id}`;
+const earned = (g: Pick<Game, 'quests'>) => LAMPS.filter((l) => g.quests[l.quest] === 'done');
+
+/** The line goes round first: patch n lights as it passes. */
+export const RUN = { from: 0.4, each: 0.36 };
+const SPEAK = { from: 3.8, each: 2.2, chair: 3, words: 4 };
+export const FEAST_WORDS = '每戶人家，都縫過這條路。';
+export interface Beat {
+  at: number;
+  until: number;
+  text: string;
+  guest?: string;
+  lamp?: string;
+  /** The closing words: the camera draws back. */
+  last?: boolean;
+}
+/** What is said, by whom and when: as many turns as there are lanterns to light. */
+export function feastBeats(g: Pick<Game, 'quests'>): Beat[] {
+  const out: Beat[] = [];
+  let t = SPEAK.from;
+  const add = (secs: number, text: string, more: Partial<Beat> = {}) => {
+    out.push({ at: t, until: t + secs, text, ...more });
+    t += secs;
+  };
+  const lit = earned(g);
+  for (const l of lit) add(SPEAK.each, `${l.name}：「${l.line}」`, { guest: l.guest, lamp: l.id });
+  add(SPEAK.each, '渡口收件員：「渡筏今天停一天，大家都過來了。」', { guest: 'receiver' });
+  const dark = LAMPS.length - lit.length;
+  if (dark) add(SPEAK.each, `老裁縫：「還有 ${dark} 盞沒亮。不急，燈會等。」`, { guest: 'tailor' });
+  add(SPEAK.chair, '老裁縫：「這張留著。他習慣傍晚才來。」', { guest: 'tailor' });
+  add(SPEAK.words, FEAST_WORDS, { last: true });
+  return out;
+}
+const feastEnd = (g: Game): number => feastBeats(g).at(-1)!.until;
+export const feastOn = (g: Game): boolean => (g.state.festival?.feast ?? -1) >= 0;
+export const beatNow = (g: Game): Beat | undefined => {
+  const t = g.state.festival?.feast ?? -1;
+  return t < 0 ? undefined : feastBeats(g).find((b) => t >= b.at && t < b.until);
+};
+/** Here for the rest of the visit: the ones upstairs and at the station have come down too. */
+export const guestsHere = (g: Game): boolean => !!g.state.festival?.guests && festivalOn(g);
+/** Where the tailor stands meanwhile, and the empty chair. */
+export const TAILOR_AT = { x: 5.22, y: YARD.y };
+export const CHAIR_X = 5.78;
+/** The player walks to the middle of the row as it starts. */
+export const PLAYER_X = 3.72;
+
+function startFeast(g: Game): void {
+  const q = quilt(g);
+  g.setLetter(FESTIVAL, 'done');
+  q.feast = 0;
+  q.guests = true;
+  g.state.talk = null;
+  g.state.noticeAt = -Infinity;
+}
+export function skipFeast(g: Game): void {
+  if (feastOn(g)) endFeast(g);
+}
+function endFeast(g: Game): void {
+  quilt(g).feast = -1;
+  for (const l of earned(g)) if (!g.quests[lampKey(l.id)]) g.setLetter(lampKey(l.id), 'done');
+  g.say('大被就留在廣場了。旁邊那張椅子，空著。');
+}
+
+function feastStep(g: Game, q: FestivalState, dt: number): void {
+  if (q.feast >= 0) {
+    q.feast += dt;
+    const lamp = beatNow(g)?.lamp;
+    if (lamp && !g.quests[lampKey(lamp)]) g.setLetter(lampKey(lamp), 'done');
+    if (q.feast >= feastEnd(g)) endFeast(g);
+    return;
+  }
+  // A moment to look at it first; whoever finished the quilt before this was built gets it on walking in.
+  const ready = solved(q) && atQuilt(g) && g.state.player.grounded && !g.state.player.onCloth;
+  q.pause = ready ? q.pause + dt : 0;
+  if (!ready) return;
+  if (g.quests[FESTIVAL] !== 'done') {
+    if (q.pause > 1.6) startFeast(g);
+    return;
+  }
+  // An errand or letter done since: its lantern lights the next time someone stands here.
+  const late = earned(g).find((l) => !g.quests[lampKey(l.id)]);
+  if (late && q.pause > 1) {
+    q.pause = -4;
+    g.setLetter(lampKey(late.id), 'done');
+    g.say(`又亮了一盞燈籠。${late.name}來過，留了一句話：「${late.line}」`);
+  }
+}
+
 /** The quilt follows the bridge's line. */
 export function festivalStep(g: Game, dt: number): void {
   if (!festivalOn(g)) return;
   const q = quilt(g);
+  feastStep(g, q, dt);
   const up = raised(g);
   if (up !== q.up) {
     q.up = up;
@@ -202,7 +314,11 @@ export function festivalGoal(g: Game): { title: string; text: string } | undefin
   if (!g.quests[FESTIVAL]) return { title: '（可選）老裁縫在找人', text: '城裡的窗都亮得差不多了。到右上收件台旁，找老裁縫說說話。' };
   const q = quilt(g);
   const title = '（可選）廣場縫補節';
-  if (solved(q)) return inYard(g) ? { title, text: '八塊布都接上了，紅線繞成一圈。這張大被，就是整座城的地圖。' } : undefined;
+  if (feastOn(g)) return { title, text: '點一下畫面或按任意鍵可以略過。' };
+  if (solved(q)) {
+    if (inYard(g)) return { title, text: '八塊布都接上了，紅線繞成一圈。這張大被，就是整座城的地圖。' };
+    return g.quests[FESTIVAL] === 'done' ? undefined : { title, text: '八塊布都接上了。回右下的空地看看。' };
+  }
   const pile = inBasket(q).length;
   if (!inYard(g)) return { title, text: `右下的空地掛著一張大被${pile ? `，還有 ${pile + (q.hand ? 1 : 0)} 塊布沒縫` : ''}。從平臺左緣跳下來，走過承托板就到。` };
   const rows = g.state.anchor === 'hang' ? '布橋沒接上，大被升不起來：先按 1 接上扣眼。' : q.up ? '現在補得到下排；按 Q 放線，換上排。' : '現在補得到上排；按 E 收線，換下排。';

@@ -1,6 +1,7 @@
 import { loadModel } from './models';
 import type { Group } from 'three';
 import type { Game } from '../game/game';
+import { TAILOR_AT, guestsHere } from '../game/festival';
 
 const models: Record<string, [string, string]> = {
   'laundry-lane': ['lane_life', 'resident_lane-neighbor'],
@@ -35,7 +36,13 @@ export function districtLife(parent: Group, id: string) {
     const swatches = dye ? Array.from({length: 7}, (_, i) => scene.getObjectByName('dip_' + i)) : [];
     const drops = dye ? [0, 1, 2].map(i => scene.getObjectByName('drop_' + i)) : [];
     parent.add(scene);
+    const home = person.position.clone();
     animate = game => {
+      // The tailor comes down to the yard for the 縫補節 (H01 §18.66).
+      if (id === 'patchwork-plaza') {
+        if (guestsHere(game)) person.position.set(TAILOR_AT.x, TAILOR_AT.y, -0.24);
+        else person.position.copy(home);
+      }
       const { uiTime: t, player, toggles } = game.state;
       const dx = player.x - person.position.x;
       const near = Math.abs(dx) < 1.35 && Math.abs(player.y - person.position.y) < 0.45;
