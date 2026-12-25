@@ -129,6 +129,14 @@ export function strayTalk(g: Game, r: Resident): string | undefined {
   return TEXT.wake;
 }
 
+/** The way to the tray from here. */
+const toTray = (g: Game): string => {
+  const at = g.region();
+  if (at === 'right') return '';
+  if (at === 'left' || at === 'cloth') return g.state.anchor === 'upper' ? '過橋到右平台，' : '按 1 搭橋到右平台，';
+  return `${rampInWay(g)}走分信間的階梯上右平台，`;
+};
+
 export function strayInteractions(g: Game): Interaction[] {
   if (!onShift(g)) return [];
   const s = g.state;
@@ -234,6 +242,10 @@ export function strayStep(g: Game, dt: number): void {
 export const strayNote = (g: Game): string =>
   g.quests[STRAY] === 'done' && g.quests[BLANK] === 'met' ? '布袋裡還有沒放下的小船：帶到第 5 關回線渡口，放進河裡。' : '';
 
+/** Level 7: the ramp hangs over the disc's handle and the hall's lower door (H01 §18.68). */
+export const rampInWay = (g: Game): string =>
+  g.level.sorter && g.state.anchor === 'lower' && !g.state.layer && g.region() !== 'right' ? '先按 X 拆下布坡，' : '';
+
 /** The goal panel while this is open. */
 export function strayGoal(g: Game): { title: string; text: string } | undefined {
   if (!asleep(g)) return undefined;
@@ -242,13 +254,13 @@ export function strayGoal(g: Game): { title: string; text: string } | undefined 
   if (allPlaced(g)) return { title, text: '有名字的信都放好了，剩下三封沒有地址。回左岸叫醒郵差。' };
   const s = g.state;
   const n = held(g).length;
-  const mail = n ? `身上有 ${n} 封信：走進分信間，站到信格前，按 Tab 挑信、按 F 放進去。放錯沒關係。` : '';
+  const mail = n ? `身上有 ${n} 封信：${rampInWay(g)}走進分信間，站到信格前，按 Tab 挑信、按 F 放進去。放錯沒關係。` : '';
   if (sacksMoving(g)) return { title, text: '郵袋正在路上。' + mail };
   if (sackThere(g, 'down') && s.stray.down >= 1) return { title, text: '下層的郵袋停在歪窗小門邊，走過去按 F 收信。' + mail };
   if (sackThere(g, 'up') && s.stray.up >= 1) return { title, text: '上層的郵袋回到右平台的托盤了，按 F 收信。' + mail };
   const [down, up] = [sackThere(g, 'down'), sackThere(g, 'up')];
-  if (down && up) return { title, text: '走分信間的階梯上右平台，在托盤按 F 寄出郵袋。分揀盤轉向哪邊，就寄哪一袋。' };
+  if (down && up) return { title, text: `${toTray(g)}在托盤按 F 寄出郵袋。分揀盤轉向哪邊，就寄哪一袋。` };
   if (down || up)
-    return { title, text: `${mail}還有一袋在托盤上，要走${up ? '上層：到下層解開分揀盤、掛上身線，站上左邊' : '下層：到下層解開分揀盤、掛上身線，站上右邊'}腳墊拉到底、扣住，再回托盤寄出。` };
+    return { title, text: `${mail}還有一袋在托盤上，要走${up ? '上' : '下'}層：${mail ? '' : rampInWay(g)}到下層解開分揀盤、掛上身線，站上${up ? '左' : '右'}邊腳墊拉到底、扣住，再回托盤寄出。` };
   return { title, text: mail };
 }

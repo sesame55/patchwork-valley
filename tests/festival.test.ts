@@ -320,7 +320,9 @@ describe('afterwards', () => {
         // The ferry's receiver first tells of the boats, when there were any.
         const line = says(g, r.id);
         expect(line, r.id).not.toBe(usual);
-        if (r.id !== TAILOR) expect(says(g, r.id), r.id).toBe(usual);
+        // The kid no longer waits for the market to open (H01 §18.68).
+        if (r.id === 'valley-kid') expect(says(g, r.id)).toContain('每天');
+        else if (r.id !== TAILOR) expect(says(g, r.id), r.id).toBe(usual);
         else expect(says(g, r.id)).toBe(r.lines.after);
         g.reset();
         expect(says(g, r.id), r.id).toBe(line);

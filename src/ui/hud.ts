@@ -28,19 +28,24 @@ const overlaps = (a: Rect, b: Rect) => a.l < b.r + PAD && a.r > b.l - PAD && a.t
  * away from the actor; if it still covers the actor (close-up), fade it.
  * Returns the label's screen rect, or null when hidden.
  */
-function placePin(el: HTMLElement, at: { x: number; y: number }, actor: Rect): Rect | null {
+function placePin(el: HTMLElement, at: { x: number; y: number }, actor: Rect, status: Rect): Rect | null {
   if (el.hidden) return null;
   const w = el.offsetWidth;
   const h = el.offsetHeight;
   const gap = 14;
   let side: 'above' | 'left' | 'right' = 'above';
   let rect: Rect = { l: at.x - w / 2, r: at.x + w / 2, t: at.y - gap - h, b: at.y - gap };
-  if (overlaps(rect, actor)) {
-    side = (actor.l + actor.r) / 2 > at.x ? 'left' : 'right';
+  const onStatus = overlaps(rect, status); // the camera has come close: beside the eyelet instead
+  if (onStatus || overlaps(rect, actor)) {
+    side = !onStatus && (actor.l + actor.r) / 2 > at.x ? 'left' : 'right';
     rect =
       side === 'left'
         ? { l: at.x - gap - w, r: at.x - gap, t: at.y - h / 2, b: at.y + h / 2 }
         : { l: at.x + gap, r: at.x + gap + w, t: at.y - h / 2, b: at.y + h / 2 };
+  }
+  if (onStatus) {
+    const down = Math.max(0, status.b + 6 - rect.t);
+    rect = { ...rect, t: rect.t + down, b: rect.b + down };
   }
   el.dataset.side = side;
   el.classList.toggle('faded', overlaps(rect, actor));
@@ -161,9 +166,11 @@ export class Hud {
     const away = !!g.state.layer || !!g.state.layerMove || g.showing;
     pinU.classList.toggle('away', away);
     pinL.classList.toggle('away', away);
+    const row = document.querySelector<HTMLElement>('.badges')!;
+    const status: Rect = { l: row.offsetLeft, r: row.offsetLeft + row.offsetWidth, t: row.offsetTop, b: row.offsetTop + row.offsetHeight };
     const rects = away
       ? []
-      : [placePin(pinU, this.view.eyeletScreen('upper'), actor), placePin(pinL, this.view.eyeletScreen('lower'), actor)].filter(
+      : [placePin(pinU, this.view.eyeletScreen('upper'), actor, status), placePin(pinL, this.view.eyeletScreen('lower'), actor, status)].filter(
           (r): r is Rect => r !== null,
         );
 

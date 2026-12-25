@@ -4,7 +4,7 @@ import type { Game, Interaction } from './game';
 import { letterNote } from './letters';
 import { atQuilt, cellHere, festivalGoal } from './festival';
 import { riverGoal } from './river';
-import { strayGoal, strayNote } from './stray';
+import { rampInWay, strayGoal, strayNote } from './stray';
 import { collectibles } from './progress';
 import { lineSnag, onPad, raftDocked, settled, snagAdvice } from './reel';
 
@@ -49,13 +49,15 @@ export function stepsFor(level: LevelData): string[] {
 }
 
 /** What R does once the level is won: a mended level opened again only goes back to its entrance (save.ts). */
-const replay = (game: Game) => (game.afterReset ? '按 R 回到入口，按「重新挑戰」從頭解。' : '按 R 重新開始。');
+const replay = (game: Game) => (game.afterReset ? '按 R 回到入口。' : '按 R 重新開始。');
 
+const HOW_MAX = 3;
 /** What is still to be found in this level, by name (this run and the save), with a short 'how' where given. */
 function finds(game: Game, how: Record<string, string> = {}, skip = ''): string {
   const left = collectibles(game.level).filter((i) => i.id !== skip && !game.hasFound(i.id));
   if (!left.length) return skip ? '' : '這一關的東西都找齊了。';
-  return `還沒找到：${left.map((i) => i.name + (how[i.id] ? `（${how[i.id]}）` : '')).join('、')}。`;
+  // The how only once few are left: a long list has to stay readable (H01 §18.68).
+  return `還沒找到：${left.map((i) => i.name + (how[i.id] && left.length <= HOW_MAX ? `（${how[i.id]}）` : '')).join('、')}。`;
 }
 
 export function guidance(game: Game): Guidance {
@@ -70,7 +72,7 @@ export function guidance(game: Game): Guidance {
     return {
       ...g,
       title: `（可選）${BL.name}`,
-      text: BL.guide ?? `這裡只放可選的東西，主線都在前面。看完按 S（或 ↓）回到${BL.front ?? '工坊前面'}，繼續「${g.title}」。`,
+      text: BL.guide ?? `這裡只放可選的東西，主線都在前面。看完按 S（或 ↓）回到${BL.front ?? '工坊前面'}${game.state.won ? '' : `，繼續「${g.title}」`}。`,
       hint: interactionHint(game),
     };
   }
@@ -81,11 +83,12 @@ export function guidance(game: Game): Guidance {
     return {
       ...g,
       title: '（可選）補蓋繞圈郵戳',
-      text: '郵差留了一個練習郵包在接籃架托盤。把分揀盤轉向上層（左邊腳墊）並扣住，再到托盤按 F 送出，不做也不影響通關。' + letterNote(game) + finds(game, {}, 'postmark-loop'),
+      text: letterNote(game) + '郵差留了一個練習郵包在托盤上。' + rampInWay(game) + '把分揀盤轉向上層（左邊腳墊）並扣住，再到托盤按 F 送出。' + finds(game, {}, 'postmark-loop'),
       hint: interactionHint(game),
     };
   }
-  return { ...g, text: strayNote(game) + g.text + letterNote(game), hint: interactionHint(game) };
+  // What is in your bag comes first: the level itself is done.
+  return { ...g, text: strayNote(game) + letterNote(game) + g.text, hint: interactionHint(game) };
 }
 
 function levelGuidance(game: Game): Guidance {
@@ -402,7 +405,7 @@ function plazaGuidance(game: Game): Guidance {
     if (!s.latched)
       return game.rackAtTop
         ? g(1, '扣住送貨架', '送貨架升到頂了。走到橋頭的止回扣旁按 F 扣住。')
-        : g(1, '送貨架降下去了', '布橋沒有繃緊，送貨架升不到頂。從平臺左緣跳下，沿台階回左站，按 1 接上扣眼並收緊。');
+        : g(1, '送貨架降下去了', '布橋沒有繃緊，送貨架升不到頂。' + (s.anchor === 'upper' ? '' : '按 1 接上扣眼，') + '按 E 收緊到 60% 以上。');
     if (!s.flipped) return g(2, '翻開廣場掛布', '往右走到平臺邊垂下的掛布上方，按 F 翻開。');
     if (!station) return g(4, '啟動收件台', '往右走到收件台的燈旁按 F。');
     return null;
@@ -414,7 +417,7 @@ function plazaGuidance(game: Game): Guidance {
     return g(
       3,
       '下去補上軌道',
-      '掛布背面的舊路圖少了一塊承托板。從平臺左緣跳下，沿台階回左站，按 2 改接低扣眼走到右下。',
+      '掛布背面的舊路圖少了一塊承托板。' + (s.anchor === 'lower' ? '' : '按 2 改接低扣眼，') + '從平臺左緣走下布坡，往右走到右下。',
     );
   }
 
@@ -591,7 +594,7 @@ function postGuidance(game: Game): Guidance {
   if (so.basket === 'delivered')
     return below
       ? g(5, '走出歪窗門', '歪窗小門打開了。往右走出郵局。')
-      : g(5, '下到下層', '布籃已經送進歪窗小門。從右平台左緣跳下下層，往右走出郵局。' + (hall ? '也可以從分信間的階梯走下去。' : ''));
+      : g(5, '下到下層', '布籃已經送進歪窗小門。' + (s.anchor === 'upper' ? (onTop ? '按 X 拆下布橋，從右平台左緣跳到下層' : '按 2 接成坡道，走到下層') : onTop ? '從右平台左緣跳到下層' : '走到下層') + '，往右走出郵局。' + (hall ? '也可以從分信間的階梯走下去。' : ''));
   if (so.basket === 'loop') return g(4, '布籃繞上層', '布籃正從上層出口繞過空郵袋回收架，等它回到托盤。');
   if (so.basket === 'down') return g(4, '布籃送往下層', '布籃正從下層出口滑向歪窗小門。');
 
@@ -627,8 +630,8 @@ function postGuidance(game: Game): Guidance {
   }
 
   if (!r.latched) {
-    if (below) return g(2, '掛上身線', `到分揀盤正下方的拉柄按 F，掛上身線。${signNote}`);
-    return g(2, '下到下層', '分揀盤在下層。從左岸邊緣跳下去，或按 2 接成坡道走下去；回來時爬郵袋堆。' + (onTop ? (hall ? '右邊的門通分信間，階梯也通下層。' : '右平台後面有一扇閂著的門，拉開就多一道階梯可走。') : ''));
+    if (below || (region === 'cloth' && s.anchor === 'lower')) return g(2, '掛上身線', `${rampInWay(game)}到分揀盤正下方的拉柄按 F，掛上身線。${signNote}`);
+    return g(2, '下到下層', `分揀盤在下層。${s.anchor === 'hang' ? '' : '按 X 拆下布，'}從${onTop ? '右平台左緣' : '左岸邊緣'}跳下去；回來時爬郵袋堆。` + (onTop ? (hall ? '右邊的門通分信間，階梯也通下層。' : '右平台後面有一扇閂著的門，拉開就多一道階梯可走。') : ''));
   }
 
   if (r.teeth < 0 && so.postmark)
@@ -639,6 +642,18 @@ function postGuidance(game: Game): Guidance {
     return g(4, '回到右平台', region === 'left' ? `${bridge}，到右平台的托盤。` : `爬郵袋堆回左岸，${bridge}，到右平台的托盤。`);
   }
   return g(4, '放籃分揀', '接籃架和分揀盤都扣住了。到托盤旁按 F 把布籃放上接籃架。');
+}
+
+/** With the line in hand the way down is the cloth: it lets go right over the pad (H01 §18.68). */
+function ontoPad(game: Game, side: '左' | '右'): string {
+  switch (game.state.anchor) {
+    case 'upper':
+      return `沿布橋走到${side}邊白墊的正上方，按 2 再按 1，布離開腳下，就落到白墊上。`;
+    case 'lower':
+      return `沿布坡走到${side}邊白墊的正上方，按 1，布離開腳下，就落到白墊上。`;
+    default:
+      return `從${side}岸邊緣跳下谷底，走到${side}邊的白墊。`;
+  }
 }
 
 /**
@@ -676,7 +691,7 @@ function quiltGuidance(game: Game): Guidance {
   // Stage 2: the last red line.
   if (stage >= 2) {
     if (!r.hooked) {
-      if (!below) return g(4, '回到谷底', `最後一段在谷底中央。從岸邊跳下去，或沿布坡走下去。${rubNote}`);
+      if (!below) return g(4, '回到谷底', `最後一段在谷底中央。${s.anchor === 'hang' ? '' : '按 X 拆下布，'}從岸邊跳下去。${rubNote}`);
       return g(4, '掛上止回梭', `走到谷底中央的止回梭按 F，掛上身線。${rubNote}`);
     }
     if (r.teeth < R.teeth)
@@ -705,7 +720,7 @@ function quiltGuidance(game: Game): Guidance {
       if (lineSnag(game)) return g(3, '身線擦到岸邊', `直線會擦到右岸邊緣（紅點處）。${snagAdvice(game)}`);
       if (region === 'right') return g(3, '繞過岸邊導柱', '先到右岸邊緣的導柱按 F，把身線繞上柱頂，再下到谷底。');
     }
-    if (!below) return g(3, '下到谷底', '從右岸邊緣跳下谷底，走到右邊的白墊。');
+    if (!below) return g(3, '下到谷底', ontoPad(game, '右'));
     return pad
       ? g(3, '拉下右半窗', '站在右邊白墊上按 E，把右半窗往下拉到和左半窗一樣高。')
       : g(3, '站上右邊白墊', '走到谷底右邊的白墊，按 E 拉右半窗。');
@@ -716,7 +731,7 @@ function quiltGuidance(game: Game): Guidance {
     if (region === 'left') return g(1, '翻開回程布頭', '左岸上有一塊翻起一角的布頭。走過去按 F 翻開。');
     if (p.onCloth && s.anchor === 'lower') return g(1, '走上左岸', '沿布坡往左走上左岸。');
     if (s.anchor !== 'lower') return g(1, '接成坡道上左岸', '你在谷底。按 2 或點低扣眼，布會從左岸搭下來成一道坡。');
-    return g(1, '走上布坡', '沿布坡往左走上左岸。');
+    return g(1, '走上布坡', '先往右走到坡道的低端，踏上斜布，再一路往左走上左岸。');
   }
   if (!r.hooked) {
     if (region === 'left') return g(2, '掛上布頭下的梭柄', '走到岸邊的梭柄按 F，掛上身線。');
@@ -724,7 +739,7 @@ function quiltGuidance(game: Game): Guidance {
   }
   if (r.latched) return g(2, '收回身線', '左半窗扣住了。按 X 收回身線，居民會接上第一段白線。');
   if (r.teeth >= R.teeth) return g(2, '扣住左半窗', '到白墊左邊的止回扣按 F 扣住。');
-  if (!below) return g(2, '下到谷底', '從左岸邊緣跳下谷底，走到左邊的白墊。');
+  if (!below) return g(2, '下到谷底', ontoPad(game, '左'));
   return pad
     ? g(2, '拉起左半窗', '站在左邊白墊上按 E，把左半窗拉到中央。')
     : g(2, '站上左邊白墊', '走到谷底左邊的白墊，按 E 拉左半窗。');

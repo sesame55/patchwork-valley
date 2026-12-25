@@ -135,11 +135,17 @@ export function cellHere(g: Game): number {
   return col < 0 ? 0 : cellAt(col, quilt(g).up ? 0 : 1);
 }
 
+/** From wherever they stand: with the bridge up, its edge leads back over the bridge, not down. */
+const wayDown = (g: Game): string =>
+  g.state.anchor === 'hang'
+    ? '從平臺左緣跳下來，往右走過承托板就到。'
+    : `${g.state.anchor === 'upper' ? '按 2 把布橋改成坡道，' : ''}${g.state.player.x > 0.4 && g.state.player.y > 2.6 ? '從平臺左緣走下布坡，' : '沿坡道'}往右走就到。`;
+
 export function festivalTalk(g: Game, r: Resident): string | undefined {
   if (r.id !== TAILOR || !here(g)) return undefined;
   if (!g.quests[FESTIVAL]) {
     g.setLetter(FESTIVAL, 'met');
-    g.say('右下的空地掛起了一張大被，旁邊的布籃裡有八塊布。從平臺左緣跳下去，走過承托板就到。');
+    g.say(`右下的空地掛起了一張大被，旁邊的布籃裡有八塊布。${wayDown(g)}`);
     return '窗都亮得差不多了。我想縫一張大的，你來幫我接線好嗎？';
   }
   // Afterwards, back upstairs, they have their own lines again.
@@ -315,8 +321,8 @@ export function replayFeast(g: Game): boolean {
 }
 
 /** Afterwards each neighbour speaks of it once a visit, then says their usual line. `away`: their lantern is still dark. */
-const RECALL: Record<string, { line: string; away?: string }> = {
-  'valley-kid': { line: '那天我也在廣場！最左邊那盞燈籠，是我點的。' },
+const RECALL: Record<string, { line: string; away?: string; then?: string }> = {
+  'valley-kid': { line: '那天我也在廣場！最左邊那盞燈籠，是我點的。', then: '路修好了，小旗也插上了。我現在每天都沿著這條路跑去廣場。' },
   'shop-patcher': { line: '那八塊布，我後來又量了一次。還是一樣大，縫得真好。' },
   'lane-neighbor': { line: '那張大被不用收。掛在廣場上，每天都有人去看。', away: '廣場那張大被真好看。留給我的那盞燈籠，還沒亮呢。' },
   'lane-presser': { line: '廣場那張大被，八塊布都是我先熨平的。沒有皺吧？' },
@@ -328,7 +334,9 @@ const RECALL: Record<string, { line: string; away?: string }> = {
 /** `usual`: nothing of their own is still open (their errand, a sleeping carrier, letters to hand out). */
 export function festivalRecall(g: Game, r: Resident, usual: boolean): string | undefined {
   const said = RECALL[r.id];
-  if (!said || !usual || !seenFeast(g) || guestsHere(g) || g.state.recalled.includes(r.id)) return undefined;
+  if (!said || !usual || !seenFeast(g) || guestsHere(g)) return undefined;
+  // `then`: where their usual line still waits for the market to open.
+  if (g.state.recalled.includes(r.id)) return said.then;
   const lamp = LAMPS.find((l) => l.name === r.name);
   if (lamp && g.quests[lamp.quest] !== 'done' && !said.away) return undefined;
   g.state.recalled.push(r.id);
@@ -387,7 +395,7 @@ export function festivalGoal(g: Game): { title: string; text: string } | undefin
     return lateLamp(g) ? { title, text: '大被前有一盞燈籠可以亮了。到右下的空地看看。' } : undefined;
   }
   const pile = inBasket(q).length;
-  if (!inYard(g)) return { title, text: `右下的空地掛著一張大被${pile ? `，還有 ${pile + (q.hand ? 1 : 0)} 塊布沒縫` : ''}。從平臺左緣跳下來，走過承托板就到。` };
+  if (!inYard(g)) return { title, text: `右下的空地掛著一張大被${pile ? `，還有 ${pile + (q.hand ? 1 : 0)} 塊布沒縫` : ''}。${wayDown(g)}` };
   const rows = g.state.anchor === 'hang' ? '布橋沒接上，大被升不起來：先按 1 接上扣眼。' : q.up ? '現在補得到下排；按 Q 放線，換上排。' : '現在補得到上排；按 E 收線，換下排。';
   if (q.hand) return { title, text: `${patchName(q.hand)}：「${CLUES[q.hand]}」站到一欄前面，按 F 縫上。${rows}` };
   if (pile) return { title, text: `到右邊的布籃按 F 拿一塊布，再按一次換下一塊。${rows}` };

@@ -90,6 +90,8 @@ export function riverInteractions(g: Game): Interaction[] {
     if (!boats(g).length) add('raft:blank', '白紙摺的船', '點上燈，放進河裡', spot, d, () => setBlank(g));
     add('raft:go', '筏上發條', '繼續過河', spot, d + 0.01, () => {
       s.river.stop = 'passed';
+      // Next time the boat comes first again, not this.
+      g.setFocus(undefined);
       g.say('渡筏又慢慢動了起來。');
       return true;
     });

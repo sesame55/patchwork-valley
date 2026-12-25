@@ -107,5 +107,5 @@ export function carrierLine(g: Game, r: Resident): string | undefined {
 export function letterNote(g: Game): string {
   if (basketFull(g)) return '左岸邊緣的取信籃裡有信。';
   const n = heldLetters(g).length;
-  return n ? `身上有 ${n} 封信：走近居民，按 Tab 挑信、按 F 交出去（信封在收集冊）。` : '';
+  return n ? `身上有 ${n} 封信：走近居民，按 Tab 挑信、按 F 交出去。` : '';
 }
