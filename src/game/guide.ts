@@ -6,7 +6,7 @@ import { atQuilt, cellHere, festivalGoal } from './festival';
 import { riverGoal } from './river';
 import { rampInWay, strayGoal, strayNote } from './stray';
 import { collectibles } from './progress';
-import { lineSnag, onPad, raftDocked, settled, snagAdvice } from './reel';
+import { dropPad, lineSnag, onPad, raftDocked, settled, snagAdvice } from './reel';
 
 export interface Guidance {
   step: number; // 1..5 for the progress strip
@@ -648,9 +648,9 @@ function postGuidance(game: Game): Guidance {
 function ontoPad(game: Game, side: '左' | '右'): string {
   switch (game.state.anchor) {
     case 'upper':
-      return `沿布橋走到${side}邊白墊的正上方，按 2 再按 1，布離開腳下，就落到白墊上。`;
+      return `沿布橋走到腳印記號上，按 2 再按 1，布離開腳下，就落到${side}邊的白墊上。`;
     case 'lower':
-      return `沿布坡走到${side}邊白墊的正上方，按 1，布離開腳下，就落到白墊上。`;
+      return `沿布坡走到腳印記號上，按 1，布離開腳下，就落到${side}邊的白墊上。`;
     default:
       return `從${side}岸邊緣跳下谷底，走到${side}邊的白墊。`;
   }
@@ -671,7 +671,8 @@ function quiltGuidance(game: Game): Guidance {
   const region = game.region();
   const stage = s.stage;
   const done = [!!s.toggles.clothEnd, stage >= 1, stage >= 2, s.won || (stage >= 2 && r.teeth >= R.teeth), s.won];
-  const hint = interactionHint(game) || (p.onCloth && game.slack ? '布太鬆了，按 E 收線' : '');
+  const drop = dropPad(game)?.over ? (s.anchor === 'upper' ? '白墊在正下方：按 2 再按 1' : '白墊在正下方：按 1') : '';
+  const hint = interactionHint(game) || drop || (p.onCloth && game.slack ? '布太鬆了，按 E 收線' : '');
   const g = (step: number, title: string, text: string): Guidance => ({ step, title, text, hint, done });
   const below = region === 'valley' || (region === 'air' && p.y < 1.9 && Math.abs(p.x) < 2.1);
   const pad = onPad(game);

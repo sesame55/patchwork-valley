@@ -10,6 +10,7 @@ import type { LevelData } from '../level/types';
 import { type LoadedAssets, fitToHeight, propsCritter, setShadows } from './assets';
 import { FestivalView } from './festival';
 import { RiverView } from './river';
+import { PadMark } from './padMark';
 import { StrayView } from './stray';
 import { CATCH, LastBasket, PAST_DOOR, along, caught, sorterRoute } from './basketTrail';
 import { LetterBasket, LetterChange } from './letters';
@@ -118,6 +119,7 @@ export class GameView {
   private sendSeen = false;
   private sendT = 0;
   private readonly lastBasket: LastBasket;
+  private padMark?: PadMark;
   private readonly stray: StrayView;
   private readonly river: RiverView;
   private readonly festival: FestivalView;
@@ -294,6 +296,7 @@ export class GameView {
     this.job17 = startJob(this.scene, level.id);
     this.lastBasket = new LastBasket(this.scene, level.id);
     this.stray = new StrayView(level, this.scene);
+    if (level.reelStages) this.padMark = new PadMark(this.scene);
     this.river = new RiverView(level, this.scene);
     this.festival = new FestivalView(level, this.scene);
     this.scenery = buildScenery(level);
@@ -740,6 +743,7 @@ export class GameView {
       this.mixer.update(dt);
     }
     this.animateFlipEnding(game);
+    this.padMark?.update(game);
     this.stray.update(game, this.back ? this.back.depth(game) : 0);
     this.river.update(game, dt);
     this.festival.update(game, dt);

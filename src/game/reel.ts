@@ -97,6 +97,22 @@ export function onPad(g: Game): boolean {
   return padSide(g) !== 0;
 }
 
+/**
+ * Level 8, line in hand and the pad still to be reached: the way down is to let go of the cloth right
+ * over it. The pad's middle, and whether the player stands over it (H01 §18.69).
+ */
+export function dropPad(g: Game): { x: number; y: number; over: boolean } | null {
+  const R = g.reelDef;
+  const s = g.state;
+  const r = s.reel;
+  if (!g.level.reelStages || !R || !r.hooked || r.latched || r.teeth || s.won || s.anchor === 'hang' || !g.settled) return null;
+  if (R.post && !r.wrapped) return null;
+  const p = s.player;
+  // On the ground beside the pad it is a plain walk; the bank is level with the bridge.
+  if (!p.onCloth && p.y < R.pad.y + 1) return null;
+  return { x: (R.pad.minX + R.pad.maxX) / 2, y: R.pad.y, over: p.onCloth && p.x > R.pad.minX && p.x < R.pad.maxX };
+}
+
 /** The reel has reached its target tooth (no tooth in progress). */
 export function settled(g: Game): boolean {
   const r = g.state.reel;

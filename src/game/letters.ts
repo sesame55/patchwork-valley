@@ -103,9 +103,13 @@ export function carrierLine(g: Game, r: Resident): string | undefined {
   return `還有 ${left.length} 封在你身上。認不出來，就拿給路上的人看看。`;
 }
 
+export const MAP_TIP = '按 M 開地圖，點站名就能直接過去。';
+
 /** One line for the goal panel while looking around: letters waiting, or letters to deliver. */
 export function letterNote(g: Game): string {
   if (basketFull(g)) return '左岸邊緣的取信籃裡有信。';
   const n = heldLetters(g).length;
-  return n ? `身上有 ${n} 封信：走近居民，按 Tab 挑信、按 F 交出去。` : '';
+  // Until the first one is delivered: the walk back is long, and the map takes you there (H01 §18.69).
+  const tip = LETTERS.some((l) => delivered(g, l)) ? '' : MAP_TIP;
+  return n ? `身上有 ${n} 封信：走近居民，按 Tab 挑信、按 F 交出去。${tip}` : '';
 }

@@ -313,7 +313,7 @@ export class Game {
     if (key === 'basket') {
       for (const l of LETTERS) if (l.id !== 'letter-home' && !this.quests[l.id]) this.setLetter(l.id, 'met');
       say(HANDOUT);
-      this.say('兩封信順著繩子滑進取信籃。你把它們收進布袋，信封的樣子記在收集冊裡。');
+      this.say('兩封信順著繩子滑進取信籃。你把它們收進布袋，信封的樣子記在收集冊裡。按 M 開地圖，點站名就能直接過去。');
       return true;
     }
     const l = heldLetters(this).find((x) => x.id === key);

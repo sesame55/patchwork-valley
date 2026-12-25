@@ -4,6 +4,7 @@ import { guidance } from '../src/game/guide';
 import { applyRepaired } from '../src/game/save';
 import { placeAtDoor, arrivalDoor } from '../src/game/doors';
 import { LEVELS, LEVEL_ORDER } from '../src/level';
+import { dropPad, padSide } from '../src/game/reel';
 import { SPOTS } from '../src/game/river';
 
 /*
@@ -107,7 +108,16 @@ describe('what the playthrough put right', () => {
     const g = play(open('quilt-reverse'), '2');
     expect(goal(g)).toContain('先往右走到坡道的低端');
     play(g, 'd a~布頭 f d~掛上 f');
-    expect(goal(g)).toContain('左邊白墊的正上方，按 1');
+    expect(goal(g)).toContain('腳印記號上，按 1');
+    // The footprints lie on the cloth over the pad; standing on them, 1 is the way down (H01 §18.69).
+    const drop = dropPad(g)!;
+    expect([drop.x, drop.over]).toEqual([-0.95, false]);
+    play(g, 'd:-0.95');
+    expect(dropPad(g)!.over).toBe(true);
+    expect(guidance(g).hint).toBe('白墊在正下方：按 1');
+    play(g, '1 1');
+    expect(padSide(g)).toBe(1);
+    expect(dropPad(g)).toBeNull();
   });
 
   it('07: the ramp hangs over the handle; the goal says to take it down', () => {
@@ -131,7 +141,11 @@ describe('what the playthrough put right', () => {
   it('carried letters come first in the goal, before what is still to be found', () => {
     const g = open('patch-shop', { 'letter-blue': 'met', 'post-carrier': 'met' }, 'lane-west');
     expect(goal(g).startsWith('身上有 1 封信')).toBe(true);
-    expect(goal(g).length).toBeLessThan(95);
+    expect(goal(g)).toContain('按 M 開地圖');
+    expect(goal(g).length).toBeLessThan(100);
+    g.quests['letter-blue'] = 'done';
+    g.quests['letter-three'] = 'met';
+    expect(goal(g)).not.toContain('按 M 開地圖');
   });
 
   it('05: after going on without the blank boat, the next stop offers the boat again', () => {

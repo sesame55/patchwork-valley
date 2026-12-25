@@ -2,6 +2,8 @@ import type { Game } from '../game/game';
 import type { Guidance } from '../game/guide';
 import type { LevelData, Vec2 } from '../level/types';
 import type { GameView } from '../render/view';
+import { heightAtX } from '../game/cloth';
+import { dropPad } from '../game/reel';
 
 /**
  * Visual cues for the current goal (toggle: 提示 button or H, saved in localStorage):
@@ -148,12 +150,16 @@ TARGETS['inverted-post'] = {
 
 TARGETS['quilt-reverse'] = {
   接成坡道上左岸: (L) => L.eyelets.lower,
-  走上布坡: at(-2.6, 2.5),
+  走上布坡: (L) => L.eyelets.lower,
   走上左岸: at(-2.6, 2.5),
   翻開回程布頭: spot('clothEnd'),
   掛上布頭下的梭柄: reelPoint('handle'),
   回到左岸: (L, g) => (g.state.stage >= 1 ? ladder(0)(L, g) : reelPoint('handle')(L, g)),
-  下到谷底: padCentre,
+  // Over the footprints on the cloth while there is one to let go of (H01 §18.69).
+  下到谷底: (L, g) => {
+    const drop = dropPad(g);
+    return drop ? { x: drop.x, y: (heightAtX(g.shape, drop.x) ?? drop.y) } : padCentre(L, g);
+  },
   站上左邊白墊: padCentre,
   拉起左半窗: padCentre,
   扣住左半窗: reelPoint('check'),

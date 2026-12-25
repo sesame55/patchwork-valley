@@ -1,6 +1,6 @@
 import type { Resident } from '../level/types';
 import type { Game, Interaction } from './game';
-import { CARRIER, LETTERS, delivered } from './letters';
+import { CARRIER, LETTERS, MAP_TIP, delivered } from './letters';
 import type { QuestState } from './progress';
 
 /**
@@ -240,7 +240,7 @@ export function strayStep(g: Game, dt: number): void {
 
 /** One line for the goal panel once the postman is awake: the boats are for the river (river.ts). */
 export const strayNote = (g: Game): string =>
-  g.quests[STRAY] === 'done' && g.quests[BLANK] === 'met' ? '布袋裡還有沒放下的小船：帶到第 5 關回線渡口，放進河裡。' : '';
+  g.quests[STRAY] === 'done' && g.quests[BLANK] === 'met' ? `布袋裡還有沒放下的小船：帶到第 5 關回線渡口，放進河裡。${MAP_TIP}` : '';
 
 /** Level 7: the ramp hangs over the disc's handle and the hall's lower door (H01 §18.68). */
 export const rampInWay = (g: Game): string =>

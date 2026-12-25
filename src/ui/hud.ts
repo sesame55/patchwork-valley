@@ -327,7 +327,7 @@ export class Hud {
     });
     $('goal').textContent = guide.title;
     $('guide').textContent = forTouch(guide.text);
-    $('note').textContent = s.notice;
+    $('note').textContent = forTouch(s.notice);
     hint.hidden = !hintText || g.frozen;
     hint.textContent = hintText;
     hint.classList.toggle('nudge', !!nudge && hintText === nudge);
