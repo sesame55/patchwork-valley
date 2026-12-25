@@ -699,7 +699,7 @@ export class GameView {
     if (sc.checkPawl) sc.checkPawl.rotation.z = lerp(sc.checkPawl.rotation.z, s.latched ? -0.15 : 0.7, k(12));
     if (sc.doorBar) {
       sc.doorBar.userData.baseX ??= sc.doorBar.position.x;
-      sc.doorBar.position.x = sc.doorBar.userData.baseX - open * 0.6;
+      sc.doorBar.position.x = lerp(sc.doorBar.position.x, sc.doorBar.userData.baseX - (s.doorOpening ? 0.6 : 0), k(6));
     }
     if (sc.sample) sc.sample.visible = !s.sample;
     const eye = this.scenery.lowerEyelet as THREE.Mesh;
@@ -1755,7 +1755,7 @@ export class GameView {
     if (C && sc.trialCart) {
       const e = s.door * s.door * (3 - 2 * s.door);
       sc.trialCart.position.x = C.x + C.distance * e;
-      sc.trialCart.rotation.z = s.door > 0 && s.door < 1 ? Math.sin(s.time * 14) * 0.02 : 0;
+      sc.trialCart.rotation.z = Math.abs(game.doorPull - s.door) > 0.01 ? Math.sin(s.time * 14) * 0.02 : 0;
     }
   }
 

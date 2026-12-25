@@ -396,7 +396,10 @@ export interface LevelData {
     z: number;
     pulley: { x: number; y: number; z: number };
   };
-  /** Level 2: a door bar (F) that needs the rack held and the low eyelet stitched. */
+  /**
+   * Level 2: a door bar (F) that needs the rack held and the low eyelet stitched. Once pulled, the ramp's
+   * tension hauls the door up (Game.doorPull); `openSeconds` is the whole way.
+   */
   doorBar?: Spot & { openSeconds: number };
   /** Level 2 side path: a sample patch only reachable from a slack bridge. */
   sample?: {

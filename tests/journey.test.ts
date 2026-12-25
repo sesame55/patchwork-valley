@@ -68,7 +68,7 @@ function play(g: Game, steps: string): Game {
 describe('the whole road, by input alone', () => {
   const FIRST: Record<string, string> = {
     'old-sheet-valley': '1 e e d:2.2 f . x a:0 a 2 d a:-4 1 d',
-    'patch-shop': '1 e e d~止回 f d~覆布 f x a:1.5 2 d~門栓 f . . d',
+    'patch-shop': '1 e e d~止回 f d~覆布 f x a:1.5 2 d~門栓 f e e . . d',
     'laundry-lane': 'd:-3 1 e e d~夾 f a:-3 2 d~墊 f . d',
     'patchwork-plaza': '1 e e d~止回扣 f d~掛布 f d~收件 f 2 a:0.45 d a~承托 f . . . a:-4 1 d~領收 . . . . . . f',
     'return-ferry': 'd~拉柄 f a:-3.8 e e a~止回 f x . d:-2.4 . d:-0.5 f . . . . d~交 f',

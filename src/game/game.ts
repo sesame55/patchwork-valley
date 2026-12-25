@@ -421,6 +421,15 @@ export class Game {
     return anchor === 'upper' ? L.eyelets.upper : anchor === 'lower' ? L.eyelets.lower : L.cloth.hangEnd;
   }
 
+  /**
+   * Level 2, bar pulled: how far up the ramp's pull holds the back door, 0–1. The ring hauls the door as
+   * the bridge hauls the rack; at the top it stays up for good (H01 §18.69).
+   */
+  get doorPull(): number {
+    const s = this.state;
+    return s.unlocked ? 1 : s.doorOpening && s.anchor === 'lower' && this.settled ? s.tension : 0;
+  }
+
   /** The current cloth shape: shared by rendering and collision. */
   get shape(): ClothShape {
     return { root: this.level.cloth.root, end: this.state.end, sag: this.state.sag };
@@ -713,7 +722,9 @@ export class Game {
         this.say(delta > 0 ? `收線，橋面和${this.rackName}一起抬高。` : `放線，橋面和${this.rackName}一起降下。`);
       else this.say(delta > 0 ? '收線，布面抬高了一點。' : '放線，布面又垂下一些。');
     } else {
-      this.say(delta > 0 ? '收線，坡道變得更平直。' : '放線，坡道往下凹。');
+      if (s.doorOpening && !s.unlocked)
+        this.say(delta < 0 ? '放線，後門跟著往下垂。' : s.tension < 1 ? '收線，拉環把後門又往上捲了一段。' : '坡道繃得筆直，後門一路捲到頂。');
+      else this.say(delta > 0 ? '收線，坡道變得更平直。' : '放線，坡道往下凹。');
     }
     return true;
   }
@@ -1002,7 +1013,11 @@ export class Game {
         return true;
       case 'doorBar':
         s.doorOpening = true;
-        this.say('拉環被低扣眼拖緊，門栓搬開了。後門慢慢打開。');
+        this.say(
+          s.tension >= 1
+            ? '門栓搬開了。坡道繃得筆直，拉環一口氣把後門捲到頂。'
+            : '門栓搬開了。後門連著坡道的拉環：坡道收得多緊，門就捲得多高。按 E 再收緊。',
+        );
         return true;
       case 'sample':
         s.sample = true;
@@ -1237,12 +1252,13 @@ export class Game {
     for (const id in s.toggleAnim)
       s.toggleAnim[id] = lerp(s.toggleAnim[id], s.toggles[id] ? 1 : 0, Math.min(1, dt * 4));
 
-    // Back door: opens over time after the bar is pulled; the gate only stops colliding at the end.
+    // Back door: once the bar is pulled it follows the ramp's pull; the gate only stops colliding at the top.
     if (s.doorOpening && !s.unlocked && L.doorBar) {
-      s.door = Math.min(1, s.door + dt / L.doorBar.openSeconds);
+      const step = dt / L.doorBar.openSeconds;
+      s.door = clamp(this.doorPull, s.door - step, s.door + step);
       if (s.door >= 1) {
         s.unlocked = true;
-        this.say('後門完全打開了。往右走出工坊。');
+        this.say('後門捲到頂，扣住了。往右走出工坊。');
       }
     }
 

@@ -203,7 +203,7 @@ export class Hud {
     const slack = g.slack;
     const key = [
       s.anchor, s.tension, s.flipped, g.lowerOpen, s.unlocked, s.won, s.roaming, walkable, slack, g.settled, g.canFlip(),
-      s.latched, g.rackAtTop, s.doorOpening, s.sample, g.interactions().map((i) => i.id + i.ready).join(','),
+      s.latched, g.rackAtTop, s.doorOpening, g.doorPull, s.sample, g.interactions().map((i) => i.id + i.ready).join(','),
       Object.values(s.toggles).join(','), s.critter.found, s.critter.at, s.cartStarted, s.cart >= 1, s.delivered,
       guide.title, guide.hint, nudge, s.noticeId, this.view.oblique, this.view.endingDone,
       s.reel.hooked, s.reel.teeth, s.reel.latched, s.reel.wrapped, s.ferry.riding, s.ferry.basket, s.river.stop,
@@ -255,7 +255,9 @@ export class Hud {
       : s.unlocked
         ? '已打開'
         : s.doorOpening
-          ? '開門中…'
+          ? g.doorPull < 1
+            ? `門捲起 ${Math.round(g.doorPull * 100)}%`
+            : '開門中…'
           : g.level.doorBar
             ? '門栓未開'
             : g.level.exit.requires

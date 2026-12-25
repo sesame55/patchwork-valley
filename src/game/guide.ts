@@ -19,7 +19,7 @@ export interface Guidance {
 }
 
 export const STEPS = ['搭橋', '翻開掛布', '拆線下谷', '改接成坡', '開門離開'];
-const SHOP_STEPS = ['過橋抬架', '扣住工具架', '翻開覆布', '拆線改接', '開門離開'];
+const SHOP_STEPS = ['過橋抬架', '扣住工具架', '翻開覆布', '拆線改接', '捲門離開'];
 const LANE_STEPS = ['上中央架', '夾起床單', '鋪布橋墊', '走出送布口'];
 const PLAZA_STEPS = ['抬架扣架', '翻開掛布', '補上軌道', '啟動收件台', '領收布籃'];
 const FERRY_STEPS = ['掛上身線', '拉筏靠岸', '扣住送籃', '乘筏過河', '交給染坊'];
@@ -250,7 +250,17 @@ function patchShopGuidance(game: Game): Guidance {
     };
   }
 
-  if (!s.unlocked) return { step: 5, title: '後門正在打開', text: '等門完全打開再走過去。', hint };
+  if (!s.unlocked) {
+    if (game.doorPull >= 1) return { step: 5, title: '後門正在打開', text: '等門捲到頂再走過去。', hint };
+    if (s.anchor !== 'lower')
+      return { step: 5, title: '把布接回低扣眼', text: '線一鬆，後門又垂下來了。按 2 或點低扣眼，拉環才拉得動門。', hint };
+    return {
+      step: 5,
+      title: '收緊坡道，把後門捲起來',
+      text: '坡道收得多緊，後門就捲得多高。按 E 收線到 100%，門才會捲到頂。',
+      hint: hint || (lower && p.x > game.level.exit.gate!.minX - 0.5 ? '門還沒捲到頂，按 E 收線' : ''),
+    };
+  }
   if (lower) return { step: 5, title: '從後門離開', text: '往右穿過後門。', hint };
   return { step: 5, title: '下到下層，從後門離開', text: '沿坡道走下去，往右穿過後門。', hint };
 }

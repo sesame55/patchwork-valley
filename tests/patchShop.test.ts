@@ -80,12 +80,29 @@ describe('補丁工坊 · door and exit', () => {
     g.state.latched = true;
     walkUntil(g, -1, () => Math.abs(p(g).x - L.doorBar!.x) < 0.2);
     expect(g.interact()).toBe(true);
+    // The door hangs from the ramp's pull (H01 §18.69): as high as the line is tight, down again when it is let go.
+    g.adjustTension(0.6 - g.state.tension);
+    tick(g, L.doorBar!.openSeconds + 0.2);
+    expect(g.state.door).toBeCloseTo(0.6);
+    expect(g.state.unlocked).toBe(false);
+    expect(guidance(g).text).toContain('按 E');
+    g.cut();
+    tick(g, L.doorBar!.openSeconds + 0.2);
+    expect(g.state.door).toBe(0);
+    expect(guidance(g).title).toBe('把布接回低扣眼');
+    g.thread('lower');
+    g.adjustTension(-1);
+    tick(g, 1);
+    g.adjustTension(1);
     tick(g, L.doorBar!.openSeconds * 0.5);
     expect(g.state.unlocked).toBe(false); // still animating: gate still solid
     walkUntil(g, 1, () => false, 0.3); // shorter than the remaining opening time
     expect(p(g).x).toBeLessThan(L.exit.gate!.minX);
     tick(g, L.doorBar!.openSeconds);
     expect(g.state.unlocked).toBe(true);
+    g.adjustTension(-1); // at the top it stays
+    tick(g, 1);
+    expect(g.state.door).toBe(1);
     expect(walkUntil(g, 1, () => g.state.won)).toBe(true);
   });
 
@@ -151,6 +168,7 @@ describe('補丁工坊 · full routes', () => {
     tick(g, 1);
     expect(walkUntil(g, 1, () => Math.abs(p(g).x - L.doorBar!.x) < 0.2)).toBe(true);
     expect(g.interact()).toBe(true);
+    g.adjustTension(1);
     tick(g, L.doorBar!.openSeconds + 0.2);
     expect(walkUntil(g, 1, () => g.state.won)).toBe(true);
   });
@@ -185,6 +203,7 @@ describe('補丁工坊 · full routes', () => {
     tick(g, 1);
     expect(walkUntil(g, 1, () => Math.abs(p(g).x - L.doorBar!.x) < 0.2)).toBe(true);
     expect(g.interact()).toBe(true);
+    g.adjustTension(1);
     tick(g, L.doorBar!.openSeconds + 0.2);
     expect(walkUntil(g, 1, () => g.state.won)).toBe(true);
   });
