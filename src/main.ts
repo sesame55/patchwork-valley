@@ -4,7 +4,7 @@ import { Game } from './game/game';
 import { TENSION_STEP } from './game/game';
 import { exploreItems, loadProgress, record, saveCheckpoint, setLastLevel, setLastViewed, setQuest, storageAvailable } from './game/progress';
 import { applyRepaired, capture, restore } from './game/save';
-import { DoorSense, arrivalDoor, doorAhead, placeAtDoor, type DoorDef } from './game/doors';
+import { DOORS, DoorSense, arrivalDoor, doorAhead, doorsOf, placeAtDoor, type DoorDef } from './game/doors';
 import { interactionKey } from './game/game';
 import { missingHint } from './game/guide';
 import { Book } from './ui/book';
@@ -235,7 +235,7 @@ async function start() {
       if (river) {
         if (onRiver) return;
         onRiver = true;
-        riverTrip(assets.character, game.finishedBefore, navigate);
+        riverTrip(assets.character, game.finishedBefore ? 'short' : 'full', navigate);
       } else city.travel(next, navigate);
     });
     if (level.delivery) {
@@ -276,6 +276,36 @@ async function start() {
   const doors = new DoorSense(game, finishedForDoors);
   const updateGate = mountGate(view.scene, game, finishedForDoors);
   const doorSign = document.getElementById('door-sign')!;
+  // The river film once more (H01 §18.57): on 04's win card, by the river steps in 04 and 05, and in the book.
+  const replayRiver = () => {
+    if (onRiver) return;
+    onRiver = true;
+    held.clear();
+    touch.clear();
+    walkTarget = null;
+    jump = false;
+    riverTrip(assets.character, 'replay', () => {
+      onRiver = false;
+      last = 0;
+    });
+  };
+  const riverDoor = doorsOf(level.id).find((d) => d.trip === 'river' || DOORS.find((o) => o.id === d.to.door)?.trip === 'river');
+  const riverButton = (parent: Element, className: string) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = className;
+    b.textContent = '▶ 重播過場';
+    b.title = '重看從廣場走到回線渡口的動畫';
+    b.addEventListener('click', () => {
+      b.blur();
+      replayRiver();
+    });
+    parent.append(b);
+    return b;
+  };
+  const riverChip = riverDoor && riverButton(document.querySelector('.view')!, 'river-replay');
+  if (river) nextButton.before(riverButton(nextButton.parentElement!, ''));
+  if (riverDoor || finishedBase.has('patchwork-plaza')) book.onReplayRiver = replayRiver;
   const focusTag = document.getElementById('focus-tag') as HTMLButtonElement;
   // Clicking the tag does what F does; its 「1/3」 end does what Tab does (the only way on a phone).
   focusTag.addEventListener('click', (e) => {
@@ -317,7 +347,7 @@ async function start() {
       if (d.trip === 'river') {
         if (onRiver) return;
         onRiver = true;
-        riverTrip(assets.character, game.finishedBefore, go);
+        riverTrip(assets.character, game.finishedBefore ? 'short' : 'full', go);
       } else go();
     }, slid);
   };
@@ -606,6 +636,8 @@ async function start() {
       doorSign.style.left = `${at.x}px`;
       doorSign.style.top = `${at.y}px`;
     }
+    if (riverChip && riverDoor)
+      riverChip.hidden = view.leaving || (river && !game.finished) || !!game.state.layer || Math.abs(game.state.player.x - riverDoor.sign.x) > 3.2;
     view.render(game, dt);
     // Level 8 ending, not skipped: the map closes the loop back to 01, then the win card shows.
     if (!game.state.won) loopShown = false;

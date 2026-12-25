@@ -9,11 +9,14 @@ const smooth = (a:number,b:number,x:number) => {
 };
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Fetched ahead once level 4 is won, so the film is ready when the basket is followed.
-export const warmRiver = () => (reduced() ? undefined : loadModel('models/river_fold.glb'));
+const loadRiver = () => loadModel('models/river_fold.glb');
+export const warmRiver = () => (reduced() ? undefined : loadRiver());
 
 /** Length of the full film, and when the cloth starts to cover it (H01 §18.35). */
 export const FILM = 6.6;
 const COVER = 6.1;
+/** How long the film may take to arrive before the trip goes on without it; asked for by hand, longer. */
+const WAIT = 8000, WAIT_REPLAY = 30000;
 /** Walking: a beat to watch the basket go first, quicker over the edge, slowing onto the dock. */
 const START = .35, STOP = 5.55, FROM = -.178, TO = 1.246;
 
@@ -112,10 +115,12 @@ export function riverScene(model: GLTF, hero: GLTF, canvas: HTMLCanvasElement) {
   const horizon = new T.Color(), top = new T.Color();
   const {dome,stars} = makeSky(horizon,top);
   scene.add(dome,stars);
-  scene.fog = new T.Fog(horizon,6.5,13.5);
+  const fog = scene.fog = new T.Fog(horizon,6.5,13.5);
+  // Sharp on a phone's 3x screen; `soften` goes back to fewer pixels where that is too slow (H01 §18.57).
+  let most=2560;
   const render = (t:number) => {
     const width=canvas.clientWidth, height=canvas.clientHeight;
-    const ratio=Math.min(devicePixelRatio,1600/width,1000/height);
+    const ratio=Math.min(devicePixelRatio,most/width,most*.625/height);
     if(canvas.width!==Math.floor(width*ratio)||canvas.height!==Math.floor(height*ratio)){
       renderer.setSize(width*ratio,height*ratio,false);
       camera.aspect=width/height;
@@ -157,7 +162,12 @@ export function riverScene(model: GLTF, hero: GLTF, canvas: HTMLCanvasElement) {
     const look=track(seen,1.91);
     look.y+=.49;
     const yaw=Math.PI*smooth(.1,.92,u);
-    const dist=(4.3+.9*Math.sin(Math.PI*Math.min(1,t/6))+1.24*smooth(4.7,6.2,t))*Math.max(1,1.45/camera.aspect);
+    // A phone held upright: step back only part of the way, or the picture shrinks to a strip; the fog
+    // steps back too, or it swallows the whole scene (H01 §18.57).
+    const near=4.3+.9*Math.sin(Math.PI*Math.min(1,t/6))+1.24*smooth(4.7,6.2,t);
+    const dist=near*T.MathUtils.clamp(1.45/camera.aspect,1,1.75);
+    fog.near=6.5+dist-near;
+    fog.far=13.5+dist-near;
     camera.position.copy(look).add(new T.Vector3(Math.sin(yaw)*dist,1.56+.5*over+1.08*smooth(4.4,6.2,t),Math.cos(yaw)*dist));
     camera.lookAt(look);
     camera.rotateZ(.3*over);
@@ -170,20 +180,28 @@ export function riverScene(model: GLTF, hero: GLTF, canvas: HTMLCanvasElement) {
     horizon.copy(sunset[0]).lerp(night[0],dark);
     top.copy(sunset[1]).lerp(night[1],dark);
     stars.material.opacity=smooth(.4,1,dark);
-    scene.fog!.color.copy(horizon);
+    fog.color.copy(horizon);
     renderer.render(scene,camera);
   };
-  return {render,dispose(){
+  return {render,soften(){most=1600},dispose(){
     for(const m of [shadow,dome,stars]){m.geometry.dispose();(m.material as T.Material).dispose()}
     stars.dispose();
     key.dispose();
     renderer.dispose();
+    renderer.forceContextLoss();
   }};
 }
 
-export function riverTrip(hero: GLTF|null, short: boolean, go:()=>void) {
-  if (!hero || reduced()) {go();return}
+/**
+ * The way from 04 to 05. `full` the first time, `short` (the cloth only) on a revisit, both ending under
+ * the cloth while the page changes. `replay` is asked for by hand: always the whole film, also with
+ * reduced motion, and it closes again over the same page (H01 §18.57).
+ */
+export function riverTrip(hero: GLTF|null, mode: 'full'|'short'|'replay', go:()=>void) {
+  const replay=mode==='replay', short=mode==='short';
+  if (!hero || (reduced() && !replay)) {go();return}
   let done=false, frame=0, timer=0;
+  let film: ReturnType<typeof riverScene>|undefined;
   const root=document.createElement('div');
   root.className='river-trip';
   root.setAttribute('role','dialog');
@@ -194,8 +212,8 @@ export function riverTrip(hero: GLTF|null, short: boolean, go:()=>void) {
   cloth.className='river-cloth';
   const label=document.createElement('p');
   const skip=document.createElement('button');
-  skip.textContent='略過  Esc';
-  label.textContent='沿著布邊，往回線渡口';
+  skip.textContent=replay?'關閉  Esc':'略過  Esc';
+  label.textContent=short?'沿著布邊，往回線渡口':'正在鋪河階…';
   root.append(canvas,cloth,label,skip);
   document.body.append(root);
   function finish(){
@@ -204,8 +222,12 @@ export function riverTrip(hero: GLTF|null, short: boolean, go:()=>void) {
     clearTimeout(timer);
     cancelAnimationFrame(frame);
     window.removeEventListener('keydown',key,true);
+    if(replay){
+      film?.dispose();
+      root.remove();
+    }
     // Left up on purpose: the station we came from must not flash before the page changes.
-    root.classList.add('covered');
+    else root.classList.add('covered');
     go();
   }
   function key(e:KeyboardEvent){
@@ -219,21 +241,28 @@ export function riverTrip(hero: GLTF|null, short: boolean, go:()=>void) {
   root.addEventListener('click',()=>{if(performance.now()-opened>400)finish()});
   skip.focus();
   if(short)root.classList.add('short');
-  timer=window.setTimeout(finish,short?800:3500);
+  timer=window.setTimeout(finish,short?800:replay?WAIT_REPLAY:WAIT);
   if(short)return;
-  warmRiver()?.then(model=>{
+  loadRiver().then(model=>{
     if(done)return;
-    if(!model){finish();return}
     clearTimeout(timer);
-    const film=riverScene(model,hero,canvas);
-    film.render(0);
+    if(!model){
+      label.textContent='過場動畫沒有載入成功';
+      timer=window.setTimeout(finish,replay?1800:0);
+      return;
+    }
+    const shown=film=riverScene(model,hero,canvas);
+    shown.render(0);
     const start=performance.now();
+    let frames=0;
     const tick=(now:number)=>{
       if(done)return;
       const t=(now-start)/1000;
       if(t>=FILM){finish();return}
       try{
-        film.render(t);
+        shown.render(t);
+        // Under 25 frames a second over the first beat: fewer pixels for the rest.
+        if(++frames===12&&t>.48)shown.soften();
         canvas.style.opacity=String(smooth(0,.35,t));
         cloth.style.opacity=String(smooth(COVER,FILM-.1,t));
         label.textContent=t<1.7?'百衲布廣場　·　收件台':t<4.4?'翻過布邊，走到被單的另一面':'襯裡　·　回線渡口';

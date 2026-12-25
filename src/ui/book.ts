@@ -45,6 +45,8 @@ export class Book {
   open = false;
   /** Set by main.ts: close the book and play the opening story cards. */
   onReplayStory?: () => void;
+  /** Play the river film between 04 and 05 again (set once 04 is mended). */
+  onReplayRiver?: () => void;
 
   constructor(private readonly current: LevelData) {
     this.root = document.createElement('div');
@@ -98,14 +100,17 @@ export class Book {
     close.addEventListener('click', () => this.toggle(false));
     head.append(h);
     // H01 §17.6: the opening cards can be read again from here.
-    if (this.onReplayStory) {
-      const replay = document.createElement('button');
-      replay.className = 'replay';
-      replay.textContent = '重看開場';
-      replay.addEventListener('click', () => this.onReplayStory?.());
-      head.append(replay);
-    }
-    head.append(close);
+    const again = document.createElement('div');
+    again.className = 'replay';
+    const offer = (label: string, play: () => void) => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.addEventListener('click', play);
+      again.append(b);
+    };
+    if (this.onReplayStory) offer('重看開場', this.onReplayStory);
+    if (this.onReplayRiver) offer('重看渡河', this.onReplayRiver);
+    head.append(again, close);
     card.append(head);
 
     const filters = document.createElement('div');

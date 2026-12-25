@@ -206,7 +206,10 @@ main{height:auto;padding:6px;gap:8px}
 .story-bar button:not(.primary){background:#fff4d9;color:#4c3021;border-color:#bf9262}
 .story-bar button:not(.primary):hover{background:#ffdb90}
 .story-hint{font-size:13px;color:#7a5a40}
-.book-head .replay{margin-left:auto;margin-right:8px}
+.book-head .replay{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-left:auto}
+/* 04 and 05, near the river steps: the film between them once more (H01 §18.57). */
+.river-replay{position:absolute;right:10px;top:10px;z-index:6;padding:5px 11px;font-size:13px}
+@media(max-width:640px){.river-replay{right:5px;top:5px;padding:4px 8px;font-size:12px}}
 .pin.away{visibility:hidden}
 
 /* Loading (H01 §18.32): the door veil's cloth over the scene, with a red thread sewn across a patch as the
@@ -320,3 +323,12 @@ body.loading.seam-load :is(.top,.dock){opacity:1}
 }
 @keyframes seam-fade{from{opacity:0}to{opacity:1}}
 @media(max-width:640px) and (orientation:portrait){body.seam-load .view{min-height:100%}}
+/* The win card covers the whole phone (H01 §18.57): above the controls, which used to hide its buttons on
+   an upright phone, and it scrolls rather than run off the screen. */
+.win-buttons{flex-wrap:wrap}
+@media(max-width:640px),(max-height:500px){
+.view:has(> .win:not([hidden])){z-index:16}
+.win .card{max-height:calc(100dvh - 12px);overflow:auto}
+.win-buttons button{flex:1 1 auto}
+}
+@media(max-width:640px){.win .card{padding:18px 14px}.win-buttons button{flex-basis:44%}}
